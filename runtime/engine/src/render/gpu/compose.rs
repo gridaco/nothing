@@ -593,14 +593,18 @@ mod tests {
 
     #[test]
     fn a_frame_that_never_started_is_not_waited_for() -> Result<()> {
-        let gpu = Gpu::new()?;
-        let movie = decoded([2, 2], [[0, 0, 0, 255]; 4], Alpha::Opaque);
-        let inputs = FrameInputs::only([2, 2], PrimaryPicture::Decoded(&movie));
-        gpu.compose(&inputs, &mut PaintCache::default())?;
-        gpu.device.destroy();
-        let error = gpu.compose(&inputs, &mut PaintCache::default()).err();
-        let error = error.context("a frame came out")?.to_string();
-        assert!(error.ends_with("it didn't start with its work"), "{error}");
+        let colors = decoded([2, 2], [[0, 0, 0, 255]; 4], Alpha::Opaque);
+        let stored = Arc::new(vec![16, 16, 16, 16, 128, 128]);
+        let video = Pixels::new([2, 2], Format::Video, stored).unwrap();
+        for movie in [colors, video] {
+            let gpu = Gpu::new()?;
+            let inputs = FrameInputs::only([2, 2], PrimaryPicture::Decoded(&movie));
+            gpu.compose(&inputs, &mut PaintCache::default())?;
+            gpu.device.destroy();
+            let error = gpu.compose(&inputs, &mut PaintCache::default()).err();
+            let error = error.context("a frame came out")?.to_string();
+            assert!(error.ends_with("it didn't start with its work"), "{error}");
+        }
         Ok(())
     }
 }

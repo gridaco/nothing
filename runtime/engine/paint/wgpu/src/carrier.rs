@@ -178,9 +178,11 @@ impl Load<'_> {
         }
         let (pair, used) = &mut self.now;
         let bytes = from..from + bytes;
-        if !bytes.is_empty() {
-            let here = pair.here.get_mapped_range_mut(bytes.clone());
-            let mut here = here.expect("nobody else has these buffers");
+        // Nobody else has these buffers. So they are here to be written, unless the
+        // device is lost or full, and then it says so itself.
+        if !bytes.is_empty()
+            && let Ok(mut here) = pair.here.get_mapped_range_mut(bytes.clone())
+        {
             here.slice(..list.len()).copy_from_slice(list);
         }
         *used = bytes.end;
