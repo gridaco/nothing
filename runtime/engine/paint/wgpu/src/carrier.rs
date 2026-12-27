@@ -212,18 +212,32 @@ impl Load<'_> {
 mod tests {
     use super::*;
     use crate::testing::device;
+    use std::time::Duration;
 
     /// Carry lists of so many bytes for one window, and tell which buffers they
     /// are in.
     fn window(carrier: &mut Carrier, lists: &[usize]) -> Vec<wgpu::Buffer> {
+        carry(carrier, lists.iter().sum(), lists)
+    }
+
+    /// The same for a window that expected `about` so many bytes.
+    fn carry(carrier: &mut Carrier, about: usize, lists: &[usize]) -> Vec<wgpu::Buffer> {
         let (device, queue) = device();
         let mut recorder = Recorder::new(device, queue, "a window");
-        let mut load = carrier.load(lists.iter().sum::<usize>() as u64);
+        let mut load = carrier.load(about as u64);
         let lists = lists.iter().map(|&bytes| load.add(&vec![7_u8; bytes]));
         let buffers = lists.map(|part| part.buffer).collect();
+        let sent = load.full.iter().chain([&load.now]);
+        let sent = sent.filter(|(_, used)| *used > 0).count();
         load.send(&mut recorder);
         recorder.hand_in();
         device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        // The other tests ask the same device. One of them can hear of these
+        // buffers first, and then they come home a moment later.
+        for _ in 0..sent {
+            let pair = carrier.back.recv_timeout(Duration::from_secs(60));
+            carrier.waiting.push(pair.expect("the device is through"));
+        }
         carrier.rest();
         buffers
     }
@@ -251,15 +265,8 @@ mod tests {
     #[test]
     fn a_list_that_was_not_counted_gets_a_buffer_of_its_own() {
         let mut carrier = Carrier::new(&device().0);
-        let (device, queue) = device();
-        let mut recorder = Recorder::new(device, queue, "a window");
-        let mut load = carrier.load(16);
-        let [small, large] = [16, 100_000].map(|bytes| load.add(&vec![7_u8; bytes]));
-        load.send(&mut recorder);
-        assert_ne!(small.buffer, large.buffer);
-        recorder.hand_in();
-        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-        carrier.rest();
+        let buffers = carry(&mut carrier, 16, &[16, 100_000]);
+        assert_ne!(buffers[0], buffers[1]);
         assert_eq!(carrier.waiting.len(), 2);
     }
 
