@@ -23,7 +23,8 @@ pub fn reference(value: &str) -> Result<bool> {
         );
         let kind = if media { "media" } else { "NCF scene" };
         ensure!(
-            value.split('/').all(|part| part == ".." || file_name(part)),
+            value.split('/').all(|part| part == ".." || file_name(part))
+                && !crate::begins_elsewhere(value),
             "invalid {kind} path {value:?}; name the file as it is on disk, relative to this index"
         );
     } else {

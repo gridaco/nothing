@@ -157,6 +157,30 @@ fn composition_index_rejects_a_wrong_file_kind_or_empty_interval() {
 }
 
 #[test]
+fn a_file_is_named_from_the_index() {
+    for near in ["take.mp4", "../shared/card.nothing", "art/hand 1.png"] {
+        assert!(placement(1, &format!("[0,8) V2 \"{near}\"")).is_ok());
+    }
+    let mut elsewhere = vec!["/films/take.mp4", "/card.nothing"];
+    // Here these are names that a file can have.
+    if cfg!(windows) {
+        elsewhere.extend([
+            r"C:\films\take.mp4",
+            "C:/films/take.mp4",
+            "C:card.nothing",
+            r"\films\take.mp4",
+            r"\\server\films\take.mp4",
+        ]);
+    }
+    for far in elsewhere {
+        let row = format!("[0,8) V2 \"{far}\"");
+        let error = placement(1, &row).err().map(|error| error.to_string());
+        let error = error.unwrap_or_default();
+        assert!(error.contains("relative to this index"), "{far}: {error}");
+    }
+}
+
+#[test]
 fn nothing_sources_are_editable_picture_targets_with_independent_rows() -> anyhow::Result<()> {
     let source = concat!(
         "[0,8) V1 \"art/Lower #1.nothing\" in 3 # first use\n",
