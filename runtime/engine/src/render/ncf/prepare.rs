@@ -3,7 +3,9 @@
 use super::{
     Element, Scene, brush, describe, elements,
     file::{SceneFile, SceneTree, picture_tokens},
-    fonts, is_drawable, media, paint, rig, shader, time_dependent,
+    fonts, is_drawable, media,
+    names::Names,
+    paint, rig, shader, time_dependent,
 };
 use crate::project::normalize;
 use anyhow::{Context, Result, ensure};
@@ -328,6 +330,7 @@ impl Preparation<'_> {
                 .then(|| rig::Rig::prepare(&tree.get().0))
                 .transpose()?,
             tracks: ncf::Tracks::read(&tree.get().0, rate.as_ref()),
+            names: Names::read(&tree.get().0),
             restless: describe::Restless::read(&tree.get().0),
             doc,
             tree,

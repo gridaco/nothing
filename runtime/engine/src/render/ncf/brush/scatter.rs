@@ -52,7 +52,7 @@ impl Scatter {
             "{}",
             ctx.error(node, "brush spacing must be positive")
         );
-        let orient = match ctx.string(node, "orient", "none")?.as_str() {
+        let orient = match &*ctx.string(node, "orient", "none")? {
             "auto" => true,
             "none" => false,
             other => bail!(

@@ -113,7 +113,7 @@ pub(super) fn of<'a>(ctx: &Moment<'a>, stroke: Element<'_, '_>) -> Result<Option
         .brushes
         .get(href)
         .with_context(|| ctx.error(node, "missing prepared brush artwork"))?;
-    let kind = match ctx.string(node, "type", "")?.as_str() {
+    let kind = match &*ctx.string(node, "type", "")? {
         "stretch" => Kind::Stretch,
         "stretch-progressive" => Kind::Progressive,
         "scatter" => Kind::Scatter(Scatter::of(ctx, node)?),

@@ -1,12 +1,12 @@
 //! One scene file at one moment: what a value is now, and where a mistake stands.
 use super::{
-    Element, Kept, attach, file::SceneFile, finite_scalar, fonts, patch::ArtworkPatch,
+    Element, Kept, attach, elements, file::SceneFile, finite_scalar, fonts, patch::ArtworkPatch,
     place::transform, place_fits, rig,
 };
 use anyhow::{Context, Result, ensure};
-use nothing_format::ncf::{self, ExactTime, Sample};
+use nothing_format::ncf::{self, ExactTime, Sample, UnqualifiedAttributes};
 use nothing_picture::{Color, Place};
-use std::{fmt, rc::Rc, sync::Arc};
+use std::{borrow::Cow, fmt, rc::Rc, sync::Arc};
 
 pub(super) struct Moment<'a> {
     pub(super) rig: Option<&'a rig::Frame>,
@@ -162,6 +162,11 @@ impl Moment<'_> {
                 .scalar(node, name, default)
                 .map_err(|e| self.motion_error(node, e));
         }
+        if let Some(default) = default
+            && !self.file.names.can_have(node, name)
+        {
+            return Ok(default);
+        }
         self.sample.scalar(node, name, default)
     }
 
@@ -169,6 +174,28 @@ impl Moment<'_> {
         let value = self.number(node, name, Some(default))?;
         finite_scalar(value)
             .with_context(|| self.error(node, format!("{name} exceeds native coordinates")))
+    }
+
+    /// The children with one of the [`Names`](super::names::Names). They aren't
+    /// searched for where there are none.
+    #[inline(always)]
+    pub(super) fn children<'a, 'input>(
+        &self,
+        node: Element<'a, 'input>,
+        name: &'static str,
+    ) -> impl Iterator<Item = Element<'a, 'input>> + use<'a, 'input> {
+        let all = (self.file.names.can_have(node, name)).then(|| elements(node));
+        (all.into_iter().flatten()).filter(move |child| child.has_tag_name(name))
+    }
+
+    /// The first of them.
+    #[inline(always)]
+    pub(super) fn child<'a, 'input>(
+        &self,
+        node: Element<'a, 'input>,
+        name: &'static str,
+    ) -> Option<Element<'a, 'input>> {
+        self.children(node, name).next()
     }
 
     pub(super) fn copy(&self, node: Element<'_, '_>) -> Option<&str> {
@@ -181,18 +208,23 @@ impl Moment<'_> {
             .with_context(|| self.error(node, format!("{name} exceeds native coordinates")))
     }
 
-    pub(super) fn string(
+    pub(super) fn string<'n>(
         &self,
-        node: Element<'_, '_>,
+        node: Element<'n, '_>,
         name: &str,
-        default: &str,
-    ) -> Result<String> {
+        default: &'n str,
+    ) -> Result<Cow<'n, str>> {
         if let Some(sample) = self.motion() {
-            return sample
-                .string(node, name, default)
-                .map_err(|e| self.motion_error(node, e));
+            let value = sample.string(node, name, default);
+            return (value.map(Cow::Owned)).map_err(|e| self.motion_error(node, e));
         }
-        self.sample.string(node, name, default)
+        if self.file.tracks.animates(node, name) {
+            return self.sample.string(node, name, default).map(Cow::Owned);
+        }
+        let written = (self.file.names.can_have(node, name))
+            .then(|| node.unqualified_attribute(name))
+            .flatten();
+        Ok(Cow::Borrowed(written.unwrap_or(default)))
     }
 
     pub(super) fn color(&self, node: Element<'_, '_>, name: &str) -> Result<Color> {

@@ -40,7 +40,7 @@ pub(super) fn inks(
 }
 
 fn blend(ctx: &Moment<'_>, paint: Element<'_, '_>) -> Result<Blend> {
-    Ok(match ctx.string(paint, "blend-mode", "normal")?.as_str() {
+    Ok(match &*ctx.string(paint, "blend-mode", "normal")? {
         "normal" => Blend::Normal,
         "multiply" => Blend::Multiply,
         "screen" => Blend::Screen,
@@ -98,7 +98,7 @@ fn gradient(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<Fill> {
     }
     let point = |x, y| -> Result<[f32; 2]> { Ok([ctx.required(node, x)?, ctx.required(node, y)?]) };
     let kind = ctx.string(node, "type", "")?;
-    let ramp = match kind.as_str() {
+    let ramp = match &*kind {
         "linear" => {
             let (from, to) = (point("x1", "y1")?, point("x2", "y2")?);
             ensure!(from != to, "linear gradient endpoints must differ");

@@ -66,13 +66,13 @@ pub(super) fn mark(
     if width == 0. || region.is_empty() {
         return nothing();
     }
-    let cap = match ctx.string(node, "stroke-linecap", "butt")?.as_str() {
+    let cap = match &*ctx.string(node, "stroke-linecap", "butt")? {
         "butt" => Cap::Butt,
         "round" => Cap::Round,
         "square" => Cap::Square,
         other => bail!("unknown stroke-linecap {other}"),
     };
-    let join = match ctx.string(node, "stroke-linejoin", "miter")?.as_str() {
+    let join = match &*ctx.string(node, "stroke-linejoin", "miter")? {
         "miter" => Join::Miter,
         "round" => Join::Round,
         "bevel" => Join::Bevel,
@@ -93,7 +93,7 @@ pub(super) fn mark(
     let aligned = align != "center" && !geometry.is_open;
     if align != "center" {
         ensure!(
-            matches!(align.as_str(), "inside" | "outside"),
+            matches!(&*align, "inside" | "outside"),
             "unknown stroke-align {align}"
         );
         // Wholly open contours stay centered. A mixed path would need

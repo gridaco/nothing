@@ -372,7 +372,7 @@ pub(super) fn mesh(ctx: &Moment, node: Node) -> Result<Option<(Bent, Option<Grou
     if opacity == 0. {
         return Ok(None);
     }
-    let blend = match ctx.string(node, "blend-mode", "normal")?.as_str() {
+    let blend = match &*ctx.string(node, "blend-mode", "normal")? {
         "normal" => Blend::Normal,
         "multiply" => Blend::Multiply,
         "screen" => Blend::Screen,

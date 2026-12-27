@@ -89,7 +89,7 @@ pub(super) fn resolve<'a, 'input>(
             if data.trim().is_empty() {
                 Outline::default()
             } else {
-                let rule = match ctx.string(node, "fill-rule", "nonzero")?.as_str() {
+                let rule = match &*ctx.string(node, "fill-rule", "nonzero")? {
                     "nonzero" => Rule::NonZero,
                     "evenodd" => Rule::EvenOdd,
                     rule => bail!(
@@ -274,7 +274,7 @@ fn boolean_frame<'a, 'input>(
     ctx: &Moment<'_>,
     node: Element<'a, 'input>,
 ) -> Result<BooleanFrame<'a, 'input>> {
-    let operation = match ctx.string(node, "type", "")?.as_str() {
+    let operation = match &*ctx.string(node, "type", "")? {
         "union" => Merge::Union,
         "intersection" => Merge::Intersection,
         "subtraction" => Merge::Subtraction,

@@ -91,7 +91,7 @@ pub(super) fn box_shadows(
     boxed: bool,
 ) -> Result<Vec<BoxShadow>> {
     let mut shadows = Vec::new();
-    for node in elements(owner).filter(|node| node.has_tag_name("box-shadow")) {
+    for node in ctx.children(owner, "box-shadow") {
         let inside = ctx
             .sample
             .discrete(node, "inset", "false", |raw| Ok(raw.parse::<bool>()?))?;

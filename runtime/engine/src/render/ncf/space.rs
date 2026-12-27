@@ -8,7 +8,7 @@ use super::{
 };
 use anyhow::{Context, Result, anyhow, ensure};
 use nothing_format::ncf::perspective::{Camera, rotation_axes};
-use nothing_picture::{Color, Lens, Plane, Pose, Space, View};
+use nothing_picture::{Color, Items, Lens, Plane, Pose, Space, View};
 
 /// The background and the planes of a spatial scene. `pixels` is where the
 /// scene itself lands.
@@ -44,7 +44,8 @@ pub(super) fn describe(
     for (node, plane) in seen {
         let pose = plane.pose;
         // What stands beside the picture can still have mistakes in it.
-        let items = describe::children(&ctx.with_host(&host), node, PixelGrid::on_plane(plane))
+        let on = PixelGrid::on_plane(plane);
+        let items = describe::children(&ctx.with_host(&host), Items::default(), node, on)
             .with_context(|| ctx.error(node, "paint plane"))?;
         if !items.is_empty() {
             planes.push(Plane { pose, items });

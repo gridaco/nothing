@@ -251,12 +251,12 @@ pub(super) fn positioned<'a, 'input>(
     paragraph.fills.push(child(shape, "fill"));
     let style = paragraph.collect(ctx, node, appearance, replacement)?;
 
-    let direction = match ctx.string(node, "direction", "ltr")?.as_str() {
+    let direction = match &*ctx.string(node, "direction", "ltr")? {
         "ltr" => Level::ltr(),
         "rtl" => Level::rtl(),
         name => anyhow::bail!("{}", ctx.error(node, format!("unknown direction {name}"))),
     };
-    let anchor = match ctx.string(node, "text-anchor", "start")?.as_str() {
+    let anchor = match &*ctx.string(node, "text-anchor", "start")? {
         "start" => {
             if direction.is_rtl() {
                 1.

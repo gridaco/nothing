@@ -171,7 +171,11 @@ impl Placed<'_> {
             pixels.stand(&view);
             let items = match self.first {
                 Some(first) => with_first(&ctx, root, self.kept, first, pixels)?,
-                None => children(&ctx, root, pixels)?,
+                None => {
+                    let mut items = Items::default();
+                    items.reserve(file.names.drawables);
+                    children(&ctx, items, root, pixels)?
+                }
             };
             (background, Content::Flat { view, items })
         };
@@ -196,7 +200,7 @@ fn with_first(
     let drawables = || elements(root).filter(|&node| is_drawable(node));
     let count = key.part.elements;
     let (time, fps) = key.part.moment();
-    let first = kept.first_parts.get(key, || {
+    let mut items = kept.first_parts.get(key, || {
         let time = time.exact_seconds(fps);
         let ctx = Moment {
             pose: None,
@@ -208,7 +212,8 @@ fn with_first(
         ctx.fonts.check_frozen_fallbacks()?;
         Ok(items)
     })?;
-    walk::siblings(ctx, first, drawables().skip(count), pixels)
+    items.reserve(ctx.file.names.drawables);
+    walk::siblings(ctx, items, drawables().skip(count), pixels)
 }
 
 pub(super) fn background(ctx: &Moment<'_>, scene: Element<'_, '_>) -> Result<Option<Color>> {

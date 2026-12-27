@@ -16,6 +16,7 @@ mod geometry;
 mod media;
 mod mesh;
 mod moment;
+mod names;
 mod paint;
 mod patch;
 pub(crate) mod path_data;

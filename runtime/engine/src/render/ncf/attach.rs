@@ -79,7 +79,8 @@ impl Host {
 /// Where something that stands at `local` stands in its host.
 pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>, local: Place) -> Result<Place> {
     let has = |name: &str| {
-        node.unqualified_attribute(name).is_some() || ctx.file.tracks.animates(node, name)
+        ctx.file.names.can_have(node, name)
+            && (node.unqualified_attribute(name).is_some() || ctx.file.tracks.animates(node, name))
     };
     let [u, v, along, vertex] = ["u", "v", "along", "vertex"].map(has);
     let kinds = u8::from(u || v) + u8::from(along) + u8::from(vertex);
@@ -90,7 +91,7 @@ pub(super) fn transform(ctx: &Moment<'_>, node: Element<'_, '_>, local: Place) -
     );
     let orient = ctx.string(node, "orient", "none")?;
     ensure!(
-        matches!(orient.as_str(), "none" | "auto"),
+        matches!(&*orient, "none" | "auto"),
         "{}",
         ctx.error(node, "unknown locator orientation")
     );

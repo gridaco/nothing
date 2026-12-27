@@ -19,13 +19,14 @@ use nothing_picture::{
 };
 use std::rc::Rc;
 
-/// Everything that stands in a scene or on a plane.
+/// Everything that stands in a scene or on a plane, on top of what is in `below`.
 pub(in crate::render::ncf) fn children(
     ctx: &Moment<'_>,
+    below: Items,
     parent: Element<'_, '_>,
     pixels: PixelGrid,
 ) -> Result<Items> {
-    let mut walk = Walk::new(ctx, Items::default());
+    let mut walk = Walk::new(ctx, below);
     walk.children(ctx, parent, &Scope::new(pixels))?;
     walk.finish()
 }
@@ -123,17 +124,13 @@ enum Step<'a, 'input> {
     /// A member of a rig, and the parent that orders it among its own.
     Member(Element<'a, 'input>, Element<'a, 'input>),
     Owner(Element<'a, 'input>),
-    Shape(
-        Element<'a, 'input>,
-        Element<'a, 'input>,
-        Geometry<'a, 'input>,
-    ),
+    Shape(Element<'a, 'input>, Box<Drawn<'a, 'input>>),
     // The others belong to the group that was opened last.
     Contents {
         owner: Element<'a, 'input>,
         /// What a placed film or scene shows now, on its own clock.
-        source: Option<ExactTime>,
-        geometry: Option<(Element<'a, 'input>, Geometry<'a, 'input>)>,
+        source: Option<Box<ExactTime>>,
+        geometry: Option<Box<Drawn<'a, 'input>>>,
     },
     Clip(Element<'a, 'input>),
     Mask(Element<'a, 'input>),
@@ -144,6 +141,11 @@ enum Step<'a, 'input> {
     Forget,
 }
 
+/// The element that says which form a shape has, and that form. It takes a lot of
+/// room, and most steps have none.
+type Drawn<'a, 'input> = (Element<'a, 'input>, Geometry<'a, 'input>);
+
+/// One word can take four of them, so they are kept small.
 struct Pending<'a, 'input> {
     step: Step<'a, 'input>,
     scope: Scope,
@@ -207,9 +209,7 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
         match step {
             Step::Member(member, parent) => self.member(ctx, member, parent, scope),
             Step::Owner(node) => self.owner(ctx, node, scope),
-            Step::Shape(shape, element, geometry) => {
-                self.shape(ctx, shape, element, &geometry, scope)
-            }
+            Step::Shape(shape, drawn) => self.shape(ctx, shape, &drawn, scope),
             Step::Contents {
                 owner,
                 source,
@@ -366,20 +366,20 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
             let node = geometry::element(node)?;
             let geometry = geometry::resolve(ctx, node, true)
                 .with_context(|| ncf::location(ctx.file.doc.path(), node))?;
-            Some((node, geometry))
+            Some(Box::new((node, geometry)))
         } else {
             None
         };
         let mut inner = scope.clone();
         inner.pixels.stand(&place);
-        if let Some((_, geometry)) = &geometry {
+        if let Some((_, geometry)) = geometry.as_deref() {
             inner.drawable.host = Some(Rc::new(attach::Host::shape(geometry)));
         }
         let ctx = &inner.drawable.context(self.root);
         let blend = blend(ctx, node)?;
         if blend == Some(Blend::Normal)
             && opacity == 1.
-            && let Some((element, geometry)) = &geometry
+            && let Some((element, geometry)) = geometry.as_deref()
             && let Some(stack) = only_coat(ctx, node, *element)?
         {
             let drawing = if stack.has_tag_name("stroke") {
@@ -391,9 +391,10 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
             self.draw(place, drawing);
             return Ok(());
         }
-        let behind = child(node, "backdrop-filter")
+        let behind = ctx
+            .child(node, "backdrop-filter")
             .map(|adjustment| {
-                let within = geometry.as_ref().map(|(_, geometry)| &geometry.region);
+                let within = geometry.as_deref().map(|(_, geometry)| &geometry.region);
                 filter::behind(ctx, adjustment, within, scope.boxed)
             })
             .transpose()?
@@ -420,22 +421,22 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
         let owner = Some(node);
         let contents = Step::Contents {
             owner: node,
-            source,
+            source: source.map(Box::new),
             geometry,
         };
         let contents = Some((contents, owner));
         // Of two mistakes the one that comes first here is reported.
         let steps = if changes_below {
             [
-                child(node, "mask").map(|mask| (Step::Mask(mask), owner)),
-                child(node, "clip").map(|clip| (Step::Clip(clip), owner)),
+                (ctx.child(node, "mask")).map(|mask| (Step::Mask(mask), owner)),
+                (ctx.child(node, "clip")).map(|clip| (Step::Clip(clip), owner)),
                 contents,
             ]
         } else {
             [
                 contents,
-                child(node, "clip").map(|clip| (Step::Clip(clip), None)),
-                child(node, "mask").map(|mask| (Step::Mask(mask), Some(mask))),
+                (ctx.child(node, "clip")).map(|clip| (Step::Clip(clip), None)),
+                (ctx.child(node, "mask")).map(|mask| (Step::Mask(mask), Some(mask))),
             ]
         };
         for (step, at) in steps.into_iter().rev().flatten() {
@@ -462,7 +463,7 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
         let source = child(mask, "shape")
             .or_else(|| child(mask, "mesh"))
             .with_context(|| ctx.error(mask, "mask needs one source"))?;
-        let reading = match ctx.string(mask, "type", "")?.as_str() {
+        let reading = match &*ctx.string(mask, "type", "")? {
             "geometry" => {
                 self.group().mask = Some(if source.has_tag_name("mesh") {
                     Mask::Silhouette(rig::silhouette(ctx, source)?)
@@ -486,11 +487,11 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
         &mut self,
         ctx: &Moment<'_>,
         owner: Element<'a, 'input>,
-        source: Option<ExactTime>,
-        geometry: Option<(Element<'a, 'input>, Geometry<'a, 'input>)>,
+        source: Option<Box<ExactTime>>,
+        geometry: Option<Box<Drawn<'a, 'input>>>,
         mut scope: Scope,
     ) -> Result<()> {
-        if let Some(filter) = child(owner, "filter") {
+        if let Some(filter) = ctx.child(owner, "filter") {
             let effects = filter::effects(ctx, filter, scope.boxed)?;
             scope.pixels.reach(&effects, None);
             scope.boxed |= effects.iter().any(|it| matches!(it, Effect::Look(_)));
@@ -498,16 +499,17 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
                 merged.effects = effects;
             }
         }
-        if let Some((element, geometry)) = geometry {
+        if let Some(geometry) = geometry {
             // Where the geometry stands in the file decides what lies on it.
+            let element = geometry.0.range().start;
             let drawables = || elements(owner).filter(|&node| is_drawable(node));
             self.owners(
-                drawables().filter(|node| node.range().start > element.range().start),
+                drawables().filter(|node| node.range().start > element),
                 &scope,
             );
-            self.push(Step::Shape(owner, element, geometry), Some(owner), &scope);
+            self.push(Step::Shape(owner, geometry), Some(owner), &scope);
             self.owners(
-                drawables().filter(|node| node.range().start < element.range().start),
+                drawables().filter(|node| node.range().start < element),
                 &scope,
             );
             return Ok(());
@@ -519,7 +521,7 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
                 }
                 return Ok(());
             }
-            scope.drawable.time = Some(Rc::new(source));
+            scope.drawable.time = Some(Rc::new(*source));
         }
         self.children(ctx, owner, &scope)
     }
@@ -528,26 +530,25 @@ impl<'m, 'a, 'input> Walk<'m, 'a, 'input> {
         &mut self,
         ctx: &Moment<'_>,
         shape: Element<'a, 'input>,
-        element: Element<'a, 'input>,
-        geometry: &Geometry<'a, 'input>,
+        (element, geometry): &Drawn<'a, 'input>,
         Scope { pixels, boxed, .. }: &Scope,
     ) -> Result<()> {
         let bounds = &geometry.paint_bounds;
-        for shadow in filter::box_shadows(ctx, shape, element, geometry, false, *boxed)? {
+        for shadow in filter::box_shadows(ctx, shape, *element, geometry, false, *boxed)? {
             self.items().push(Place::HERE, Kind::BoxShadow(shadow));
         }
         for (region, stack) in &geometry.fills {
             let drawing = fill(ctx, *stack, region, bounds, pixels)?;
             self.draw(Place::HERE, drawing);
         }
-        if let Some(stack) = child(shape, "fill").filter(|_| !element.has_tag_name("text")) {
+        if let Some(stack) = (ctx.child(shape, "fill")).filter(|_| !element.has_tag_name("text")) {
             let drawing = fill(ctx, stack, &geometry.region, bounds, pixels)?;
             self.draw(Place::HERE, drawing);
         }
-        for shadow in filter::box_shadows(ctx, shape, element, geometry, true, *boxed)? {
+        for shadow in filter::box_shadows(ctx, shape, *element, geometry, true, *boxed)? {
             self.items().push(Place::HERE, Kind::BoxShadow(shadow));
         }
-        for node in elements(shape).filter(|n| n.has_tag_name("stroke")) {
+        for node in ctx.children(shape, "stroke") {
             let drawing = stroke(ctx, node, geometry, pixels)?;
             self.draw(Place::HERE, drawing);
         }
@@ -569,12 +570,12 @@ fn blend(ctx: &Moment<'_>, owner: Element<'_, '_>) -> Result<Option<Blend>> {
     } else {
         "normal"
     };
-    Ok(match ctx.string(owner, "blend-mode", default)?.as_str() {
+    Ok(match &*ctx.string(owner, "blend-mode", default)? {
         "normal" => Some(Blend::Normal),
         "multiply" => Some(Blend::Multiply),
         "screen" => Some(Blend::Screen),
         // An effect needs an image of its own to work on.
-        "pass-through" => child(owner, "filter")
+        "pass-through" => (ctx.child(owner, "filter"))
             .is_some_and(|filter| elements(filter).next().is_some())
             .then_some(Blend::Normal),
         mode => bail!(
@@ -590,7 +591,7 @@ fn only_coat<'a, 'input>(
     shape: Element<'a, 'input>,
     element: Element<'a, 'input>,
 ) -> Result<Option<Element<'a, 'input>>> {
-    let Some(stack) = child(shape, "fill").or_else(|| child(shape, "stroke")) else {
+    let Some(stack) = (ctx.child(shape, "fill")).or_else(|| ctx.child(shape, "stroke")) else {
         return Ok(None);
     };
     if element.has_tag_name("text")
