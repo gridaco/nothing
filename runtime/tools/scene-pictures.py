@@ -32,7 +32,8 @@ PATCH, CLOSE = 12, 6
 # Where the names of pictures begin that one of the systems paints differently or
 # not at all, and why.
 KNOWN = {
-    "fixtures/video/screen-capture/": "an older FFmpeg doesn't tell how long the last frame of a movie is",
+    "runtime/fixtures/video/av-cut/": "only the Windows job makes its movie, and the FFmpeg there can't read that kind",
+    "runtime/fixtures/video/screen-capture/": "an older FFmpeg doesn't tell how long the last frame of a movie is",
 }
 
 

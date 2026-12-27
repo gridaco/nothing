@@ -137,7 +137,7 @@ on:
   workflow_dispatch:
     inputs:
       windows_native:
-        description: 'Check instead what a pull request leaves out: on Windows the native sidecar in Electron, the engine tests, and the painter tests on Direct3D 12 in software, and every scene on all three systems'
+        description: 'Check instead what a pull request leaves out: on Windows the native sidecar in Electron and the engine tests on Direct3D 12 in software, and every scene on all three systems'
         type: boolean
         default: false
       painter_arguments:
@@ -417,6 +417,9 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends \
               ffmpeg libfontconfig-dev libvulkan1 libwebp-dev mesa-vulkan-drivers pkg-config
+            # Another font doesn't stand in for Arial then. It is missing, and
+            # the comparison counts such scenes apart.
+            sudo rm /etc/fonts/conf.d/30-metric-aliases.conf
           fi
       - name: Paint the scenes and films of the repository
         run: |
@@ -535,8 +538,14 @@ jobs:
           cargo test --locked -p nothing-engine --no-default-features --lib -- render::gpu::card:: shader_tests:: two_engines never_started
 
   painter:
-    name: Painter tests in software (${{ inputs.windows_native && 'Windows' || 'Ubuntu' }})
-    runs-on: ${{ inputs.windows_native && 'windows-2025' || 'ubuntu-24.04' }}
+    name: Painter tests in software (${{ matrix.os }})
+    # A pull request runs both. With arguments it is one of them.
+    if: ${{ !inputs.windows_native || inputs.painter_arguments }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(!inputs.painter_arguments && '["ubuntu-24.04", "windows-2025"]' || inputs.windows_native && '["windows-2025"]' || '["ubuntu-24.04"]') }}
+    runs-on: ${{ matrix.os }}
     # These tests compute every pixel once more by themselves, and here the
     # processor paints, too. That takes about an hour of its time.
     timeout-minutes: 90
