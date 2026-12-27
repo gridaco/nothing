@@ -119,7 +119,8 @@ class Shaders(SemanticCase):
         self.assertEqual(reserved("sdk/js/src/shader.ts", "new Set(`"), words)
         cases: list[Case] = [
             (look, {}, ""), ("../Looks/Pencil.WGSL", {"amount": -1.5, "ink": "#0a0B0cFf"}, ""),
-            (look, {"p1": 1, "_width": 2, "name": 3, "Colour": 4, "vec4f": 5, "Größe": 6, "두께": 7}, ""),
+            (look, {"p1": 1, "_width": 2, "name": 3, "Colour": 4, "vec4f": 5, "Größe": 6, "두께": 7,
+                    "nothing": 8, "Nothing_x": 9}, ""),
             ("looks/pencil.glsl", {}, ".wgsl"), ("looks/pencil", {}, ".wgsl"), ("", {}, ""),
             (".wgsl", {}, ".wgsl"), ("looks/.wgsl", {}, ".wgsl"), ("looks/pencil.wgsl/", {}, ".wgsl"),
             ("/looks/pencil.wgsl", {}, "relative"), ("\\looks\\pencil.wgsl", {}, "relative"),
@@ -128,7 +129,9 @@ class Shaders(SemanticCase):
             (look, {"amount": 1e39}, "amount"), (look, {"size": 1, "amount": "0.5"}, "amount"),
             # What a shader finds without asking. `check_name` in `ncf/shared/shader.rs` has the same.
             (look, {"p": 1}, "the point"), (look, {"color": "#FFFFFFFF"}, "the point"),
-            (look, {"source": 1}, "the point"), (look, {"_": 1}, "letters, digits"),
+            (look, {"source": 1}, "the point"), (look, {"bounds": "#FFFFFFFF"}, "the point"),
+            (look, {"nothing_": 1}, "begin with nothing_"), (look, {"nothing_ink": 1}, "begin with nothing_"),
+            (look, {"_": 1}, "letters, digits"),
             (look, {"": 1}, "letters, digits"), (look, {"2nd": 1}, "letters, digits"),
             (look, {"line-width": 1}, "letters, digits"), (look, {"line width": 1}, "letters, digits"),
             (look, {"__proto__": 1}, "reserves"), (look, {"__size": 1}, "reserves"),

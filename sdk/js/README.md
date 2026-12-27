@@ -141,11 +141,18 @@ nothing render --allow-shaders boat.nothing --frames 0,36,72 --out boat
 
 - Every input after the first two is a control. Give each one a value by
   name, a number for an `f32` and a color for a `vec4f`. The returned
-  handle has one property for each and no other, so any name works that
-  WGSL allows. Keys keep the kind of the first value.
+  handle has one property for each and no other. Keys keep the kind of the
+  first value.
+- The call refuses the names that WGSL reserves and those that the engine
+  uses. The engine has `p`, `color`, `source`, `bounds` and all names that
+  begin with `nothing_`.
 - On a group, a link or a placement, `p` is a point in its own units.
   Circles and rectangles return no handle here. Put one in a group to
   repaint it alone.
+- One file fits a picture of any size. In it `bounds()` gives the left edge,
+  the top edge, the width and the height of what the shader repaints. So
+  `(p - bounds().xy) / bounds().zw` goes from 0 to 1 across it.
+  [What counts](https://github.com/gridaco/nothing/blob/main/ncf/spec/filters.md#where-it-paints)
 - `scene.camera(name, { center, zoom, roll })` shows the scene through one
   still camera. Its shader works on the finished picture, and `p` counts
   from the top left corner of the frame. Moving cameras and cuts belong

@@ -225,6 +225,8 @@ class EffectTests(TestCase):
             ("^'self' .*WGSL reserves", "a.wgsl", {"self": 1}),
             ("^'__size' .*WGSL reserves", "a.wgsl", {"__size": 1}),
             ("^'color' .*the color there", "a.wgsl", {"color": "#FFFFFFFF"}),
+            ("^'bounds' .*its box", "a.wgsl", {"bounds": 1}),
+            ("^'nothing_ink' .*begin with nothing_", "a.wgsl", {"nothing_ink": "#FFFFFFFF"}),
             ("^'line width' .*letters, digits", "a.wgsl", {"line width": 1}),
             ("^'2nd' .*letters, digits", "a.wgsl", {"2nd": 1}),
             ("^'_' .*letters, digits", "a.wgsl", {"_": 1}),

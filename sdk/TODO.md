@@ -38,9 +38,10 @@ pictures, playback and the live editor.
   The [local rehearsal](../runtime/wg/sdk-harness/alpha-readiness.md#prerelease-rehearsal)
   used a real native package only on macOS. Publication needs separate authorization.
 
-- [ ] **The format owner** reviews the author's own [shader](../ncf/spec/filters.md#shaders)
-  once it paints. The rules of the file and the two calls stay provisional
-  until then, so check a change against the [paired test](parity/test_shaders.py).
+- [ ] **The format owner** ratifies the author's own [shader](../ncf/spec/filters.md#shaders)
+  or changes it. They reviewed it on 2026-12-27. The rules of the file and the
+  two calls stay provisional until then, so check a change against the
+  [paired test](parity/test_shaders.py).
 
 **Optional personal trial.** Direct a fresh agent through a creative brief
 and one revision. Give it the job without suggesting tool names. Have a second

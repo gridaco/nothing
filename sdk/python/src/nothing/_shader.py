@@ -38,9 +38,11 @@ def _name(name: str) -> str:
         raise ValueError(f"{refusal}. Begin with a letter and go on with letters, digits and underscores")
     if name.startswith("__") or name in _RESERVED:
         raise ValueError(f"{refusal}, because WGSL reserves it")
-    if name in ("p", "color", "source"):
-        raise ValueError(f"{refusal}. A shader finds the point, the color there and the picture "
-                         "under p, color and source")
+    if name.startswith("nothing_"):
+        raise ValueError(f"{refusal}. Names that begin with nothing_ are the engine's")
+    if name in ("p", "color", "source", "bounds"):
+        raise ValueError(f"{refusal}. A shader finds the point, the color there, the picture and its box "
+                         "under p, color, source and bounds")
     return name
 
 

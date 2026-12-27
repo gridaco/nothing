@@ -2063,8 +2063,10 @@ nothing render --allow-shaders boat.nothing --frames 0,36,72 --out boat
   `set_key` as width. Keys keep the kind of the first value.
 - For a name that Python keeps for itself, pass `**{"lambda": 3}` and
   read the control in brackets, `pencil["lambda"]`. Brackets reach every
-  control, and a loop over the handle goes through their names. WGSL
-  reserves names too, and the call refuses those.
+  control, and a loop over the handle goes through their names. The call
+  refuses the names that WGSL reserves and those that the engine uses. The
+  engine has `p`, `color`, `source`, `bounds` and all names that begin with
+  `nothing_`.
 - `shader(...)` works on a shape, group or shot placement, in call order
   with `blur` and the shadows. There `p` is a point in the drawable's own
   units. On a camera it works on the finished picture while the scene
@@ -2072,6 +2074,10 @@ nothing render --allow-shaders boat.nothing --frames 0,36,72 --out boat
 - `at` moves the points of a circle or a rectangle, but not those of a text.
   Write the word at `(0, 0)` in a group with a place of its own, and its
   shader moves along.
+- One file fits a picture of any size. In it `bounds()` gives the left edge,
+  the top edge, the width and the height of what the shader repaints. So
+  `(p - bounds().xy) / bounds().zw` goes from 0 to 1 across it.
+  [What counts](../../ncf/spec/filters.md#where-it-paints)
 - The path is relative to the `.nothing` file. Neither the call nor
   `freeze()` opens it. A mistake in the WGSL file, or a control that is
   missing or misspelled there, shows when the drawing is checked or painted.

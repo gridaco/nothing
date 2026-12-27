@@ -175,6 +175,8 @@ test('A refused shader names the control and leaves the drawing alone', () => {
     [/^amount: .*finite/, 'a.wgsl', { amount: NaN }],
     [/^paper: .*RRGGBBAA/, 'a.wgsl', { paper: 'red' }],
     [/^"loop" .*reserves/, 'a.wgsl', { loop: 1 }],
+    [/^"bounds" .*its box/, 'a.wgsl', { bounds: 1 }],
+    [/^"nothing_ink" .*begin with nothing_/, 'a.wgsl', { nothing_ink: '#FFFFFFFF' }],
   ]) {
     assert.throws(() => sign.shader(href, controls), { name: 'TypeError', message: reason });
     assert.equal(source(scene.freeze()), blank);

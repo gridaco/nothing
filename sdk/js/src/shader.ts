@@ -45,9 +45,13 @@ function named(name: string) {
     throw new TypeError(refusal + '. Begin with a letter and go on with letters, digits and underscores');
   }
   if (name.startsWith('__') || reserved.has(name)) throw new TypeError(refusal + ', because WGSL reserves it');
-  if (name === 'p' || name === 'color' || name === 'source') {
+  if (name.startsWith('nothing_')) {
+    throw new TypeError(refusal + ". Names that begin with nothing_ are the engine's");
+  }
+  if (['p', 'color', 'source', 'bounds'].includes(name)) {
     throw new TypeError(
-      refusal + '. A shader finds the point, the color there and the picture under p, color and source',
+      refusal + '. A shader finds the point, the color there, the picture and its box ' +
+        'under p, color, source and bounds',
     );
   }
   return name;
