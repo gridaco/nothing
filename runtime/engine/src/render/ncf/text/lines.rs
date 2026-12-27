@@ -124,7 +124,7 @@ mod tests {
     use super::*;
     use crate::render::ncf::{
         Scene,
-        testing::{BOXES, Kept, MOVES, describe_again, text_scene},
+        testing::{BOXES, Kept, MOVES, describe_again, text_scene, text_scene_in},
     };
 
     /// A scene in the same fonts.
@@ -205,16 +205,25 @@ mod tests {
 
     #[test]
     fn a_snapshot_says_every_time_that_it_lacks_a_font_for_a_letter() -> Result<()> {
-        let mut scene = text_scene(
-            BOXES,
-            r#"<shape><text font-family="Boxes" font-size="20">Aé</text></shape>"#,
-        )?;
-        scene.fonts = Arc::new(scene.fonts.as_snapshot("Boxes", 400));
+        let others = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../fixtures/fonts/Aileron-Black.otf"
+        );
+        let fonts = [("Boxes", BOXES), ("Others", &std::fs::read(others)?)];
+        let text = r#"<text font-family="Boxes" font-size="20">Aé</text>"#;
+        let scene = text_scene_in(&fonts, &format!("<shape>{text}{MOVES}</shape>"))?;
+        let snapshot = Scene {
+            fonts: Arc::new(scene.fonts.as_snapshot("Boxes", 400)),
+            ..scene.clone()
+        };
         let kept = Kept::default();
+        // The fonts that it was taken of have one.
+        assert_eq!(describe_again(&scene, &kept), Ok(Vec::new()));
         for _ in 0..2 {
-            let error = describe_again(&scene, &kept).unwrap_err();
+            let error = describe_again(&snapshot, &kept).unwrap_err();
             assert!(error.contains("snapshot has no pinned fallback"), "{error}");
         }
+        assert_eq!(kept.lines.0.len(), 1);
         Ok(())
     }
 }

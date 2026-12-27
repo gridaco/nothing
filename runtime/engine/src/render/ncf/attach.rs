@@ -343,6 +343,28 @@ mod tests {
     }
 
     #[test]
+    fn a_locator_that_is_only_animated_is_a_mistake() -> Result<()> {
+        let shape = |inner| {
+            let line =
+                r##"<path d="M0 0L40 0"/><fill><paint><solid color="#FF0000FF"/></paint></fill>"##;
+            format!("<shape>{line}{inner}</shape>")
+        };
+        let moves = r#"<animate attributeName="along"><key frame="0" value="0" ease="linear"/>
+          <key frame="24" value="1"/></animate>"#;
+        let scene = shape(shape(moves.to_owned()));
+        let scene = source(&format!(
+            r#"<scene width="40" height="20" frame-rate="24">{scene}</scene>"#
+        ))?;
+        let error = scene.describe_frame([40, 20], 0).unwrap_err();
+        let error = format!("{error:#}");
+        assert!(
+            error.contains("animated along needs an authored base"),
+            "{error}"
+        );
+        Ok(())
+    }
+
+    #[test]
     fn collapsed_boxed_geometry_keeps_its_directed_attachment_contour() -> Result<()> {
         let scene = source(
             r##"<scene width="80" height="64" frame-rate="24">

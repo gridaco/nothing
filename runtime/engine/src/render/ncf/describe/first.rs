@@ -188,7 +188,6 @@ pub(super) fn bytes(items: &Items) -> usize {
 mod tests {
     use super::super::super::testing::*;
     use super::*;
-    use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
     use nothing_picture::Picture;
 
     /// A still shape, one that nobody sees, one that moves, and one that
@@ -266,27 +265,11 @@ mod tests {
 
     #[test]
     fn a_warning_from_a_kept_part_comes_with_every_frame() -> Result<()> {
-        let folder = tempfile::tempdir()?;
-        std::fs::write(
-            folder.path().join("arithmetic.ttf"),
-            include_bytes!("../../../../../../ncf/conformance/attached-drawables/arithmetic.ttf"),
-        )?;
-        std::fs::write(
-            folder.path().join("ncf-fonts.json"),
-            r#"[{"family":"NCF Arithmetic","weight":400,"path":"arithmetic.ttf"}]"#,
-        )?;
         let text = r##"<shape><text x="1" y="9" font-size="8" line-height="1" font-family="Another">A</text>
           <fill><paint><solid color="#FF0000FF"/></paint></fill></shape><shape><path d="M9 9L9 0L4 7Z"/>"##;
-        let document = NcfDocument::parse(
-            folder.path().join("text.nothing"),
-            SCENE.replacen(r#"<shape><path d="M9 9L9 0L4 7Z"/>"#, text, 1),
-        )?;
-        let scene = Scene::prepare(
-            Arc::new(document),
-            Arc::new(FontBindings::load(folder.path(), &mut |_| {})?),
-            &mut |_| unreachable!(),
-            &mut |_| {},
-        )?;
+        let source = SCENE.replacen(r#"<shape><path d="M9 9L9 0L4 7Z"/>"#, text, 1);
+        let shapes = source.split_once('>').unwrap().1;
+        let scene = text_scene(BOXES, shapes.strip_suffix("</scene>").unwrap())?;
         let kept = Kept::default();
         let said = |frame| -> Result<_> {
             let (picture, said) = render_policy::capture(|| describe(&scene, frame, &kept, None));

@@ -182,7 +182,10 @@ mod tests {
 
     fn scene(content: &str) -> Result<Scene> {
         let open = r#"<scene width="200" height="120" frame-rate="24">"#;
-        source(&format!("{open}{content}</scene>"))
+        let scene = format!("{open}{content}</scene>");
+        let mark = r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10">
+          <path d="M0 0H20L10 10Z"/></svg>"#;
+        files(&[("scene.nothing", &scene), ("mark.svg", mark)])
     }
 
     /// Describe the next picture, and get its warnings too.
@@ -228,6 +231,7 @@ mod tests {
           <key frame="0" value="M0 40C30 0 60 0 90 40" ease="linear"/>
           <key frame="24" value="M0 40C30 80 60 80 90 40"/></animate></path>"#;
         let shadows = r##"<box-shadow dx="2" dy="0" sigma="1" color="#00000080"/>"##;
+        let image = r#"<fill><paint><image href="mark.svg"/></paint></fill>"#;
         let box_ = r#"<rect width="20" height="10"/>"#;
         for (content, expected) in [
             // The group moves, and what stands in it stays as it is.
@@ -242,6 +246,11 @@ mod tests {
             (
                 format!("<shape>{box_}{RED}{shadows}<filter><blur sigma='2'/></filter></shape>"),
                 [1, 1],
+            ),
+            // It is made for the pixels that it gets.
+            (
+                format!("<group scale-x='3' scale-y='3'><shape>{box_}{image}</shape></group>"),
+                [0, 1],
             ),
             // It changes by itself.
             (format!("<shape>{path}{RED}{MOVES}</shape>"), [0, 1]),
@@ -295,6 +304,28 @@ mod tests {
                 assert_eq!(said, warnings, "{font}");
                 let fresh = describe(&scene, frame, &Kept::default(), None)?;
                 assert!((picture, said) == fresh);
+            }
+        }
+        Ok(())
+    }
+
+    /// A rig still moves what it hides, and may refuse to. So there, a mistake
+    /// counts even if nobody sees the shape.
+    #[test]
+    fn a_mistake_in_a_hidden_shape_counts_in_a_file_with_a_rig() -> Result<()> {
+        // A line has no inside that another shape could add to.
+        let line = "<shape><path d='M0 0L9 9'/></shape>";
+        let mistake = format!("<boolean type='union'>{line}{line}</boolean>");
+        let hidden = format!("<shape opacity='0'>{mistake}{RED}</shape>");
+        for (rig, counts) in [("", false), ("<morph id='grown' weight='0'/>", true)] {
+            let scene = scene(&format!("<group>{MOVES}{rig}{hidden}</group>"))?;
+            let kept = Kept::default();
+            for frame in 0..2 {
+                assert_eq!(
+                    describe(&scene, frame, &kept, None).is_err(),
+                    counts,
+                    "{rig}"
+                );
             }
         }
         Ok(())

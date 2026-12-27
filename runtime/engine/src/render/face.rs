@@ -144,3 +144,42 @@ impl OutlineBuilder for Glyph {
         self.pen.close();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use anyhow::Result;
+    use nothing_picture::Place;
+    use std::path::Path;
+
+    #[test]
+    fn a_variable_font_has_the_weight_that_was_asked_for() -> Result<()> {
+        let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/fonts");
+        let read = |path| std::fs::read(fonts.join(path)).map(Arc::<[u8]>::from);
+        let at = |bytes: &Arc<[u8]>, value| {
+            let weight = Variation {
+                tag: Tag::from_bytes(b"wght"),
+                value,
+            };
+            ResolvedFace::varied("Font".into(), Arc::clone(bytes), 0, vec![weight]).unwrap()
+        };
+        let stem = |face: &ResolvedFace| {
+            let face = face.face();
+            let id = face.glyph_index('l').unwrap();
+            let letter = glyph(face, id, [0.; 2], 1.).unwrap();
+            let [width, _] = letter.around(&Place::HERE).sides();
+            width
+        };
+
+        let inter = read("Inter/Inter-VariableFont_opsz,wght.ttf")?;
+        let [regular, same, bold] = [400., 400., 700.].map(|weight| at(&inter, weight));
+        assert!(regular.same_font(&same) && !regular.same_font(&bold));
+        assert_eq!(stem(&regular), stem(&same));
+        assert!(stem(&bold) > 1.3 * stem(&regular));
+
+        // Most fonts have only one.
+        let blank = read("Adobe_Blank/AdobeBlank.ttf")?;
+        assert!(at(&blank, 400.).same_font(&at(&blank, 700.)));
+        Ok(())
+    }
+}

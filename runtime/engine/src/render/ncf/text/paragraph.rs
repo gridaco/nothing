@@ -357,35 +357,20 @@ pub(super) fn positioned<'a, 'input>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{font_report::FontReportBuilder, render::ncf::Scene};
-    use nothing_format::{fonts::FontBindings, ncf::NcfDocument};
+    use crate::{
+        font_report::FontReportBuilder,
+        render::ncf::testing::{BOXES, text_scene},
+    };
 
     #[test]
     fn deep_spans_restore_enclosing_runs_and_font_requests() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let root = dir.path();
-        std::fs::write(
-            root.join("arithmetic.ttf"),
-            include_bytes!("../../../../../../ncf/conformance/attached-drawables/arithmetic.ttf"),
-        )?;
-        std::fs::write(
-            root.join("ncf-fonts.json"),
-            r#"[{"family":"NCF Arithmetic","weight":400,"path":"arithmetic.ttf"}]"#,
-        )?;
-        let source = format!(
-            r##"<scene width="100" height="100"><shape>
-<text font-family="NCF Arithmetic" font-size="12">A<span font-size="16">B{}<span font-size="20">C</span>{}D<fill><paint><solid color="#FFFFFFFF"/></paint></fill></span>E</text>
-</shape></scene>"##,
-            "<span>".repeat(4096),
-            "</span>".repeat(4096),
-        );
-        let document = NcfDocument::parse(root.join("deep.nothing"), source)?;
-        let scene = Scene::prepare(
-            Arc::new(document),
-            Arc::new(FontBindings::load(root, &mut |_| {})?),
-            &mut |_| unreachable!(),
-            &mut |_| {},
-        )?;
+        let [open, close] = ["<span>", "</span>"].map(|tag| tag.repeat(4096));
+        let fill = r##"<fill><paint><solid color="#FFFFFFFF"/></paint></fill>"##;
+        let deep = format!(r#"B{open}<span font-size="20">C</span>{close}D{fill}"#);
+        let text = format!(r#"A<span font-size="16">{deep}</span>E"#);
+        let text = format!(r#"<text font-family="Boxes" font-size="12">{text}</text>"#);
+        let scene = text_scene(BOXES, &format!("<shape>{text}</shape>"))?;
+        let root = scene.document().path().parent().unwrap();
         let mut report = FontReportBuilder::new(root);
         scene.collect_missing_fonts(&mut report)?;
         assert!(report.finish().missing_families.is_empty());
