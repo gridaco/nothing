@@ -20,7 +20,9 @@ impl From<Format> for TexelColor {
     fn from(of_a_movie: Format) -> Self {
         match of_a_movie {
             Format::Color(Alpha::Straight) => Self::LinearStraight,
-            _ => Self::LinearPremultiplied,
+            Format::Color(Alpha::Opaque | Alpha::Premultiplied)
+            | Format::Coverage
+            | Format::Video => Self::LinearPremultiplied,
         }
     }
 }

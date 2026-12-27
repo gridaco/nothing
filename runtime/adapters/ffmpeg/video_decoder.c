@@ -1,5 +1,5 @@
-// A single worker owns this decoder, its demuxer and its color conversion graph.
-// Only requested presentation timestamps pass through the filters.
+// A single worker owns this decoder, its demuxer and its filters. Only pictures
+// that somebody asks for leave it, through the filters or as they are stored.
 #include <errno.h>
 #include <stdint.h>
 #include <string.h>

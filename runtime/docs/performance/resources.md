@@ -39,17 +39,21 @@ them, and a lost device drops them all.
   pictures, or until all together take more than 512 MiB. Their sizes depend
   only on the picture, so what was painted before never changes a pixel.
 - **Images and video frames.** An [upload](../../engine/paint/wgpu/src/textures.rs)
-  stays as long as the engine holds the decoded pixels. If all uploads take more
-  than 512 MiB, the ones that nobody showed for the longest go, except for those
-  of the last picture. They are uploaded again when they are shown again.
-- **Outlines cut into triangles.** They stay as long as the engine holds the
-  [outline](../../engine/paint/wgpu/src/cut/kept.rs).
-- **Room for lists.** The corners, triangles and lines of a crowded picture and
-  of its brush marks take tens of megabytes, and getting new memory for them
-  takes longer than filling it. So one picture after another uses the same
+  of an image stays as long as the engine holds the decoded pixels. If all
+  uploads take more than 512 MiB, the ones that nobody showed for the longest go,
+  except for those of the last picture. They are uploaded again when they are
+  shown again. A movie frame goes as soon as a picture doesn't show it.
+- **[Outlines cut into triangles](../../engine/paint/wgpu/src/cut/kept.rs).** An
+  outline is cut anew for every size that is twice the last one. What the last
+  picture showed stays as long as the engine holds the outline. Everything else
+  takes no more than 32 MiB, so a zoom doesn't leave all its sizes behind.
+- **Room for lists and movie frames.** The corners, triangles and lines of a
+  crowded picture and of its brush marks take tens of megabytes. So does a frame
+  of a large movie. Getting new memory for them takes longer than filling it. So
+  one picture after another uses the same
   [buffers](../../engine/paint/wgpu/src/carrier.rs), and the same
   [lists](../../engine/paint/wgpu/src/fill.rs) to fill them from. Those that 30
-  pictures didn't need go. So does whatever goes past 128 MiB of buffers or
+  pictures didn't need go. So does whatever goes past 256 MiB of buffers or
   64 MiB of lists.
 
 The buffer that a picture comes back in stays for the next one of the same size,

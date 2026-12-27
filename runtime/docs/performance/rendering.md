@@ -82,8 +82,12 @@ A [shape](../../engine/src/render/ncf/describe/still.rs) in which nothing moves
 is described once too, even if the groups around it move, turn or fade. That
 goes for solid colors and gradients. Images and brushes are made for the pixels
 that they get, so they are described each time. So is a shape that somebody
-drags, that a rig moves, or that has a warning to tell. These shapes stay as
-texts do, up to 64 MiB for those of the last picture.
+drags or that has a warning to tell, and every shape in a file with a rig, where
+mistakes in hidden shapes count too. These shapes stay as texts do, up to 64 MiB
+for those of the last picture.
+
+[Everything below the first thing that moves](../../engine/src/render/ncf/describe/first.rs)
+stays as one piece. While somebody drags something, that is everything below it.
 
 If a crowded scene gets slower, look first whether something in it is described
 again that hasn't changed. Count what the processor does for a frame, not the

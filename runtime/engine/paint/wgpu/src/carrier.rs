@@ -39,7 +39,7 @@ impl Pair {
     }
 }
 
-/// The lists of a window, on their way to the device.
+/// What a window needs, on its way to the device.
 pub(crate) struct Load<'c> {
     carrier: &'c mut Carrier,
     /// The buffers that are full, and those that the next list goes into, with
@@ -88,7 +88,7 @@ impl Carrier {
         }
     }
 
-    /// Begin to carry some lists, about so many bytes.
+    /// Begin to carry something, about so many bytes.
     pub(crate) fn load(&mut self, bytes: u64) -> Load<'_> {
         let limits = self.device.limits();
         let storage = limits.min_storage_buffer_offset_alignment;
@@ -129,8 +129,8 @@ impl Carrier {
         use wgpu::BufferUsages as Use;
         let read = Use::VERTEX | Use::INDEX | Use::STORAGE | Use::UNIFORM;
         Pair {
-            here: buffer("lists on their way", Use::MAP_WRITE | Use::COPY_SRC, true),
-            there: buffer("lists", read | Use::COPY_DST, false),
+            here: buffer("on its way", Use::MAP_WRITE | Use::COPY_SRC, true),
+            there: buffer("carried", read | Use::COPY_DST, false),
             waits: 0,
         }
     }

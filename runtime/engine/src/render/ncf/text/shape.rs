@@ -427,7 +427,9 @@ pub(super) fn paragraph_scripts(copy: &str) -> Vec<Script> {
     scripts
 }
 
-/// Whether the letters of a script look different beside others.
+/// Whether the letters of a script look different beside others. Rustybuzz has
+/// the same list, `has_arabic_joining` in `ot_shaper_use.rs`, but keeps it to
+/// itself. If a later version adds a script there, it belongs here too.
 fn joins(script: Script) -> bool {
     matches!(
         script,

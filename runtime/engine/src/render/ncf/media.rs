@@ -385,7 +385,7 @@ mod tests {
         assert_eq!(
             completed.with_opening_scan(|scan| Ok(Some(scan.has_sample())))?,
             Some(false),
-            "querying the sample size must not decode RGBA"
+            "asking for the size of a sample must not decode it"
         );
         let sample = completed
             .with_opening_scan(|scan| scan.sample(&time))?

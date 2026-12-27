@@ -56,7 +56,8 @@ impl Prepared {
         ]
     }
 
-    /// About how many bytes the device gets.
+    /// About how many bytes the device gets, without the works and their
+    /// numbers. Those go by themselves.
     pub(super) fn bytes(&self) -> u64 {
         let Lists {
             corners,
@@ -73,7 +74,8 @@ impl Prepared {
             size_of_val(&*marks.triangles),
             size_of_val(&*marks.copies),
         ];
-        let data = self.data().map(<[u8]>::len);
+        let [_, _, data @ ..] = self.data();
+        let data = data.map(<[u8]>::len);
         // Between them is a little room.
         let all = lists
             .into_iter()

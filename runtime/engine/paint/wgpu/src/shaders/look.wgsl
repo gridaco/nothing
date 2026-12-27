@@ -264,7 +264,7 @@ fn point_at(by: vec2f) -> vec2f {
 // that says so gives the largest number, and zero stands for none.
 fn give_up(work: Work) {
     let at = vec2u(pixel(work, about.blocks));
-    atomicMax(&unfinished[work.number], ~(at.y << 16u | at.x));
+    atomicMax(&unfinished[work.number], ~((at.y << 16u) | at.x));
 }
 
 // The average of all points, as it is stored.

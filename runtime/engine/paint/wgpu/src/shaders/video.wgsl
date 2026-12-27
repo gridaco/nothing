@@ -18,7 +18,7 @@ fn everywhere(@builtin(vertex_index) number: u32) -> @builtin(position) vec4f {
 }
 
 fn stored(at: u32) -> i32 {
-    return i32(bytes[at / 4u] >> (at % 4u * 8u) & 255u);
+    return i32((bytes[at / 4u] >> (at % 4u * 8u)) & 255u);
 }
 
 fn tone(sum: i32) -> i32 {

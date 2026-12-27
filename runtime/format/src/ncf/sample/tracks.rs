@@ -3,6 +3,8 @@
 //! A [`Sample`] without them reads all keys of a track for each value that it
 //! is asked for. That is fine for a question now and then. A film asks for the
 //! same thousands of keys in every frame.
+//!
+//! [`Sample`]: super::Sample
 use super::{ExactTime, FrameRate, Key, Position, Track, UnqualifiedAttributes, finite, linear};
 use num_rational::Ratio;
 use num_traits::ToPrimitive;
@@ -16,8 +18,6 @@ use std::{
 };
 
 /// What animates the elements of one document. It answers for that one only.
-///
-/// [`Sample`]: super::Sample
 pub struct Tracks {
     /// Where the text of the document is. Another one has other nodes with the
     /// same numbers.

@@ -165,12 +165,12 @@ impl VideoReader {
         #[cfg(not(feature = "native-decode"))]
         let preroll = 0;
         let retained_bytes = working_bytes + preroll;
-        let rgba_budget = self.limit.saturating_sub(parked + retained_bytes);
+        let frames_budget = self.limit.saturating_sub(parked + retained_bytes);
         // Make room before handing buffer ownership to a decoder. Distant
         // jumps lend the entire budget back to the requested-frame LRU.
-        let keep = rgba_budget
+        let keep = frames_budget
             .checked_sub(source.frame_bytes)
-            .unwrap_or(rgba_budget);
+            .unwrap_or(frames_budget);
         while self.bytes > keep || self.recent.len() >= 64 {
             let evicted = self.recent.pop_front().context("missing LRU video frame")?;
             self.bytes -= evicted.frame.bytes().len();
@@ -186,7 +186,7 @@ impl VideoReader {
                 decoder,
                 retained_bytes,
             });
-            rgba_budget
+            frames_budget
         } else {
             drop(decoder);
             self.limit
