@@ -1,13 +1,20 @@
-//! Writes all of a vector or a matrix where an author writes one part of it by
-//! index, for Windows.
+//! Writes where an author writes one part of something by index, for Windows.
 //!
 //! In `color[i] = 1.0` only the shader itself knows which number is meant.
-//! Windows' compiler can write into a list like that, but not into a vector or a
-//! matrix, and refuses the shader. So here every part is written, with the new
-//! value or with the one that it has. `a_card_writes_by_index` tells whether that
-//! comes out right.
+//! Windows' compiler can write into a list like that, and refuses two other
+//! things:
+//!
+//! - A vector or a matrix. So each of its parts is written here, with the new
+//!   value or with the one that it has.
+//! - A list that a structure holds. It is copied, written, and put back. Chrome
+//!   does the same there.
+//!
+//! `a_card_writes_by_index` tells whether that comes out right.
 use super::super::blocks_mut;
-use std::mem::{replace, take};
+use std::{
+    collections::HashMap,
+    mem::{replace, take},
+};
 use wgpu::naga::{
     Arena, BinaryOperator, Block, Expression, FunctionArgument, GlobalVariable, Handle, Literal,
     LocalVariable, MathFunction, Module, Range, Scalar, Span, Statement, Type, TypeInner,
@@ -27,7 +34,8 @@ pub(super) fn write(module: &mut Module) {
             numbers,
             outside: &module.global_variables,
             inputs: &function.arguments,
-            inside: &function.local_variables,
+            inside: &mut function.local_variables,
+            copies: HashMap::new(),
             expressions: &mut function.expressions,
             block: Block::new(),
         };
@@ -41,7 +49,9 @@ struct Writer<'a> {
     numbers: [Handle<Type>; 3],
     outside: &'a Arena<GlobalVariable>,
     inputs: &'a [FunctionArgument],
-    inside: &'a Arena<LocalVariable>,
+    inside: &'a mut Arena<LocalVariable>,
+    /// Where a list of each type goes while something is written into it.
+    copies: HashMap<Handle<Type>, Handle<LocalVariable>>,
     expressions: &'a mut Arena<Expression>,
     /// What stands in the block that it goes through, up to here.
     block: Block,
@@ -64,10 +74,11 @@ impl Writer<'_> {
 
     /// Write a value where a pointer leads.
     fn store(&mut self, pointer: Handle<Expression>, value: Handle<Expression>, span: Span) {
-        let (base, is_by_index) = match self.expressions[pointer] {
-            Expression::Access { base, .. } => (base, true),
-            Expression::AccessIndex { base, .. } => (base, false),
-            _ => return self.block.push(Statement::Store { pointer, value }, span),
+        if let Some(list) = self.held_list(pointer) {
+            return self.store_in_copy(list, pointer, value, span);
+        }
+        let Some((base, is_by_index)) = self.whole(pointer) else {
+            return self.block.push(Statement::Store { pointer, value }, span);
         };
         match *self.behind(base).inner_with(self.types) {
             TypeInner::Matrix { columns, .. } if is_by_index => {
@@ -96,9 +107,86 @@ impl Writer<'_> {
         }
     }
 
+    /// Write where a pointer leads through a list, by way of a copy of that.
+    fn store_in_copy(
+        &mut self,
+        list: Handle<Expression>,
+        pointer: Handle<Expression>,
+        value: Handle<Expression>,
+        span: Span,
+    ) {
+        let ty = self.behind(list).handle();
+        let ty = ty.expect("the type of a part of a structure has a place");
+        let copy = self.copies.entry(ty).or_insert_with(|| {
+            let variable = LocalVariable {
+                name: None,
+                ty,
+                init: None,
+            };
+            self.inside.append(variable, Span::UNDEFINED)
+        });
+        let copy = Expression::LocalVariable(*copy);
+        let copy = self.add(copy);
+        self.copy(list, copy, span);
+        let part = self.led_from(pointer, list, copy);
+        self.store(part, value, span);
+        self.copy(copy, list, span);
+    }
+
+    fn copy(&mut self, from: Handle<Expression>, to: Handle<Expression>, span: Span) {
+        let value = self.add(Expression::Load { pointer: from });
+        let store = Statement::Store { pointer: to, value };
+        self.block.push(store, span);
+    }
+
+    /// Lead to the same part of another list.
+    fn led_from(
+        &mut self,
+        pointer: Handle<Expression>,
+        list: Handle<Expression>,
+        other: Handle<Expression>,
+    ) -> Handle<Expression> {
+        if pointer == list {
+            return other;
+        }
+        let (whole, _) = self.whole(pointer).expect("it leads through the list");
+        let whole = self.led_from(whole, list, other);
+        let mut expression = self.expressions[pointer].clone();
+        if let Expression::Access { base, .. } | Expression::AccessIndex { base, .. } =
+            &mut expression
+        {
+            *base = whole;
+        }
+        self.add(expression)
+    }
+
+    /// The first list that a pointer goes through by index, if a structure holds
+    /// it. The compiler takes everything that such a list holds itself.
+    fn held_list(&self, mut pointer: Handle<Expression>) -> Option<Handle<Expression>> {
+        let (mut list, mut is_held) = (None, false);
+        while let Some((whole, is_by_index)) = self.whole(pointer) {
+            match self.behind(whole).inner_with(self.types) {
+                TypeInner::Array { .. } if is_by_index => (list, is_held) = (Some(whole), false),
+                TypeInner::Struct { .. } => is_held = true,
+                _ => {}
+            }
+            pointer = whole;
+        }
+        list.filter(|_| is_held)
+    }
+
+    /// What a pointer leads to a part of, and whether it finds that by index.
+    fn whole(&self, pointer: Handle<Expression>) -> Option<(Handle<Expression>, bool)> {
+        match self.expressions[pointer] {
+            Expression::Access { base, .. } => Some((base, true)),
+            Expression::AccessIndex { base, .. } => Some((base, false)),
+            _ => None,
+        }
+    }
+
     /// Whether a pointer leads to a column that is found by index.
     fn is_column_by_index(&self, pointer: Handle<Expression>) -> bool {
-        let Expression::Access { base, .. } = self.expressions[pointer] else {
+        let Some((base, true)) = self.whole(pointer) else {
             return false;
         };
         let whole = self.behind(base);

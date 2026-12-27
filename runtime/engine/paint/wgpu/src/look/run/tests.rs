@@ -228,6 +228,16 @@ const BODIES: &[&str] = &[
     "let mark = MARKS[u.x % 3u]; let marks = array(mark, MARKS[2]);
      return vec4f(f32(mark.on), mark.ink[u.y % 3u], mark.size, mark.turn[1].x)
          + vec4f(MARKS[u.x % 3u].ink, f32(marks[u.x % 2u].more[u.y % 3u]));",
+    // Written by index.
+    "var pair = PAIR; pair.left[u.x % 2u] = a.x; pair.right[u.x % 2u][u.y % 2u] = b.xy;
+     pair.right[u.y % 2u][u.x % 2u][u.y % 2u] *= 5.0;
+     return vec4f(pair.left, pair.right[0][1].x, pair.right[1][0].y);",
+    "var marks = array(MARKS[0], MARKS[2]); marks[u.x % 2u].more[u.y % 3u] = true;
+     marks[u.x % 2u].ink[u.x % 3u] = a.x; marks[1].turn[u.x % 2u] = b.xy;
+     return vec4f(marks[1].ink.xy, marks[1].turn[1].y, f32(marks[1].more[0]));",
+    "var pair = Pair();
+     for (var k = 0u; k < u.x; k++) { pair.right[k % 2u][k % 2u][k / 4u] += f32(k); }
+     return vec4f(pair.right[0][0], pair.right[1][1]);",
     // Order and early ends.
     "let x = add(1.0) * 100.0 + add(2.0); return vec4f(x, total, early(a.x), early(a.y));",
     "nothing_to_say(a.x); nothing_to_say(1000.0); return vec4f(total);",
@@ -376,6 +386,18 @@ fn validated(module: &Module) -> ModuleInfo {
     validator.validate(module).unwrap()
 }
 
+/// What each of the functions gives here.
+fn here(module: &Module, info: &ModuleInfo, count: usize) -> Vec<[u32; 4]> {
+    let ours = Found::default();
+    let mut runner = Runner::new(module, info, &ours).unwrap();
+    let numbers = (0..count).map(|at| {
+        let function = function(module, &format!("case_{at}"));
+        let given = runner.run(function, inputs(), &mut |_, _| Bits::zeros(4));
+        given.unwrap()[..].try_into().unwrap()
+    });
+    numbers.collect()
+}
+
 fn function(module: &Module, name: &str) -> Handle<Function> {
     let mut functions = module.functions.iter();
     let named = |function: &Function| function.name.as_deref() == Some(name);
@@ -386,16 +408,10 @@ fn function(module: &Module, name: &str) -> Handle<Function> {
 fn functions_give_what_they_give_on_a_card() {
     let (text, cases) = cases();
     let (module, info) = checked(&text);
-    let ours = Found::default();
-    let mut runner = Runner::new(&module, &info, &ours).unwrap();
+    let here = here(&module, &info, cases.len());
     let card = on_a_card(&text, cases.len());
     let mut wrong = String::new();
-    for (at, (case, card)) in cases.iter().zip(card).enumerate() {
-        let name = format!("case_{at}");
-        let here = runner.run(function(&module, &name), inputs(), &mut |_, _| {
-            Bits::zeros(4)
-        });
-        let here: [u32; 4] = here.unwrap()[..].try_into().unwrap();
+    for (case, (here, card)) in cases.iter().zip(here.into_iter().zip(card)) {
         if BITS.contains(case) {
             if here != card {
                 let _ = writeln!(wrong, "{case}\n  here {here:?}\n  card {card:?}");
@@ -411,4 +427,20 @@ fn functions_give_what_they_give_on_a_card() {
         }
     }
     assert!(wrong.is_empty(), "{wrong}");
+}
+
+/// A device gets them as it needs them, see `link::fit`. That changes no number.
+#[test]
+fn functions_give_the_same_for_every_device() {
+    let (text, cases) = cases();
+    let (module, info) = checked(&text);
+    let plain = here(&module, &info, cases.len());
+    for backend in [wgpu::Backend::Metal, wgpu::Backend::Dx12] {
+        let mut module = module.clone();
+        link::fit(&mut module, &info, backend);
+        let fitted = here(&module, &validated(&module), cases.len());
+        for (case, (plain, fitted)) in cases.iter().zip(plain.iter().zip(fitted)) {
+            assert_eq!(*plain, fitted, "{backend}: {case}");
+        }
+    }
 }

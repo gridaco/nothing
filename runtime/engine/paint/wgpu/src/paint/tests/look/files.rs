@@ -174,8 +174,8 @@ fn a_card_takes_small_matrices() {
     }
 }
 
-/// Direct3D can't write into a vector or a matrix by index. Whoever does so never
-/// has to know that.
+/// Direct3D can't write into a vector, a matrix or a list in a structure by index.
+/// Whoever does so never has to know that.
 #[test]
 fn a_card_writes_by_index() {
     let mut painter = painter();
@@ -203,15 +203,13 @@ fn a_card_writes_by_index() {
         "var all = array(Kept(), Kept()); all[i].ink[i] = 0.75; return all[1].ink.y;",
         "var all = array(Kept(), Kept()); all[i].turns[i][i].y = 0.75;
          return all[1].turns[1][1].y;",
+        "var all = array(Kept(), Kept()); all[1].turns[i][i].y = 0.75;
+         return all[1].turns[1][1].y;",
         "var turns = array(mat2x2f(), mat2x2f()); turns[i][i] = vec2f(0.0, 0.75);
          return turns[1][1].y;",
         "var turns = array(mat3x3f(), mat3x3f()); turns[i][i][i] = 0.75; return turns[1][1].y;",
         "var rows = array(array(0.0, 0.0), array(0.0, 0.0)); rows[i][i] = 0.75;
          return rows[1][1] - rows[0][1];",
-        "var all: Kept; var turns = all.turns; turns[i][i] = vec2f(0.0, 0.75); all.turns = turns;
-         return all.turns[1][1].y;",
-        "var all = array(Kept(), Kept()); var list = all[i].list; list[i] = 0.75;
-         all[i].list = list; return all[1].list[1] - all[0].list[1];",
         "var ink = vec4f(); put(&ink, i, 0.75); return ink.y - ink.w;",
         "kept[i][i + 1] = 0.75; return kept[1].z - kept[0].z;",
         // Past the end is the last one.
@@ -234,6 +232,8 @@ fn a_card_writes_by_index() {
          return all.list[1];",
         "var all: Kept; for (var k = 0; k <= i; k++) { all.turns[k][k].y = 0.75; }
          return all.turns[1][1].y;",
+        "var all: Long; for (var k = 0; k < 192; k++) { all.list[k].x = f32(k) / 192.0; }
+         return all.list[143 + i].x;",
         "var ink = vec4f();
          switch i { case 1: { ink[i] = 0.75; } default: { ink[i + 1] = 0.5; } }
          return ink.y - ink.z;",
@@ -241,6 +241,7 @@ fn a_card_writes_by_index() {
         let text = format!(
             "struct Kept {{ ink: vec4f, turn: mat3x2f, turns: array<mat2x2f, 2>, list: array<f32, 3> }}
              struct Both {{ much: f32, all: array<Kept, 2> }}
+             struct Long {{ much: f32, list: array<vec4f, 192> }}
              var<private> kept: array<vec3f, 2>;
              var<private> own: Kept;
              fn put(ink: ptr<function, vec4f>, i: i32, much: f32) {{ (*ink)[i] = much; }}
