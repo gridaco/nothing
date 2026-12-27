@@ -9,7 +9,12 @@
 //! - A list that a structure holds. It is copied, written, and put back. Chrome
 //!   does the same there.
 //!
-//! `a_card_writes_by_index` tells whether that comes out right.
+//! And if a structure gets a whole matrix with two rows, what the library writes
+//! for Direct3D changes only a copy of it. So its columns are written here, one
+//! after the other.
+//!
+//! `a_card_writes_by_index` and `a_card_takes_small_matrices` tell whether that
+//! comes out right.
 use super::super::blocks_mut;
 use std::{
     collections::HashMap,
@@ -103,7 +108,30 @@ impl Writer<'_> {
                 let value = self.new_or_old(all, which, value, base);
                 self.store(base, value, span);
             }
+            TypeInner::Struct { .. } => match *self.behind(pointer).inner_with(self.types) {
+                TypeInner::Matrix {
+                    columns,
+                    rows: VectorSize::Bi,
+                    ..
+                } => self.store_columns(columns, pointer, value, span),
+                _ => self.block.push(Statement::Store { pointer, value }, span),
+            },
             _ => self.block.push(Statement::Store { pointer, value }, span),
+        }
+    }
+
+    /// Write a matrix one column after the other.
+    fn store_columns(
+        &mut self,
+        columns: VectorSize,
+        pointer: Handle<Expression>,
+        value: Handle<Expression>,
+        span: Span,
+    ) {
+        for index in 0..columns as u32 {
+            let [pointer, value] =
+                [pointer, value].map(|base| self.add(Expression::AccessIndex { base, index }));
+            self.block.push(Statement::Store { pointer, value }, span);
         }
     }
 

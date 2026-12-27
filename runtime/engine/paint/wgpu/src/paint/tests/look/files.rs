@@ -140,8 +140,23 @@ fn a_card_takes_every_list() {
 /// puts a list of them into one never has to know that.
 #[test]
 fn a_card_takes_small_matrices() {
-    let mut painter = painter();
-    for body in [
+    let shared =
+        "struct Turns { much: f32, all: array<mat2x2f, 2>, rows: array<array<mat3x2f, 1>, 2> }
+         struct Both { turns: array<Turns, 2>, end: f32 }
+         struct Turned { much: f32, turn: mat3x2f }
+         const KEPT = Turns(
+             0.5,
+             array(mat2x2f(1.0, 0.0, 0.0, 0.0), mat2x2f(0.0, 0.25, 0.5, 0.75)),
+             array(array(mat3x2f()), array(mat3x2f(0.0, 0.25, 0.5, 0.0, 0.75, 1.0))),
+         );
+         const TURN = mat3x2f(0.0, 0.25, 0.5, 0.0, 0.5, 0.75);
+         var<private> own: Turned;
+         fn give(much: f32) -> Turns { var turns = KEPT; turns.much = much; return turns; }
+         fn last(turn: mat2x2f) -> f32 { return turn[1].y; }
+         fn taken(turns: Turns, i: i32) -> f32 { return last(turns.all[i]); }
+         fn second(all: array<mat2x2f, 2>) -> f32 { return last(all[1]); }
+         fn turn(all: ptr<function, Turned>) { (*all).turn = TURN; }";
+    let bodies = [
         "return last(give(1.0).all[i]);",
         "return taken(KEPT, i);",
         "return second(give(1.0).all);",
@@ -153,34 +168,53 @@ fn a_card_takes_small_matrices() {
          for (var k = 0; k < 2; k++) { let now = give(f32(k)); sum += now.much * last(now.all[k]); }
          return sum;",
         "if i > 0 { let now = give(1.0); return last(now.all[i]) * now.all[0][0].x; } return 0.0;",
-    ] {
+        "var all: Turned; all.turn = TURN; return all.turn[2].y;",
+        "var all: Turned; all.turn = TURN; all.turn *= f32(i); return all.turn[2].y;",
+        "var all: Turned; turn(&all); return all.turn[2].y;",
+        "own.turn = TURN; return own.turn[2].y;",
+        "var all = array(Turned(), Turned()); all[i].turn = TURN; return all[1].turn[2].y;",
+        // Past the end is the last one.
+        "var all = KEPT; return all.all[1][i + 5].y;",
+        "var all = KEPT; return all.all[1][-i].y;",
+        "var all = KEPT; all.rows[1][0][i + 5] *= 0.75; return all.rows[1][0][2].y;",
+        "var all = KEPT; all.all[1][i + 5].x = 7.0; return all.all[1][1].y;",
+    ];
+    assert_shown(shared, &bodies);
+}
+
+/// Each body of a function gives three quarters if its `i` is one, and the card
+/// has to say so, too.
+fn assert_shown(shared: &str, bodies: &[&str]) {
+    let mut painter = painter();
+    let mut wrong = String::new();
+    for body in bodies {
         let text = format!(
-            "struct Turns {{ much: f32, all: array<mat2x2f, 2>, rows: array<array<mat3x2f, 1>, 2> }}
-             struct Both {{ turns: array<Turns, 2>, end: f32 }}
-             const KEPT = Turns(
-                 0.5,
-                 array(mat2x2f(1.0, 0.0, 0.0, 0.0), mat2x2f(0.0, 0.25, 0.5, 0.75)),
-                 array(array(mat3x2f()), array(mat3x2f(0.0, 0.25, 0.5, 0.0, 0.75, 1.0))),
-             );
-             fn give(much: f32) -> Turns {{ var turns = KEPT; turns.much = much; return turns; }}
-             fn last(turn: mat2x2f) -> f32 {{ return turn[1].y; }}
-             fn taken(turns: Turns, i: i32) -> f32 {{ return last(turns.all[i]); }}
-             fn second(all: array<mat2x2f, 2>) -> f32 {{ return last(all[1]); }}
+            "{shared}
              fn shown(i: i32) -> f32 {{ {body} }}
              fn effect(p: vec2f, color: vec4f) -> vec4f {{ return color * shown(i32(color.a)); }}"
         );
-        let painted = paint(&mut painter, &boxes(&text, 1.), Quality::Draft);
-        assert_eq!(painted[40 * 5 + 5], [191, 0, 0, 191], "{body}");
+        let shown = painted(&mut painter, &boxes(&text, 1.), Quality::Draft);
+        let shown = shown.map(|it| bytes(&it)[40 * 5 + 5]);
+        if !matches!(shown, Ok([191, 0, 0, 191])) {
+            let _ = writeln!(wrong, "{body}\n  {shown:?}");
+        }
     }
+    assert!(wrong.is_empty(), "{wrong}");
 }
 
 /// Direct3D can't write into a vector, a matrix or a list in a structure by index.
 /// Whoever does so never has to know that.
 #[test]
 fn a_card_writes_by_index() {
-    let mut painter = painter();
-    let mut wrong = String::new();
-    for body in [
+    let shared =
+        "struct Kept { ink: vec4f, turn: mat3x2f, turns: array<mat2x2f, 2>, list: array<f32, 3> }
+         struct Both { much: f32, all: array<Kept, 2> }
+         struct Long { much: f32, list: array<vec4f, 192> }
+         var<private> kept: array<vec3f, 2>;
+         var<private> own: Kept;
+         fn put(ink: ptr<function, vec4f>, i: i32, much: f32) { (*ink)[i] = much; }
+         fn fill(all: ptr<function, Kept>, i: i32, much: f32) { (*all).list[i] = much; }";
+    let bodies = [
         "var ink = vec4f(); ink[i] = 0.75; return ink.y - ink.x;",
         "var ink = vec4f(0.5); ink[i] += 0.25; return ink.y;",
         "var on = vec3<bool>(); on[i] = true; return select(0.0, 0.75, on.y && !on.z);",
@@ -217,6 +251,8 @@ fn a_card_writes_by_index() {
         "var ink = vec3f(); ink[-i] = 0.75; return ink.z - ink.x;",
         // The index and the value are the ones from before.
         "var at = vec2i(i, 0); at[at.x] = 1; at[at.y] = 7; return f32(at.y) * 0.75 / 7.0;",
+        "var turn = mat2x2f(); var k = i; let one = &turn[k]; k = 0; (*one)[1] = 0.75;
+         return turn[1].y - turn[0].y;",
         "var ink = vec4f(0.0, 0.75, 0.0, 0.0); ink[i - 1] = ink[i]; ink[i] = 0.0; return ink.x;",
         "var sum = vec3f();
          for (var k = 0; k < 3; k++) { if k == i { continue; } sum[k] = 0.375; }
@@ -237,25 +273,8 @@ fn a_card_writes_by_index() {
         "var ink = vec4f();
          switch i { case 1: { ink[i] = 0.75; } default: { ink[i + 1] = 0.5; } }
          return ink.y - ink.z;",
-    ] {
-        let text = format!(
-            "struct Kept {{ ink: vec4f, turn: mat3x2f, turns: array<mat2x2f, 2>, list: array<f32, 3> }}
-             struct Both {{ much: f32, all: array<Kept, 2> }}
-             struct Long {{ much: f32, list: array<vec4f, 192> }}
-             var<private> kept: array<vec3f, 2>;
-             var<private> own: Kept;
-             fn put(ink: ptr<function, vec4f>, i: i32, much: f32) {{ (*ink)[i] = much; }}
-             fn fill(all: ptr<function, Kept>, i: i32, much: f32) {{ (*all).list[i] = much; }}
-             fn shown(i: i32) -> f32 {{ {body} }}
-             fn effect(p: vec2f, color: vec4f) -> vec4f {{ return color * shown(i32(color.a)); }}"
-        );
-        let shown = painted(&mut painter, &boxes(&text, 1.), Quality::Draft);
-        let shown = shown.map(|it| bytes(&it)[40 * 5 + 5]);
-        if !matches!(shown, Ok([191, 0, 0, 191])) {
-            let _ = writeln!(wrong, "{body}\n  {shown:?}");
-        }
-    }
-    assert!(wrong.is_empty(), "{wrong}");
+    ];
+    assert_shown(shared, &bodies);
 }
 
 /// An `alias` is only another name for a type, also if two stand for the same.

@@ -238,6 +238,16 @@ const BODIES: &[&str] = &[
     "var pair = Pair();
      for (var k = 0u; k < u.x; k++) { pair.right[k % 2u][k % 2u][k / 4u] += f32(k); }
      return vec4f(pair.right[0][0], pair.right[1][1]);",
+    "var turn = mat4x4f(); turn[u.x] = a; turn[u.y][u.x] = b.y; turn[u.x % 4u][u.x % 3u] = b.x;
+     var k = u.x % 3u; let one = &turn[k]; k = 0u; (*one)[u.y % 4u] = a.z;
+     return turn[0] + turn[1] * 10.0 + turn[2] + turn[3] * 100.0;",
+    // Small matrices.
+    "var mark = MARKS[0]; mark.turn = mat2x2f(a.xy, b.xy); mark.turn *= 2.0; var pair = PAIR;
+     pair.right[1] = mark.turn; return vec4f(mark.turn[0], pair.right[u.x % 2u][u.x % 2u]);",
+    "var pair = PAIR; pair.right[0][u.x].x *= 2.0;
+     return vec4f(pair.right[0][u.x], pair.right[0][i.y]) + pair.right[u.y % 2u][0].xyxy;",
+    "let pairs = array(PAIR, Pair(a.xy, array(mat2x2f(a.xy, b.xy), mat2x2f(b.zw, a.zw))));
+     return vec4f(pairs[u.x % 2u].right[u.y % 2u][1], pairs[u.y % 2u].right[0][u.x % 2u]);",
     // Order and early ends.
     "let x = add(1.0) * 100.0 + add(2.0); return vec4f(x, total, early(a.x), early(a.y));",
     "nothing_to_say(a.x); nothing_to_say(1000.0); return vec4f(total);",
