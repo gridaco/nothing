@@ -3,13 +3,16 @@
 //! A [`Sample`] without them reads all keys of a track for each value that it
 //! is asked for. That is fine for a question now and then. A film asks for the
 //! same thousands of keys in every frame.
-use super::{ExactTime, FrameRate, Key, Position, Track, UnqualifiedAttributes};
+use super::{ExactTime, FrameRate, Key, Position, Track, UnqualifiedAttributes, finite, linear};
 use num_rational::Ratio;
 use num_traits::ToPrimitive;
 use roxmltree::{Document, Node, NodeId};
 use std::{
     fmt,
-    sync::atomic::{AtomicU8, Ordering},
+    sync::{
+        OnceLock,
+        atomic::{AtomicU8, Ordering},
+    },
 };
 
 /// What animates the elements of one document. It answers for that one only.
@@ -41,6 +44,8 @@ pub(super) struct Counted {
     unit: i64,
     /// The [kinds](Kind) of values that all of its keys are known to have.
     known: AtomicU8,
+    /// What the keys say, if they are numbers and somebody asked for one.
+    numbers: OnceLock<Box<[f64]>>,
 }
 
 /// What the keys of a track say. It decides how a value is read, so all of them
@@ -111,6 +116,42 @@ impl Tracks {
         self.of(owner, name).next().is_some()
     }
 
+    /// The only track of a property.
+    fn only(&self, owner: Node<'_, '_>, name: &str) -> Option<&Counted> {
+        let mut all = self.of(owner, name);
+        let only = all.next()?.track.as_ref()?;
+        all.next().is_none().then_some(only)
+    }
+
+    /// The number that a track gives a property now, if it does and its numbers
+    /// are kept.
+    pub(super) fn number(&self, owner: Node<'_, '_>, name: &str, time: &ExactTime) -> Option<f64> {
+        let track = self.only(owner, name)?;
+        let numbers = track.numbers.get()?;
+        let (index, progress) = track.select(Now::at(time)?)?;
+        Some(match progress {
+            None => numbers[index],
+            Some(progress) => linear(numbers[index], numbers[index + 1], progress),
+        })
+    }
+
+    /// Keep the numbers of a track, if all of its keys and the element itself
+    /// are known to say one.
+    pub(super) fn keep_numbers(&self, owner: Node<'_, '_>, name: &str) {
+        let is_new = |it: &&Counted| it.is(Kind::Number) && it.numbers.get().is_none();
+        let Some(track) = self.only(owner, name).filter(is_new) else {
+            return;
+        };
+        let number = |key: &Key<NodeId, i64>| {
+            let key = owner.document().get_node(key.value)?;
+            finite(key.unqualified_attribute("value")?).ok()
+        };
+        if let Some(numbers) = track.track.keys.iter().map(number).collect() {
+            // If somebody else was faster, they are the same.
+            let _ = track.numbers.set(numbers);
+        }
+    }
+
     /// Everything that animates a property, in the order of the document.
     /// `None` if some of that has to be read anew.
     pub(super) fn counted(
@@ -168,6 +209,7 @@ impl Counted {
             track,
             unit,
             known: AtomicU8::new(0),
+            numbers: OnceLock::new(),
         })
     }
 

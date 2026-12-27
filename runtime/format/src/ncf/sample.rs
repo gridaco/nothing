@@ -375,8 +375,19 @@ impl Sample<'_> {
     }
 
     pub fn scalar(&self, owner: Node, name: &str, default: Option<f64>) -> Result<f64> {
+        let is_there = || default.is_some() || owner.has_unqualified_attribute(name);
+        if let (Some(tracks), Some(time)) = (self.tracks, self.time)
+            && let Some(value) = tracks.number(owner, name, time)
+            && is_there()
+        {
+            return Ok(value);
+        }
         let valid = |value| valid_scalar(owner.tag_name().name(), name, value);
-        self.number(owner, name, default, Kind::Number, valid)
+        let value = self.number(owner, name, default, Kind::Number, valid)?;
+        if let Some(tracks) = self.tracks {
+            tracks.keep_numbers(owner, name);
+        }
+        Ok(value)
     }
 
     /// The authored key starting the sampled segment of a single track.
