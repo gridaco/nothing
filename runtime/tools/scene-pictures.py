@@ -10,9 +10,9 @@ each, bring the folders together, then compare them. From runtime/
 
 Contributor CI does both for macOS, Windows and Linux when it is started by
 hand, and keeps the folders for a few days. It fails if two systems don't paint
-the same, unless KNOWN says why. Where a system doesn't have a font that a scene
-names, it takes another one, and nothing can be said about that picture. Such
-scenes are counted apart.
+the same, or refuse to paint what they could open, unless KNOWN says why. Where a
+system doesn't have a font that a scene names, it takes another one, and nothing
+can be said about that picture. Such scenes are counted apart.
 """
 
 import argparse
@@ -29,11 +29,24 @@ ROOT = Path(__file__).resolve().parents[2]
 # Two pictures are the same if no patch of so many pixels a side is off by more
 # on average, of 255. Cards round differently, so single pixels say little.
 PATCH, CLOSE = 12, 6
-# Where the names of pictures begin that one of the systems paints differently or
-# not at all, and why.
+# Why a system may refuse to paint something, and where the names of the pictures
+# begin. A picture that looks different has no excuse.
 KNOWN = {
-    "runtime/fixtures/video/av-cut/": "only the Windows job makes its movie, and the FFmpeg there can't read that kind",
-    "runtime/fixtures/video/screen-capture/": "an older FFmpeg doesn't tell how long the last frame of a movie is",
+    "only the Windows job makes the movie, and the FFmpeg there can't read that kind": [
+        "runtime/fixtures/video/av-cut/",
+    ],
+    "an older FFmpeg doesn't tell how long the last frame of a movie is": [
+        "runtime/fixtures/video/screen-capture/",
+    ],
+    "the models need OpenUSD": [
+        "runtime/examples/aperture/studio/",
+        "runtime/examples/recorder/studio/",
+    ],
+    "the file has a mistake on purpose": [
+        "ncf/conformance/attached-drawables/08-reported.nothing/",
+        "ncf/conformance/attached-drawables/11-contours.nothing/",
+        "ncf/conformance/attached-drawables/15-keyed-locators.nothing/",
+    ],
 }
 
 
@@ -118,16 +131,16 @@ def compare(args):
         y, x = np.unravel_index(patches.argmax(), patches.shape)
         return float(patches[y, x]), (int(x) * PATCH, int(y) * PATCH), name
 
-    def is_known(name):
-        return any(name.startswith(begin) for begin in KNOWN)
-
     folders = args.here, args.there
     painted = [{path.relative_to(folder).as_posix() for path in folder.rglob("*.png")} for folder in folders]
     both = sorted(painted[0] & painted[1])
     if not both:
         raise SystemExit("both have to have painted something")
     told = [json.loads((folder / "told.json").read_text(encoding="utf-8")) for folder in folders]
-    refused = [one["refused"] for one in told]
+    said = [
+        {name.removesuffix(".png"): "painted" for name in names} | one["refused"]
+        for names, one in zip(painted, told)
+    ]
     lacking = {name for one in told for name in one["missing fonts"]}
     with ThreadPoolExecutor() as pool:
         rows = sorted(pool.map(worst, both), reverse=True)
@@ -136,25 +149,31 @@ def compare(args):
     for which, about in (other, "where one of them doesn't have a font"), (same, "with the same fonts"):
         far = sum(row[0] > CLOSE for row in which)
         print(f"{len(which)} pictures {about}: {len(which) - far} close, {far} further apart than {CLOSE} of 255")
-    print(f"{len(refused[0].keys() & refused[1].keys())} that both refuse")
 
     wrong = [(name, f"{apart:.2f} apart at {x},{y}") for apart, (x, y), name in same if apart > CLOSE]
-    for name in sorted(refused[0].keys() ^ refused[1].keys()):
-        here, there = (repr(one[name]) if name in one else "painted" for one in refused)
-        wrong.append((name, f"here {here}, there {there}"))
-    # Each system has its own words for a file that isn't there.
-    for name in sorted(refused[0].keys() & refused[1].keys()):
-        here, there = (one[name].split("]:")[0] for one in refused)
-        if here != there:
+    unopened, excused = 0, dict.fromkeys(KNOWN, 0)
+    for name in sorted(said[0].keys() | said[1].keys()):
+        here, there = (one.get(name, "left out") for one in said)
+        if here == there == "painted":
+            continue
+        # Opening refuses a file with a mistake, or without something that a script
+        # has to make first. Each system has its own words for a file that isn't there.
+        if all(words.startswith("error [project_open_failed]") for words in (here, there)):
+            unopened += 1
+            continue
+        why = next((why for why, begins in KNOWN.items() if name.startswith(tuple(begins))), None)
+        if why:
+            excused[why] += 1
+        else:
             wrong.append((name, f"here {here!r}, there {there!r}"))
-    unknown = [one for one in wrong if not is_known(one[0])]
-    for begin, why in KNOWN.items():
-        if count := sum(name.startswith(begin) for name, _ in wrong):
-            print(f"{count} in {begin} aren't the same, because {why}")
-    for name, words in unknown:
+    print(f"{unopened} that both refuse to open")
+    for why, count in excused.items():
+        if count:
+            print(f"{count} that aren't painted, because {why}")
+    for name, words in wrong:
         print(f"{name}: {words}")
-    if unknown:
-        raise SystemExit(f"{len(unknown)} aren't the same, and KNOWN doesn't say why")
+    if wrong:
+        raise SystemExit(f"{len(wrong)} aren't as they should be, and KNOWN doesn't say why")
 
 
 def main():
