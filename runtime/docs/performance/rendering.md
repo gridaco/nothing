@@ -63,6 +63,29 @@ reverse visit. Backdrop blur also depends on the layers already painted
 behind its mask. [Blurs](../../engine/paint/wgpu/src/paint/tests/soft.rs)
 · [Backdrop regressions](../../engine/tests/ncf_cutover.rs)
 
+## What a scene does only once
+
+A scene is described anew for each picture, with every value as it is at that
+moment. What is the same at all of them is found once for a file, and goes when
+the file changes:
+
+- The [keys](../../format/src/ncf/sample/tracks.rs) of its animations, and the
+  numbers that they give.
+- [Which things](../../engine/src/render/ncf/names.rs) each element has at all.
+  In a scene with thousands of elements it takes long to look for all those
+  that aren't there, such as a mask or a turn.
+
+A [shape](../../engine/src/render/ncf/describe/still.rs) in which nothing moves
+is described once too, even if the groups around it move, turn or fade. That
+goes for solid colors and gradients. Images and brushes are made for the pixels
+that they get, so they are described each time. So is a shape that somebody
+drags, that a rig moves, or that has a warning to tell. These shapes stay as
+texts do, up to 64 MiB for those of the last picture.
+
+If a crowded scene gets slower, look first whether something in it is described
+again that hasn't changed. Count what the processor does for a frame, not the
+time by the clock, so that other programs don't change the result.
+
 ## Texts
 
 In a scene with hundreds of words, setting their lines and joining their glyphs
