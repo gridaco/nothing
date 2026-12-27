@@ -82,7 +82,7 @@ pub(super) fn paint(picture: &Picture) -> Result<Raster> {
     })
 }
 
-/// How far apart the bytes of two pictures are at most. What a device in
+/// How far apart the bytes of two pictures are at most. What Windows' driver in
 /// software may be off doesn't count.
 pub(super) fn apart(one: &Raster, other: &Raster) -> u8 {
     assert_eq!(one.size, other.size);

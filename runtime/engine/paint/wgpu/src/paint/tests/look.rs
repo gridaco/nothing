@@ -329,7 +329,10 @@ fn a_look_finds_no_color_that_is_not_there() {
         let red = |x: usize, y: usize| shown[y * SIZE[0] as usize + x][0];
         let sides = [red(10, 20), red(30, 20), red(20, 9), red(20, 29)];
         let far = sides.iter().max().unwrap() - sides.iter().min().unwrap();
-        assert!(f64::from(far) <= 4. * coarse(), "{much}: {sides:?}");
+        assert!(
+            f64::from(far) <= 4. * coarse_on_windows(),
+            "{much}: {sides:?}"
+        );
         assert_eq!((red(9, 20), red(11, 20)), (0, 255), "{much}");
         shares.push(sides[0]);
     }

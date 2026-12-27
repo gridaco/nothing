@@ -49,6 +49,13 @@ fn coarse() -> f64 {
     f64::from(u8::from(is_software(&device().0)))
 }
 
+/// The same for the driver that Windows brings, and zero for every other. It is
+/// farther off, because it reads between two pixels in steps.
+fn coarse_on_windows() -> f64 {
+    let is_there = device().0.adapter_info().backend == wgpu::Backend::Dx12;
+    if is_there { coarse() } else { 0. }
+}
+
 fn painter() -> Painter {
     painter_on(device())
 }

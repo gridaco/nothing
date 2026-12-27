@@ -325,7 +325,7 @@ mod tests {
             assert!(far <= 17, "{one:?} is not {other:?}");
             uneven += usize::from(far > 1);
         }
-        // A device in software rounds at twice as many of them.
+        // Windows' driver in software rounds at twice as many of them.
         let device = &painter.equipment.context("it has painted")?.device;
         let most = 40 * (1 + usize::from(coarse(device)));
         assert!(uneven < most, "{uneven} pixels differ");

@@ -222,11 +222,14 @@ fn reason(error: &wgpu::Error) -> String {
     causes.join(": ")
 }
 
-/// How much farther off a test lets a device be that works in software, of 255.
-/// It reads between the pixels of an image and mixes colors in whole bytes.
+/// How much farther off a test lets the driver in software be that Windows brings,
+/// of 255. It reads between two pixels of an image in steps. Every other device has
+/// to be exact.
 #[cfg(test)]
 pub(crate) fn coarse(device: &wgpu::Device) -> u8 {
-    u8::from(device.adapter_info().device_type == wgpu::DeviceType::Cpu)
+    let about = device.adapter_info();
+    let is_software = about.device_type == wgpu::DeviceType::Cpu;
+    u8::from(is_software && about.backend == wgpu::Backend::Dx12)
 }
 
 #[cfg(test)]

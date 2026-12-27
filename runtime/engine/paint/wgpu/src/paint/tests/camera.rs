@@ -285,7 +285,7 @@ fn it_shows_the_same_with_little_room() {
     for room in [5000, 3500] {
         let other = squeezed(&mut painter, &windows, Quality::Finished, room);
         let (far, text) = farthest(&bytes(&other.unwrap()), &one);
-        assert!(f64::from(far) <= coarse(), "{room}: {text}");
+        assert!(f64::from(far) <= coarse_on_windows(), "{room}: {text}");
     }
     for turned in [false, true] {
         let (extent, blur) = ([83., 67.], vec![Effect::Blur { sigma: 30. }]);
