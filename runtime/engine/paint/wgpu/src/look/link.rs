@@ -7,7 +7,7 @@ mod by_index;
 mod lists_of_one;
 mod moves;
 mod spare;
-mod two_rows;
+pub(super) mod two_rows;
 mod unpacked;
 
 use super::{
@@ -277,11 +277,14 @@ mod tests {
         let text = text.to_owned();
         let program = Program::read(Shared::new(Shader { file, text })).unwrap();
         let module = linked(&program, backend);
-        let mut validator = Validator::new(ValidationFlags::all(), Capabilities::empty());
-        if let Err(error) = validator.validate(&module) {
-            panic!("{backend}: {}", error.emit_to_string("").trim());
-        }
+        validated(&module);
         module
+    }
+
+    fn validated(module: &Module) -> ModuleInfo {
+        let mut validator = Validator::new(ValidationFlags::all(), Capabilities::empty());
+        let info = validator.validate(module);
+        info.unwrap_or_else(|error| panic!("{}", error.emit_to_string("").trim()))
     }
 
     /// Whoever reads a shader has only the number.
@@ -289,7 +292,8 @@ mod tests {
     fn our_functions_are_as_large_as_it_says() {
         let text = "fn effect(p: vec2f, color: vec4f) -> vec4f { return source(p); }";
         let module = joined(text, Backend::Vulkan);
-        let sizes = limits::sizes(&module, &Found::default());
+        let info = validated(&module);
+        let sizes = limits::sizes(&module, &info, &Found::default());
         for ours in Ours::ALL {
             let about = ours.about();
             let mut functions = module.functions.iter().zip(&sizes);

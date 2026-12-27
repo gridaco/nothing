@@ -47,6 +47,10 @@ const ROOM: u32 = 8192;
 /// keep it busy for hours.
 const LARGEST: u32 = 1 << 18;
 
+/// So many more for each number of a vector or a matrix in which one is written by
+/// index, see [`super::link::by_index`].
+const AROUND: u32 = 12;
+
 /// So many bytes for all constants, also for lists in functions that never
 /// change. Whoever runs a shader without a card works them out for each picture.
 const CONSTANTS: u32 = 1 << 18;
@@ -212,8 +216,12 @@ fn constants(text: &str) -> HashMap<&str, u32> {
 }
 
 /// Which function is too large with everything that it calls.
-pub(super) fn in_calls(module: &Module, ours: &Found) -> Result<(), (Handle<Function>, String)> {
-    let sizes = module.functions.iter().zip(sizes(module, ours));
+pub(super) fn in_calls(
+    module: &Module,
+    info: &ModuleInfo,
+    ours: &Found,
+) -> Result<(), (Handle<Function>, String)> {
+    let sizes = module.functions.iter().zip(sizes(module, info, ours));
     let mut large = sizes.filter(|(_, size)| *size > LARGEST);
     large.next().map_or(Ok(()), |((handle, function), _)| {
         let name = function.name.as_deref().unwrap_or_default();
@@ -223,14 +231,22 @@ pub(super) fn in_calls(module: &Module, ours: &Found) -> Result<(), (Handle<Func
 }
 
 /// How large each function is with everything that it calls.
-pub(super) fn sizes(module: &Module, ours: &Found) -> Vec<u32> {
+pub(super) fn sizes(module: &Module, info: &ModuleInfo, ours: &Found) -> Vec<u32> {
+    let numbers = Numbers::new(&module.types);
     with_calls(module, |handle, function| {
         if let Some(ours) = ours.which(handle) {
             return ours.about().size;
         }
         let mut size = function.expressions.len() as u32;
         statements(&function.body, &mut |statement, _| {
-            size += u32::from(!matches!(statement, Statement::Call { .. }));
+            size += match statement {
+                Statement::Call { .. } => 0,
+                Statement::Store { pointer, .. } => {
+                    let known = (&function.expressions, &info[handle]);
+                    1 + AROUND * numbers.around(*pointer, known, &module.types) as u32
+                }
+                _ => 1,
+            };
         });
         size
     })

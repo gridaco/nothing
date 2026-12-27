@@ -24,41 +24,38 @@ use wgpu::naga::{
 
 /// Let every function read them like that.
 pub(super) fn load(module: &mut Module, info: &ModuleInfo) {
-    let types = &module.types;
-    let is_small = |ty: Handle<Type>| match types[ty].inner {
-        TypeInner::Matrix { rows, .. } => rows == VectorSize::Bi,
-        _ => false,
-    };
-    // Which types are such a list, or one of such lists.
-    let mut lists: Vec<bool> = Vec::with_capacity(types.len());
-    for (_, ty) in types.iter() {
-        lists.push(match ty.inner {
-            TypeInner::Array { base, .. } => is_small(base) || lists[base.index()],
-            _ => false,
-        });
-    }
     for (handle, function) in module.functions.iter_mut() {
-        read_in(function, &info[handle], (types, &lists));
+        read_in(function, &info[handle], &module.types);
     }
 }
 
-fn read_in(
-    function: &mut Function,
+/// The type of the structure that a list of small matrices comes out of, if the
+/// structure is a value, and which of its parts the list is.
+pub(in crate::look) fn out_of(
+    expression: &Expression,
     info: &FunctionInfo,
-    (types, lists): (&UniqueArena<Type>, &[bool]),
-) {
-    // The structure that such a list comes out of, if that is a value, and which
-    // of its parts the list is.
-    let out_of = |expression: &Expression| {
-        let Expression::AccessIndex { base, index } = expression else {
-            return None;
-        };
-        let ty = info[*base].ty.handle()?;
-        let TypeInner::Struct { members, .. } = &types[ty].inner else {
-            return None;
-        };
-        lists[members[*index as usize].ty.index()].then_some((ty, *index))
+    types: &UniqueArena<Type>,
+) -> Option<(Handle<Type>, u32)> {
+    let &Expression::AccessIndex { base, index } = expression else {
+        return None;
     };
+    let ty = info[base].ty.handle()?;
+    let TypeInner::Struct { members, .. } = &types[ty].inner else {
+        return None;
+    };
+    let TypeInner::Array { mut base, .. } = types[members[index as usize].ty].inner else {
+        return None;
+    };
+    // It can be a list of such lists.
+    while let TypeInner::Array { base: part, .. } = types[base].inner {
+        base = part;
+    }
+    let rows = VectorSize::Bi;
+    let is_small = matches!(types[base].inner, TypeInner::Matrix { rows: it, .. } if it == rows);
+    is_small.then_some((ty, index))
+}
+
+fn read_in(function: &mut Function, info: &FunctionInfo, types: &UniqueArena<Type>) {
     // The last column, if this leads to one of a small matrix by index.
     let last_of = |expression: &Expression| {
         let Expression::Access { base, .. } = expression else {
@@ -88,7 +85,7 @@ fn read_in(
             let number = Expression::Literal(Literal::U32(last));
             lasts.entry(last).or_insert_with(|| add(number));
         }
-        let Some((ty, index)) = out_of(expression) else {
+        let Some((ty, index)) = out_of(expression, info, types) else {
             continue;
         };
         let variable = *variables.entry(ty).or_insert_with(|| {

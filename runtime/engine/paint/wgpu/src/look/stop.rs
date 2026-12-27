@@ -9,7 +9,7 @@
 //!
 //! The functions count wherever they run, so the same shader takes the same on a
 //! card and without one.
-use super::{contract::Found, is_held, is_written_out, numbers::Numbers};
+use super::{contract::Found, is_held, is_written_out, link::two_rows, numbers::Numbers};
 use wgpu::naga::{
     AddressSpace, Arena, BinaryOperator, Block, Expression, Function, GlobalVariable, Handle,
     Literal, MathFunction, Module, Scalar, Span, Statement, Type, TypeInner,
@@ -32,6 +32,11 @@ const LONG: u32 = 32;
 /// So many times as long does it take to write such a list. An Apple M4 Pro takes
 /// three to eleven times as long as [`MOST`] says.
 const SLOW: u32 = 8;
+
+/// So long does it take for each number of a vector or a matrix in which one is
+/// written by index. Windows writes all of them then, see `link::by_index`. The
+/// others count the same.
+const AROUND: u32 = 20;
 
 /// To count takes this long itself.
 const COUNT: u32 = 8;
@@ -133,7 +138,10 @@ impl Counter<'_> {
                     });
                     steps.fold(0, u32::saturating_add)
                 }
-                Statement::Store { value, .. } => self.size_of(*value),
+                Statement::Store { pointer, value } => {
+                    let around = self.around(*pointer).saturating_mul(AROUND);
+                    self.size_of(*value).saturating_add(around)
+                }
                 Statement::Call {
                     arguments, result, ..
                 } => self.on_its_way(arguments.iter().chain(&*result)),
@@ -225,14 +233,24 @@ impl Counter<'_> {
         long.fold(0, u32::saturating_add)
     }
 
+    /// How many numbers Windows writes for one that is found by index.
+    fn around(&self, pointer: Handle<Expression>) -> u32 {
+        let known = (&self.expressions, self.info);
+        self.numbers.around(pointer, known, self.context.types) as u32
+    }
+
     /// If this is a part of a list that is only written out for that, how long it
-    /// takes to write the list.
+    /// takes to write the list. For Windows a whole structure is written to get a
+    /// list of small matrices out of it, and then the list.
     fn looked_into(&self, part: Handle<Expression>) -> u32 {
-        let (Expression::Access { base, .. } | Expression::AccessIndex { base, .. }) =
-            self.expressions[part]
+        let expression = &self.expressions[part];
+        let (Expression::Access { base, .. } | Expression::AccessIndex { base, .. }) = *expression
         else {
             return 0;
         };
+        if two_rows::out_of(expression, self.info, self.context.types).is_some() {
+            return self.size_of(base).saturating_add(self.size_of(part));
+        }
         match is_written_out(self.context.constants, &self.expressions[base]) {
             true => self.size_of(base),
             false => 0,
@@ -255,10 +273,19 @@ fn written(numbers: usize) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::{
-        super::{Program, ask::Cost},
+        super::{
+            Program,
+            ask::Cost,
+            limits, link,
+            run::{Bits, Runner},
+        },
         *,
     };
     use nothing_picture::{Shader, Shared};
+    use wgpu::naga::{
+        front::wgsl,
+        valid::{Capabilities, ValidationFlags, Validator},
+    };
 
     fn program(text: &str) -> Program {
         let (file, text) = ("looks/mine.wgsl".into(), text.to_owned());
@@ -390,6 +417,69 @@ mod tests {
         ] {
             assert_eq!((steps(body) - none) / once, times, "{body}");
         }
+    }
+
+    /// Windows gets some functions with much more in them than their author wrote,
+    /// see `link::fit`. That is counted for every device.
+    #[test]
+    fn no_device_takes_twice_what_is_counted() {
+        for body in [
+            "ink[i] = x;",
+            "pair[i] = x;",
+            "turn[i] = vec4f(x);",
+            "turn[i][i] = x;",
+            "turn[1][i] = x;",
+            "turn[i].y = x;",
+            "small[i] = vec2f(x);",
+            "small[i][i] = x;",
+            "wide[i][i] = x;",
+            "kept.ink[i] = x;",
+            "kept.list[i] = x;",
+            "kept.turns[i][i][i] = x;",
+            "kept.turns[i] = small;",
+            "kept.turn = small;",
+            "x += unpack4x8snorm(1u).x;",
+            "x += small[i].x;",
+            "x += given.turns[i][i].x;",
+            "let list = given.turns; x += list[i][i].x;",
+        ] {
+            let all = format!("{{ {body} }}").repeat(10);
+            let text = format!(
+                "struct Kept {{ ink: vec4f, turn: mat2x2f, turns: array<mat2x2f, 12>, list: array<f32, 40> }}
+                 fn effect(i: i32, much: f32, given: Kept) -> f32 {{
+                     var x = much; var ink: vec4f; var pair: vec2f; var turn: mat4x4f;
+                     var small: mat2x2f; var wide: mat4x2f; var kept: Kept;
+                     for (var k = 0; k < 10; k++) {{ {all} }}
+                     return x + ink.x + pair.x + turn[0].x + small[0].x + wide[0].x + kept.list[0];
+                 }}"
+            );
+            let plain = wgsl::parse_str(&text).unwrap();
+            let mut fitted = plain.clone();
+            link::fit(&mut fitted, &validated(&plain), wgpu::Backend::Dx12);
+            let [(size, steps), (more, longer)] = [plain, fitted].map(taken);
+            let words = format!("{body}: {size} for {more}, {steps} for {longer}");
+            assert!(more < 2 * size && longer < 2 * steps, "{words}");
+        }
+    }
+
+    fn validated(module: &Module) -> ModuleInfo {
+        let mut validator = Validator::new(ValidationFlags::all(), Capabilities::empty());
+        validator.validate(module).unwrap()
+    }
+
+    /// How large the only function of a module is, and how many steps it counts.
+    fn taken(mut module: Module) -> (u32, u32) {
+        let (effect, _) = module.functions.iter().next().unwrap();
+        let (info, ours) = (validated(&module), Found::default());
+        let size = limits::sizes(&module, &info, &ours)[0];
+        let left = counting(&mut module, &info, (&ours, effect));
+        let info = validated(&module);
+        let mut runner = Runner::new(&module, &info, &ours).unwrap();
+        let given = Numbers::new(&module.types)[module.functions[effect].arguments[2].ty];
+        let inputs = vec![1.into(), 1_f32.to_bits().into(), Bits::zeros(given)];
+        let answer = &mut |_, _: &[Bits]| Bits::zeros(4);
+        runner.run(effect, inputs, answer).unwrap();
+        (size, MOST - runner.variable(left))
     }
 
     /// Whatever writes a long list takes long on a card. To look something up in

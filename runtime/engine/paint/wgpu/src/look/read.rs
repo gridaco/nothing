@@ -95,7 +95,7 @@ impl Program {
         };
         reader.refuse()?;
         limits::in_room(&reader.module).map_err(|(at, words)| reader.wrong(at, words))?;
-        let is_large = limits::in_calls(&reader.module, &reader.ours);
+        let is_large = limits::in_calls(&reader.module, &info, &reader.ours);
         let is_large = is_large.and_then(|()| limits::in_lists(&reader.module, &info));
         is_large.map_err(|(function, words)| {
             let name = reader.module.functions[function].name.as_deref();
