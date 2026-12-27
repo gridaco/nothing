@@ -320,7 +320,9 @@ impl<'a> List<'a, '_> {
                     }),
                     ..around
                 };
-                self.steps.push(Step::Things(items.iter(), around));
+                let things = items.iter();
+                self.nodes.reserve(things.deep().len());
+                self.steps.push(Step::Things(things, around));
             }
             Content::Space(space) => {
                 let stands = (place, around.on_part);

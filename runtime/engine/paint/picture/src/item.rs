@@ -194,6 +194,11 @@ impl Merged {
 pub struct OpenGroup(usize);
 
 impl Items {
+    /// Make room for so many more things, also those in groups.
+    pub fn reserve(&mut self, count: usize) {
+        self.entries.reserve(count);
+    }
+
     /// Add something that holds nothing else.
     pub fn push(&mut self, place: Place, kind: Kind) {
         self.entries.push(Entry {
@@ -306,7 +311,7 @@ pub struct Iter<'a>(&'a [Entry]);
 impl<'a> Iter<'a> {
     /// Everything that is left, with what stands in groups and what paints
     /// their masks.
-    pub fn deep(&self) -> impl Iterator<Item = &'a Item> + use<'a> {
+    pub fn deep(&self) -> impl ExactSizeIterator<Item = &'a Item> + use<'a> {
         self.0.iter().map(|entry| &entry.item)
     }
 }

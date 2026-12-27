@@ -52,6 +52,10 @@ them, and a lost device drops them all.
   pictures didn't need go. So does whatever goes past 128 MiB of buffers or
   64 MiB of lists.
 
+The buffer that a picture comes back in stays for the next one of the same size,
+unless it takes more than 64 MiB.
+[Reading back](../../engine/src/render/gpu/readback.rs)
+
 Large groups, blurs and glass take the most. Measure the peak of a passage
 with `frame_cost --gpu-memory`, over frames from different scenes.
 

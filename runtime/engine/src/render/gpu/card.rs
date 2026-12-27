@@ -6,6 +6,7 @@
 //! so. We couldn't try whether that always comes.
 #[cfg(target_os = "macos")]
 use super::metal_queue::{Ended, MetalQueue};
+use super::readback::Returned;
 use crate::render_policy::{DeviceLost, GpuArtworkFault};
 use anyhow::{Context, Result, anyhow};
 use std::{
@@ -18,6 +19,7 @@ pub(crate) struct Card {
     name: String,
     /// How long a frame may take before we stop waiting for it.
     pub(super) patience: Duration,
+    pub(super) returned: Returned,
     trouble: Arc<Trouble>,
     #[cfg(target_os = "macos")]
     queue: objc2::rc::Retained<MetalQueue>,
@@ -120,6 +122,7 @@ impl Card {
         let card = Self {
             name,
             patience,
+            returned: Returned::default(),
             trouble,
             #[cfg(target_os = "macos")]
             queue,
