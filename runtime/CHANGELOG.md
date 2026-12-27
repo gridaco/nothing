@@ -33,11 +33,12 @@ same, and saved projects open as before.
 - A layer or a camera can have a [shader of your own](../ncf/spec/filters.md#shaders):
   a WGSL function in a file beside the scene, with numbers and colors that the
   scene sets and keys. It works in the units of what it is on, wherever that is
-  moved, turned or enlarged. The [Python and JavaScript SDKs](../sdk/README.md)
-  can link one, too. A mistake names the file, the line and the reason, or the
-  control. `nothing check` finds most of them and runs nothing. One that takes
-  too long ends with an error, and isn't tried again and again. The rules are
-  provisional.
+  moved, turned or enlarged. `bounds()` tells it how large that is, so one file
+  fits a wide sign and a small coin. The
+  [Python and JavaScript SDKs](../sdk/README.md) can link one, too. A mistake
+  names the file, the line and the reason, or the control. `nothing check` finds
+  most of them and runs nothing. One that takes too long ends with an error, and
+  isn't tried again and again. The rules are provisional.
 - The shaders of a project run only with your consent, because a shader is a
   program. The desktop app asks once for each film, or for a scene without one,
   and keeps the answer on your computer. **File → Run This Project's Shaders**
