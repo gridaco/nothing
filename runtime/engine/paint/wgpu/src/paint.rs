@@ -278,13 +278,16 @@ impl Painter {
         let (lists, most) = (&prepared.lists, job.room.corners);
         let triangles = Triangles::new(&mut load, &lists.corners, &lists.triangles, most);
         let lines = Portions::new(&mut load, &lists.lines, most);
-        let artwork = Portions::new(&mut load, &layout.tones.corners, most);
+        let marks = &lists.marks;
+        let strips = Triangles::new(&mut load, &marks.corners, &marks.triangles, most);
+        let copies = Portions::new(&mut load, &marks.copies, most);
         load.send(&mut recorder);
         let painting = Painting {
             prepared: &prepared,
             triangles,
             lines,
-            artwork,
+            strips,
+            copies,
             turn: self.tools.turn(&self.device, turn),
             works,
             watched: watched.as_ref(),

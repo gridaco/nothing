@@ -80,6 +80,8 @@ same, and saved projects open as before.
 - Scenes with hundreds of words play several times as fast. The engine used to
   set nearly every word anew for each frame, even when nothing about it had
   changed.
+- Scenes with hundreds of brush strokes render a little faster. The engine used
+  to work out most points along a stroke four times for each frame.
 - A brush whose PNG file is cut off or damaged is an error now, and the message
   names the brush. It used to paint a part of the file, or nothing.
 - On Windows neither a scene nor a timeline can name a file from the root of a

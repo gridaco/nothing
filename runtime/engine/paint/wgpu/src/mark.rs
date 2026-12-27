@@ -33,19 +33,62 @@ pub(crate) enum Lay {
     Copies(Overlap),
 }
 
+/// The triangles of all marks of a window.
+#[derive(Debug, Default)]
+pub(crate) struct Laid {
+    /// The corners of strips. Triangles share them where they meet.
+    pub(crate) corners: Vec<Corner>,
+    /// The numbers of the corners of each triangle.
+    pub(crate) triangles: Vec<[u32; 3]>,
+    /// Those of the last mark that come after all others of it.
+    beyond: Vec<[u32; 3]>,
+    /// Each copy has six corners of its own. `mark.wgsl` counts copies by them.
+    pub(crate) copies: Vec<Corner>,
+}
+
+impl Laid {
+    /// How many bytes it holds, and how many it has room for.
+    pub(crate) fn bytes(&self) -> [usize; 2] {
+        let lists = [
+            bytes(&self.corners),
+            bytes(&self.triangles),
+            bytes(&self.beyond),
+            bytes(&self.copies),
+        ];
+        [0, 1].map(|at| lists.iter().map(|bytes| bytes[at]).sum())
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.corners.clear();
+        self.triangles.clear();
+        self.beyond.clear();
+        self.copies.clear();
+    }
+}
+
+/// How many bytes a list holds, and how many it has room for.
+pub(crate) fn bytes<T>(list: &Vec<T>) -> [usize; 2] {
+    [list.len(), list.capacity()].map(|count| size_of::<T>() * count)
+}
+
+/// Two triangles, from two corners at the top and two below.
+fn quad<T: Copy>([a, b, c, d]: [T; 4]) -> [[T; 3]; 2] {
+    [[a, b, c], [c, b, d]]
+}
+
 /// Triangles that are drawn at once.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Call {
-    pub(crate) corners: Range<u32>,
+    /// Counts the triangles of strips, or the corners of copies.
+    pub(crate) these: Range<u32>,
     pub(crate) lay: Lay,
     /// Counts the pixels that `Textures` holds.
     pub(crate) artwork: usize,
 }
 
 /// What lays the tones of all marks of a picture.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Tones {
-    pub(crate) corners: Vec<Corner>,
     /// What lays each mark.
     pub(crate) calls: Vec<Vec<Call>>,
     /// How many pixels each mark takes on its shelf.
@@ -99,10 +142,12 @@ pub(crate) fn ends_itself(mark: &Mark) -> bool {
 
 impl Tones {
     /// Lay marks that stand somewhere and are seen on a block of pixels, side by
-    /// side on a few shelves.
+    /// side on a few shelves. Their triangles are added to those that are
+    /// `laid` already.
     pub(crate) fn new(
         marks: &[(&Mark, Place, Block)],
         textures: &mut Textures,
+        laid: &mut Laid,
     ) -> (Self, Vec<Shelf>) {
         let sizes = marks.iter().map(|(mark, _, block)| {
             let points = points(mark, block);
@@ -112,7 +157,6 @@ impl Tones {
         let shelves = shelves(sizes.iter().copied().enumerate().collect());
         let mut tones = Self {
             sizes,
-            corners: Vec::new(),
             calls: marks.iter().map(|_| Vec::new()).collect(),
         };
         for shelf in &shelves {
@@ -130,7 +174,7 @@ impl Tones {
                     },
                     size: shelf.size.map(f64::from),
                 };
-                tones.calls[number] = tones.lay(mark, &on, textures);
+                tones.calls[number] = lay(mark, &on, textures, laid);
             }
         }
         (tones, shelves)
@@ -141,61 +185,62 @@ impl Tones {
         let boxes = shelf.boxes.iter();
         boxes.map(|&(number, at)| (number, at, self.sizes[number]))
     }
+}
 
-    fn lay(&mut self, mark: &Mark, on: &On, textures: &mut Textures) -> Vec<Call> {
-        let mut calls = Vec::new();
-        match &mark.tone {
-            Tone::Bent(ribbons) => {
-                let mut beyond = Vec::new();
-                for ribbon in ribbons {
-                    let artwork = textures.want(&ribbon.artwork);
-                    let mut past = Vec::new();
-                    let corners = &mut self.corners;
-                    let from = corners.len() as u32;
-                    strips::cut(ribbon, on, corners, &mut past);
-                    calls.push(Call {
-                        corners: from..corners.len() as u32,
-                        lay: Lay::Strips,
-                        artwork,
-                    });
-                    beyond.push((past, artwork));
-                }
-                for (past, artwork) in beyond {
-                    let from = self.corners.len() as u32;
-                    self.corners.extend(past);
-                    calls.push(Call {
-                        corners: from..self.corners.len() as u32,
-                        lay: Lay::Beyond,
-                        artwork,
-                    });
-                }
-            }
-            Tone::Scattered {
-                artwork,
-                copies,
-                overlap,
-            } => {
-                let [width, height] = artwork.size().map(f64::from);
-                let from = self.corners.len() as u32;
-                for copy in copies.iter() {
-                    let place = on.place.after(copy);
-                    // A copy that is squeezed to a line leaves nothing.
-                    if place.back().is_some() {
-                        let corners = [[0., 0.], [width, 0.], [0., height], [width, height]];
-                        let corners = corners.map(|corner| (place.at(corner), corner));
-                        on.quad(corners, &mut self.corners);
-                    }
-                }
+/// Add the triangles that lay a mark.
+fn lay(mark: &Mark, on: &On, textures: &mut Textures, laid: &mut Laid) -> Vec<Call> {
+    let mut calls = Vec::new();
+    match &mark.tone {
+        Tone::Bent(ribbons) => {
+            laid.beyond.clear();
+            let mut beyond = Vec::new();
+            for ribbon in ribbons {
+                let artwork = textures.want(&ribbon.artwork);
+                let (from, past) = (laid.triangles.len(), laid.beyond.len());
+                strips::cut(ribbon, on, laid);
                 calls.push(Call {
-                    corners: from..self.corners.len() as u32,
-                    lay: Lay::Copies(*overlap),
-                    artwork: textures.want(artwork),
+                    these: from as u32..laid.triangles.len() as u32,
+                    lay: Lay::Strips,
+                    artwork,
+                });
+                beyond.push((past..laid.beyond.len(), artwork));
+            }
+            for (past, artwork) in beyond {
+                let from = laid.triangles.len();
+                laid.triangles.extend_from_slice(&laid.beyond[past]);
+                calls.push(Call {
+                    these: from as u32..laid.triangles.len() as u32,
+                    lay: Lay::Beyond,
+                    artwork,
                 });
             }
         }
-        calls.retain(|call| !call.corners.is_empty());
-        calls
+        Tone::Scattered {
+            artwork,
+            copies,
+            overlap,
+        } => {
+            let [width, height] = artwork.size().map(f64::from);
+            let from = laid.copies.len();
+            for copy in copies.iter() {
+                let place = on.place.after(copy);
+                let corners = [[0., 0.], [width, 0.], [0., height], [width, height]];
+                let points = corners.map(|corner| place.at(corner));
+                // A copy that is squeezed to a line leaves nothing.
+                if place.back().is_some() && on.sees(points) {
+                    let corners = [0, 1, 2, 3].map(|at| on.corner(points[at], corners[at]));
+                    laid.copies.extend(quad(corners).as_flattened());
+                }
+            }
+            calls.push(Call {
+                these: from as u32..laid.copies.len() as u32,
+                lay: Lay::Copies(*overlap),
+                artwork: textures.want(artwork),
+            });
+        }
     }
+    calls.retain(|call| !call.these.is_empty());
+    calls
 }
 
 /// Where a mark is laid on its shelf.
@@ -209,21 +254,21 @@ struct On {
 }
 
 impl On {
-    /// Add four corners, two at the top and two below. Each is a point of the
-    /// shelf and one of the artwork.
-    fn quad(&self, corners: [([f64; 2], [f64; 2]); 4], to: &mut Vec<Corner>) {
-        let mut around = Bounds::NOTHING;
-        for (at, _) in corners {
-            around.meet(at);
-        }
-        if around.within(self.area).is_empty() {
-            return;
-        }
-        let corners = corners.map(|([x, y], artwork)| Corner {
+    /// A corner that shows a point of the artwork at one of the shelf.
+    fn corner(&self, [x, y]: [f64; 2], artwork: [f64; 2]) -> Corner {
+        Corner {
             at: [x / self.size[0] * 2. - 1., 1. - y / self.size[1] * 2.].map(|at| at as f32),
             artwork: artwork.map(|at| at as f32),
-        });
-        let [a, b, c, d] = corners;
-        to.extend([a, b, c, c, b, d]);
+        }
+    }
+
+    /// Whether the box around some points of the shelf has any pixel of the
+    /// mark.
+    fn sees(&self, points: [[f64; 2]; 4]) -> bool {
+        let mut around = Bounds::NOTHING;
+        for point in points {
+            around.meet(point);
+        }
+        !around.within(self.area).is_empty()
     }
 }

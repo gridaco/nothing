@@ -70,7 +70,8 @@ fn painted(painter: &mut Painter, picture: &Picture, quality: Quality) -> Result
 
 /// Where everything of a finished picture goes.
 fn laid_out(painter: &mut Painter, plan: &Plan<'_>, room: Room) -> Layout {
-    let kept = (&mut painter.textures, &mut painter.tools.workshop.looks);
+    let looks = &mut painter.tools.workshop.looks;
+    let kept = (&mut painter.textures, looks, &mut painter.lists.marks);
     let layout = Layout::new(plan, Quality::Finished, room, kept);
     layout.unwrap().expect("there is room")
 }

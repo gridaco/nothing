@@ -34,7 +34,8 @@ once at the middle of the pixel. Reading artwork several times for a pixel
 makes grain soft, so the passes that smooth edges never do it.
 
 - [Strips](../../../engine/paint/wgpu/src/mark/strips.rs) of triangles
-  carry stretched artwork. Where parts of a mark cross, a blend keeps the
+  carry stretched artwork. They share a row of corners across the stroke
+  where they meet. Where parts of a mark cross, a blend keeps the
   strongest tone. Artwork goes on a little past its box, so that the
   footprint can cut it cleanly. A depth test lets that margin count only
   where no part of the mark itself lies.

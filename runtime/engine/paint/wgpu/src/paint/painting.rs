@@ -4,7 +4,7 @@ use crate::{
     fill::{Call, Share, Source},
     lens::Album,
     look::Watched,
-    mark::TAKEN,
+    mark::{Lay, TAKEN},
     plan::{batch::Batch, layout::Stage},
     pool::{Finished, Kind, Pool, Sheet},
     portions::{Portions, Triangles},
@@ -27,8 +27,9 @@ pub(super) struct Painting<'p> {
     pub(super) triangles: Triangles,
     /// Where all that is painted begins and ends.
     pub(super) lines: Portions,
-    /// The corners of all marks.
-    pub(super) artwork: Portions,
+    /// What lays all marks.
+    pub(super) strips: Triangles,
+    pub(super) copies: Portions,
     /// What all draws share.
     pub(super) turn: wgpu::BindGroup,
     /// What all works share, if there are any.
@@ -165,15 +166,25 @@ impl Painting<'_> {
         let [width, height] = shelf.size;
         pass.set_viewport(0., 0., width as f32, height as f32, 0., 1.);
         let tones = &self.prepared.layout.tones;
-        let mut set = None;
+        // Which corners the pass has already. Both kinds take the same place.
+        let (mut strips, mut copies) = (None, None);
         for (number, [x, y], [width, height]) in tones.boxes(shelf) {
             pass.set_scissor_rect(x, y, width, height);
             for call in &tones.calls[number] {
                 pass.set_pipeline(self.tools.press.pipeline(call.lay));
                 pass.set_bind_group(0, self.textures.pixels(call.artwork), &[]);
-                (self.artwork).draw(&mut pass, &call.corners, &mut set, |pass, corners| {
-                    pass.draw(corners, 0..1);
-                });
+                match call.lay {
+                    Lay::Strips | Lay::Beyond => {
+                        copies = None;
+                        (self.strips).draw(&mut pass, &call.these, &mut strips, &(0..1));
+                    }
+                    Lay::Copies(_) => {
+                        strips = None;
+                        (self.copies).draw(&mut pass, &call.these, &mut copies, |pass, corners| {
+                            pass.draw(corners, 0..1);
+                        });
+                    }
+                }
             }
         }
     }

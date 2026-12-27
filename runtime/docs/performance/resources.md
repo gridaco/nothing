@@ -44,9 +44,9 @@ them, and a lost device drops them all.
   of the last picture. They are uploaded again when they are shown again.
 - **Outlines cut into triangles.** They stay as long as the engine holds the
   [outline](../../engine/paint/wgpu/src/cut/kept.rs).
-- **Room for lists.** The corners, triangles and lines of a crowded picture take
-  tens of megabytes, and getting new memory for them takes longer than filling
-  it. So one picture after another uses the same
+- **Room for lists.** The corners, triangles and lines of a crowded picture and
+  of its brush marks take tens of megabytes, and getting new memory for them
+  takes longer than filling it. So one picture after another uses the same
   [buffers](../../engine/paint/wgpu/src/carrier.rs), and the same
   [lists](../../engine/paint/wgpu/src/fill.rs) to fill them from. Those that 30
   pictures didn't need go. So does whatever goes past 128 MiB of buffers or

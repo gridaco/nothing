@@ -304,6 +304,58 @@ fn many_faint_copies_add_up() {
     }
 }
 
+/// What one copy loses by rounding, others gain. So the shader has to know
+/// which one it lays, whatever strips it has laid before.
+#[test]
+fn each_copy_is_rounded_by_its_own_number() {
+    // Each is 20.48 steps dense. See `density` in `mark.wgsl`.
+    let faint = Pixels::new([1, 1], Format::Coverage, Arc::new(vec![10])).unwrap();
+    let mut copies = Vec::new();
+    let mut steps = [0.; 2];
+    for number in 0..64 {
+        // Those that lose lie on the left, the others on the right.
+        let gains = number * 40503 % 65536 > 65536 * 52 / 100;
+        copies.push(Place {
+            across: [8., 0., if gains { 11. } else { 1. }],
+            down: [0., 6., 1.],
+        });
+        steps[usize::from(gains)] += if gains { 21. } else { 20. };
+    }
+    let copies = Mark {
+        footprint: rect([0.; 2], [20., 8.]),
+        tone: Tone::Scattered {
+            artwork: faint,
+            copies: Shared::new(copies),
+            overlap: Overlap::Accumulate,
+        },
+    };
+    // The tallest mark is laid first.
+    let ribbon = strip(&artwork([16, 8]), [[0., 28.], [20., 28.]], 40., [true; 2]);
+    let tall = Mark {
+        footprint: rect([0., 8.], [20., 48.]),
+        tone: Tone::Bent(vec![ribbon]),
+    };
+    let mut items = Items::default();
+    for mark in [tall, copies] {
+        let shape = Shape::Mark(mark);
+        let inks = plain(color(0., 0., 0., 1.));
+        items.push(Place::HERE, Kind::Drawing(Drawing { shape, inks }));
+    }
+    let painted = paint(
+        &mut painter(),
+        &Picture::of([20, 48], items),
+        Quality::Draft,
+    );
+    for (x, steps) in [5, 15].into_iter().zip(steps) {
+        let expected = (1. - f64::exp(-steps / 512.)) * 255.;
+        let painted = f64::from(painted[4 * 20 + x][3]);
+        assert!(
+            (painted - expected).abs() < 0.8,
+            "at {x}: {painted}, not {expected}"
+        );
+    }
+}
+
 /// Some have several inks, which are piled first. Each has to find its own
 /// tone after that.
 #[test]

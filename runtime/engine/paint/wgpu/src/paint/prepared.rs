@@ -62,14 +62,16 @@ impl Prepared {
             corners,
             triangles,
             lines,
+            marks,
             ..
         } = &self.lists;
-        let artwork = &self.layout.tones.corners;
         let lists = [
             size_of_val(&**corners),
             size_of_val(&**triangles),
             size_of_val(&**lines),
-            size_of_val(&**artwork),
+            size_of_val(&*marks.corners),
+            size_of_val(&*marks.triangles),
+            size_of_val(&*marks.copies),
         ];
         let data = self.data().map(<[u8]>::len);
         // Between them is a little room.
@@ -100,7 +102,9 @@ impl Painter {
         if !plan.fits(room) {
             return Err(full(pixels));
         }
-        let kept = (&mut self.textures, &mut self.tools.workshop.looks);
+        let mut lists = std::mem::take(&mut self.lists);
+        let looks = &mut self.tools.workshop.looks;
+        let kept = (&mut self.textures, looks, &mut lists.marks);
         let layout = Layout::new(&plan, quality, room, kept)?;
         let mut layout = layout.ok_or(full(pixels))?;
 
@@ -110,8 +114,7 @@ impl Painter {
             usize::MAX
         };
         let (images, stills) = (&layout.images, &layout.stills);
-        let (textures, lists) = (&mut self.textures, std::mem::take(&mut self.lists));
-        let mut fill = Fill::new(&plan, images, stills, textures, lists, limit);
+        let mut fill = Fill::new(&plan, images, stills, &mut self.textures, lists, limit);
         let runs = layout.stages.iter_mut().map(|stage| {
             let Stage::Images(batch) = stage else {
                 return Default::default();

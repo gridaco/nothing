@@ -7,6 +7,7 @@ use crate::pixels::{hides, may_show};
 use crate::{
     cut::Cut,
     edge::within,
+    mark::{Laid, bytes},
     plan::{
         Coat, Draw, Form, Lay, Plan, Step,
         layout::Stored,
@@ -105,6 +106,8 @@ pub(crate) struct Lists {
     /// Where all that is painted begins and ends, in pixels of the texture that
     /// a batch finishes.
     pub(crate) lines: Vec<Line>,
+    /// What lays the brush marks.
+    pub(crate) marks: Laid,
     /// How many windows were painted since one needed most of their room.
     waits: u32,
 }
@@ -116,13 +119,11 @@ impl Lists {
     /// The same lists for the next window. If nobody needs so much room any
     /// more, they go.
     pub(crate) fn again(mut self) -> Self {
-        fn bytes<T>(list: &[T], room: usize) -> [usize; 2] {
-            [size_of_val(list), size_of::<T>() * room]
-        }
         let each = [
-            bytes(&self.corners, self.corners.capacity()),
-            bytes(&self.triangles, self.triangles.capacity()),
-            bytes(&self.lines, self.lines.capacity()),
+            bytes(&self.corners),
+            bytes(&self.triangles),
+            bytes(&self.lines),
+            self.marks.bytes(),
         ];
         let [used, room] = [0, 1].map(|at| each.iter().map(|bytes| bytes[at]).sum::<usize>());
         self.waits = if used * 4 < room { self.waits + 1 } else { 0 };
@@ -132,6 +133,7 @@ impl Lists {
         self.corners.clear();
         self.triangles.clear();
         self.lines.clear();
+        self.marks.clear();
         self
     }
 }
@@ -565,6 +567,7 @@ mod tests {
 
     fn with(mut lists: Lists, triangles: usize) -> Lists {
         lists.triangles.extend((0..triangles).map(|_| [0, 1, 2]));
+        lists.marks.triangles.push([0, 1, 2]);
         lists
     }
 
@@ -576,7 +579,7 @@ mod tests {
         for _ in 0..3 {
             for _ in 0..PATIENCE {
                 lists = with(lists, 100).again();
-                assert!(lists.triangles.is_empty());
+                assert!(lists.triangles.is_empty() && lists.marks.triangles.is_empty());
                 assert_eq!(lists.triangles.capacity(), room);
             }
             lists = with(lists, 9_000).again();
@@ -593,5 +596,9 @@ mod tests {
         let mut lists = Lists::default();
         lists.lines.reserve(ROOM / size_of::<Line>() + 1);
         assert_eq!(lists.again().lines.capacity(), 0);
+        let mut lists = Lists::default();
+        let triangles = ROOM / size_of::<[u32; 3]>() + 1;
+        lists.marks.triangles.reserve(triangles);
+        assert_eq!(lists.again().marks.bytes(), [0; 2]);
     }
 }

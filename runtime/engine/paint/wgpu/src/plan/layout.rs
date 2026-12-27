@@ -9,7 +9,7 @@ use crate::{
     footage,
     lens::Album,
     look::{Input, Looks, looked},
-    mark::{self, TONE, Tones},
+    mark::{self, Laid, TONE, Tones},
     pool::{Kind, STILL},
     sheet::{LONGEST, SHEET, Shelf},
     soften::{self, Readable, Shown},
@@ -97,7 +97,7 @@ impl Layout {
         plan: &Plan<'_>,
         quality: Quality,
         room: Room,
-        (textures, looks): (&mut Textures, &mut Looks),
+        (textures, looks, laid): (&mut Textures, &mut Looks, &mut Laid),
     ) -> Result<Option<Self>> {
         let (stills, marks): (Vec<_>, Vec<_>) = (plan.stills.iter().enumerate())
             .filter_map(|(still, about)| match about.source {
@@ -105,7 +105,7 @@ impl Layout {
                 _ => None,
             })
             .unzip();
-        let (tones, shelves) = Tones::new(&marks, textures);
+        let (tones, shelves) = Tones::new(&marks, textures, laid);
         let mut layout = Self {
             tones,
             stages: Vec::new(),
