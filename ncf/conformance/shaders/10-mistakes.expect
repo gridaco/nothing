@@ -34,12 +34,26 @@ edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/discard.wgsl"/>
 frame 0: diag 7:7 mistakes/discard.wgsl:3…discard
 edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/own-source.wgsl"/>
 frame 0: diag 7:7 mistakes/own-source.wgsl:1…source
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/own-bounds.wgsl"/>
+frame 0: diag 7:7 mistakes/own-bounds.wgsl:1…bounds
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/bounds-control.wgsl"/>
+frame 0: diag 7:7 mistakes/bounds-control.wgsl:1…bounds
 
-# `reach` takes the same controls, reads no picture and gives a distance.
+# Names that begin with `nothing_` are reserved, also for a member. Whoever calls
+# one learns that this reader has none.
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/reserved.wgsl"/>
+frame 0: diag 7:7 mistakes/reserved.wgsl:3…nothing_edge
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/later.wgsl"/>
+frame 0: diag 7:7 mistakes/later.wgsl:3…nothing_depth
+
+# `reach` takes the same controls, finds neither a picture nor its box, and gives a
+# distance.
 edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/reach-controls.wgsl"><param name="width" value="1"/></shader>
 frame 0: diag 7:7 mistakes/reach-controls.wgsl:5…distance
 edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/reach-source.wgsl"/>
 frame 0: diag 7:7 mistakes/reach-source.wgsl:6…source
+edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/reach-bounds.wgsl"/>
+frame 0: diag 7:7 mistakes/reach-bounds.wgsl:6…bounds
 edit: <shader href="./swap.wgsl"/> -> <shader href="./mistakes/reach-back.wgsl"/>
 frame 0: diag 7:7 mistakes/reach-back.wgsl…reach…-1
 

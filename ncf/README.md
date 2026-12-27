@@ -166,8 +166,8 @@ Slip one panel by six frames, replace a word in the caption, or reveal one
 of two strokes. Then scale and fade them together. Each edit has a distinct
 source owner and an [expected result](conformance/composition-card.md).
 The next open design question is text choreography that follows the layout.
-An author's own [shaders](spec/filters.md#shaders) await the format owner's
-review. [Milestone checklist](TODO.md#planned-milestones)
+An author's own [shaders](spec/filters.md#shaders) stay provisional until the
+format owner ratifies them. [Milestone checklist](TODO.md#planned-milestones)
 
 ## File names
 

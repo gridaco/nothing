@@ -285,8 +285,13 @@ it wrote the experiment should convert its progressive values to
 
 **Provisional.** On 2026-12-23 the format owner approved two additions for
 building: an author's own [shader](filters.md#shaders) as an operation in a
-`filter`, and a `filter` [on a camera](filters.md#on-a-camera). They review
-these rules once they have seen them work, and may change them.
+`filter`, and a `filter` [on a camera](filters.md#on-a-camera). On 2026-12-27
+they reviewed the rules and approved two more: a shader finds
+[its box](filters.md#what-the-function-works-with) under `bounds()`, and names
+that begin with `nothing_` are [reserved](filters.md#the-shader-file). The rule
+that a shader never moves shapes now holds for those in a `filter` only, because
+[other kinds](filters.md#what-a-shader-cannot-do) may follow. All of it stays
+provisional, and they may still change it.
 
 An older strict reader reports the `shader` or the camera's `filter` as an
 unexpected element. No saved scene changes its meaning. `name` becomes a core

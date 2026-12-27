@@ -33,9 +33,9 @@ The [shared cases](conformance/README.md#brushed-strokes) cover 829 expectations
 ## Provisional shaders
 
 An author can add a [shader](spec/filters.md#shaders) to a `filter` and give a
-camera a `filter` of its own. The format owner has yet to review both, so the
-rules may change. Older strict readers reject the new elements.
-[Compatibility](spec/README.md#shaders)
+camera a `filter` of its own. The format owner has reviewed both and keeps them
+provisional, so the rules may still change. Older strict readers reject the new
+elements. [Compatibility](spec/README.md#shaders)
 
 The standalone preview and Nothing check the link, the controls and their keys
 alike, and report a mistake at its element. The preview writes SVG and can't

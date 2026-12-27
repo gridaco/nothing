@@ -321,7 +321,7 @@ A rig element, a group ID or a track on `order` activates the rig vocabulary for
 
 ## `name`
 
-- [`<param>`](./param.md#name) · Level 2, provisional. Name of the control in the shader file. `Name that WGSL allows for an input`. Once in a shader. p, color and source are taken. Required. Static.
+- [`<param>`](./param.md#name) · Level 2, provisional. Name of the control in the shader file. `Name that WGSL allows for an input`. Once in a shader. p, color, source and bounds are taken, and so are all names that begin with nothing_. Required. Static.
 
 ## `offset`
 

@@ -66,7 +66,11 @@ diag 19:9 "p" cannot name a control…the point
 edit: name="ink" -> name="color"
 diag 19:9 "color" cannot name a control…the color there
 edit: name="ink" -> name="source"
-diag 19:9 "source" cannot name a control…the picture under
+diag 19:9 "source" cannot name a control…the picture and its box under
+edit: name="ink" -> name="bounds"
+diag 19:9 "bounds" cannot name a control…its box under
+edit: name="ink" -> name="nothing_ink"
+diag 19:9 "nothing_ink" cannot name a control…begin with nothing_
 
 # The keys.
 edit: frame="8" value="1" -> frame="8" value="#20A060FF"

@@ -132,10 +132,13 @@ The rules:
    camera repeats the edge of the frame, as NCF's
    [blurs](../../../ncf/spec/filters.md#operations) do. A file that calls
    `source` runs only in Nothing.
-6. **Past the edge.** A look paints inside the box around the picture it
-   receives. To go further, as an outline does, the file adds a second
-   function, `reach`. It takes the same controls and answers how far, in
-   the layer's units.
+6. **The box.** A look paints inside the box around the picture it
+   receives. `bounds()` gives that box: left, top, width and height, in
+   the same units as the point. So one file fits artwork of any size. To
+   go further, as an outline does, the file adds a second function,
+   `reach`. It takes the same controls and answers how far. `bounds()`
+   leaves that out. It runs only in Nothing, like `source`, and names
+   that begin with `nothing_` are kept for functions that come later.
 7. **Errors.** The message names the file and the line or the control.
    The preview keeps the last good picture and shows the error. An
    export stops.
@@ -151,10 +154,12 @@ with the small example, visible result and expected edit that
 [NCF's doctrine](../../../ncf/DOCTRINE.md#evidence-for-a-design-decision)
 asks of every addition.
 
-A look repaints a finished picture. It never moves shapes. The first
-version can't reach a fill or a stroke by itself, what is behind a
-layer, earlier frames, another picture or a blurred copy. A look for a
-whole film is linked from the camera of each scene.
+A look in a `<filter>` repaints a finished picture. It never moves
+shapes. A shader that does would be another kind, with rules of its own.
+How a look meets a group with depth is undecided. The first version can't
+reach a fill or a stroke by itself, what is behind a layer, earlier
+frames, another picture or a blurred copy. A look for a whole film is
+linked from the camera of each scene.
 
 Other tools draw the same lines. SwiftUI's
 [color shaders](https://developer.apple.com/documentation/swiftui/view/coloreffect%28_:isenabled:%29)

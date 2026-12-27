@@ -919,6 +919,7 @@ has an `.expect` file beside it, in the form of the [shape keys](#shape-keys).
 | [Camera](shaders/06-camera.nothing) | Only the camera in use applies, to the background as well. Its points are those of the frame at any zoom. |
 | [Frame edge](shaders/07-frame-edge.nothing) | Every step on a camera repeats the edge of the frame. |
 | [Controls](shaders/08-controls.nothing) | Keys on numbers and colors, and the clock that they run on. |
+| [Numbers of the box](shaders/11-bounds.nothing) | `bounds()` gives the left edge, the top edge, the width and the height of the box in the owner's units. That holds beside the point zero, after other steps, for the camera and half out of the frame. A shader's own `reach` doesn't count, and artwork without any height has no box. |
 
 The standalone preview writes SVG, which can't hold a shader. The runner checks
 that it refuses the documents above, that it names the first `shader` or camera

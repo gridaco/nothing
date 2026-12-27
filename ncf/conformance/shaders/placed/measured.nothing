@@ -1,0 +1,14 @@
+<!-- On a camera the box is the frame, whatever the zoom. -->
+<scene width="16" height="16" frame-rate="24" camera="view" background="#808080FF">
+  <camera id="view" zoom="3">
+    <filter>
+      <shader href="../numbers.wgsl">
+        <param name="left" value="0"/>
+        <param name="top" value="0"/>
+        <param name="width" value="16"/>
+        <param name="height" value="16"/>
+        <param name="past" value="0"/>
+      </shader>
+    </filter>
+  </camera>
+</scene>

@@ -7,6 +7,8 @@ tag, XML version attribute, or file migration. [Level 1 specification](spec/READ
 
 ## [Unreleased]
 
+- 2026-12-27. A [shader](spec/filters.md#shaders) finds the box around the picture that it receives. `bounds()` returns its left edge, its top edge, its width and its height, so one file fits artwork of any size. Like `source`, the name is taken now. All names that begin with `nothing_` are reserved, so what comes later never clashes with a file. The text also says that artwork without any width or height has no box, and it speaks of shaders in a `filter` only, because other kinds may follow. The rules stay provisional, and no release has run a shader yet, so no published file breaks. [Numbers of the box](conformance/shaders/11-bounds.expect)
+
 - 2026-12-27. On Windows both readers now reject a reference that begins at the root of a drive, such as `/shaders/mix.wgsl`, as they do on other systems. No valid scene changes. [Refusals](conformance/shaders/09-refusals.expect)
 
 - 2026-12-26. Cleared up the provisional [shaders](spec/filters.md#shaders). `reach` takes the controls in any order. An inset box shadow adds its geometry to the box that a shader paints in. `source` finds no color at a point that isn't a number. A reader may refuse a shader that takes too much memory. Both readers now reject a reference that ends in a slash. No other scene changes. The text also says where the point zero lies and why a glow needs `blend-mode="screen"`, and six recipes show usual effects. [Recipes](examples/shaders/README.md#recipes) · [Box case](conformance/shaders/04-box.expect) · [Refusals](conformance/shaders/09-refusals.expect)

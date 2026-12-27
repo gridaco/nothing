@@ -591,7 +591,7 @@ interface Shader {
  Meaning="A control is an input of the shader's function after the point and the color. Key its value to make the shader move.",
  Constraint="Every unqualified attribute has to be one of those below."]
 interface Param {
-  [Required, Grammar="Name that WGSL allows for an input", Constraint="Once in a shader. p, color and source are taken.", Meaning="Name of the control in the shader file."]
+  [Required, Grammar="Name that WGSL allows for an input", Constraint="Once in a shader. p, color, source and bounds are taken, and so are all names that begin with nothing_.", Meaning="Name of the control in the shader file."]
   attribute DOMString name;
   [Required, Grammar="Finite number or #RRGGBBAA", Keys=Control, Constraint="Every key gives the same kind of value as the base.", Meaning="A number for an f32 control or a color for a vec4f control."]
   attribute DOMString value;

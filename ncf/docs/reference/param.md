@@ -42,7 +42,7 @@ Every unqualified attribute has to be one of those below.
 
 **Value** `Name that WGSL allows for an input` · **Required** · **Keys** Static
 
-Level 2, provisional. Name of the control in the shader file. Once in a shader. p, color and source are taken.
+Level 2, provisional. Name of the control in the shader file. Once in a shader. p, color, source and bounds are taken, and so are all names that begin with nothing_.
 
 ### `value`
 

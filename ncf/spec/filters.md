@@ -89,7 +89,9 @@ fn reach(height: f32, phase: f32) -> f32 {
 
 The first two inputs are a point and the color of the picture there. They go by position, so the file may give them other names. Every input after them is a [control](#controls). The function returns the color to paint at the point.
 
-The file may declare functions, constants, structures, aliases and private variables of its own. A private variable starts from its declared value at every point. An entry point, a binding, an `override`, a workgroup variable, a barrier, a derivative and `discard` are errors. So is a declaration named `source`, because a reader supplies that function.
+The file may declare functions, constants, structures, aliases and private variables of its own. A private variable starts from its declared value at every point. An entry point, a binding, an `override`, a workgroup variable, a barrier, a derivative and `discard` are errors.
+
+A reader supplies two functions, [`source` and `bounds`](#what-the-function-works-with). So a function, constant, structure, alias or private variable of the file can't have one of these names. A variable inside of a function and an input of a helper still can. Names that begin with `nothing_` are reserved for what a reader supplies in the future. A file can't use one anywhere, not even for a variable inside of a function, an input or a member.
 
 ### Controls
 
@@ -97,7 +99,7 @@ Each `param` gives one control its value. `name` is static and says which one. A
 
 The scene gives every control a value. A control without a `param`, a `param` that names no control and a value of the other kind are errors that name the control. So is a second `param` of the same name.
 
-A name is whatever WGSL allows for an input. It begins with a letter or an underscore and goes on with letters, digits and underscores. Letters outside ASCII count, as in `두께`. A single underscore, a name that begins with two of them, and the keywords and reserved words of WGSL are errors. The names `p`, `color` and `source` are errors as well, because a shader finds the point, the color there and the picture under them. [WGSL identifiers](https://www.w3.org/TR/WGSL/#identifiers) · [Reserved words](https://www.w3.org/TR/WGSL/#keyword-summary)
+A name is whatever WGSL allows for an input. It begins with a letter or an underscore and goes on with letters, digits and underscores. Letters outside ASCII count, as in `두께`. A single underscore, a name that begins with two of them, and the keywords and reserved words of WGSL are errors. The names `p`, `color`, `source` and `bounds` are errors as well, because a shader finds the point, the color there, the picture and its box under them. So is every name that begins with `nothing_`. [WGSL identifiers](https://www.w3.org/TR/WGSL/#identifiers) · [Reserved words](https://www.w3.org/TR/WGSL/#keyword-summary)
 
 `value` takes ordinary property tracks on the clock of the filter's owner. A number interpolates like any scalar and a color like a `solid` paint's. Every key gives the same kind of value as the base. A [morph target](shape-keys.md) can't set a control. [Property types](animation.md#property-types-and-exceptions)
 
@@ -107,6 +109,7 @@ A name is whatever WGSL allows for an input. It begins with a letter or an under
 - **Zero.** Points count from the owner's local origin, which is where `translate-x` and `translate-y` put it. A rectangle, circle or ellipse lies around that point, unless its geometry has an offset or another anchor. A placed scene has it in its top left corner. Numbers in the geometry don't move it, such as `x` and `y` of a text or the points of a path. So to take a shader along with a word, move the shape, or a group around it. Left of zero and above it, points are negative. Build a pattern with `fract` or `floor`, because `%` keeps the sign and leaves half of it out.
 - **Colors.** `color`, what `source` returns and every color control are premultiplied linear sRGB, as in every other operation. The result is read the same way. Its alpha is limited to 0 to 1 and each of its other values to 0 to that alpha. A value that isn't a number counts as 0. No color can be brighter than its alpha, so a glow covers what is behind its owner and doesn't light it. For one that adds light, paint it on a layer of its own with `blend-mode="screen"`.
 - **Nearby points.** `source(q)` returns the color of the same input at the point `q`. Between samples the colors change evenly. Past the input's edge it is transparent, and on a camera the edge of the frame goes on. A point that isn't a number has no color. `source(p)` is `color`. The input reaches past the frame wherever the drawable does. A reader may hold that part with less detail than what is in view.
+- **The box.** `bounds()` returns the left edge, the top edge, the width and the height of the box around the picture that the function receives, as a `vec4f` in the units of the point. [The table below](#where-it-paints) says what that box holds. What earlier steps added counts, and what this shader's own `reach` adds doesn't. On a camera it is the frame. So `(p - bounds().xy) / bounds().zw` goes from 0 to 1 across the box, whatever its size. The box follows the artwork, and an arm that stretches out makes it wider. To hold it still, draw a rectangle with a transparent fill under the artwork.
 - **Time.** There is no clock and no memory of another frame. A shader moves because a control has keys, so jumping to a frame gives what playing to it gives. Where one needs a clock, give a control linear keys from the first frame to the last.
 - **Random numbers.** Make them from whole numbers, as in [mist](../examples/shaders/recipes/mist.wgsl). WGSL leaves the last digits of `sin` and similar functions to each graphics card, and the usual `fract(sin(x) * 43758.5)` shows only those. The same frame then has other grain on another computer.
 - **Edges.** An edge that the function makes from its point, such as the rim of a printed dot, comes out as smooth as the edge of a shape. It needs no softening by hand. An edge made from a color is as fine as the input.
@@ -126,15 +129,15 @@ A shader paints inside a box and nowhere else. This is the smallest box along th
 | A backdrop blur | The geometry or the mask that limits it. |
 | A mask or a clip | What is common to its own box and the box of what it covers. An inverted clip takes nothing away. |
 
-The filter of a child is measured along the child's own axes, and its box then counts as a rectangle that is transformed with the child. A drawable with an opacity of 0, a placement that isn't active and a shape without paint add nothing. The viewport doesn't limit the box. If nothing was painted, there is no box and the shader paints nothing. To set the box by hand, draw a rectangle with a transparent fill under the artwork.
+The filter of a child is measured along the child's own axes, and its box then counts as a rectangle that is transformed with the child. A drawable with an opacity of 0, a placement that isn't active and a shape without paint add nothing. The viewport doesn't limit the box. If nothing was painted, there is no box and the shader paints nothing. Artwork without any width or height counts as nothing, such as the fill of a straight line. To set the box by hand, draw a rectangle with a transparent fill under the artwork.
 
-To paint past the box, as an outline does, the file declares a second function, `reach`. It takes every control of `effect`, also those it doesn't use, in any order. It returns, as an `f32`, how far to go on all four sides, in the owner's units. The distance is finite and at least 0. It is worked out once for the whole picture, so `reach` can't call `source`. Go a unit further than the effect needs, and the box never cuts its soft edge.
+To paint past the box, as an outline does, the file declares a second function, `reach`. It takes every control of `effect`, also those it doesn't use, in any order. It returns, as an `f32`, how far to go on all four sides, in the owner's units. The distance is finite and at least 0. It is worked out once for the whole picture and before the box is known, so `reach` can call neither `source` nor `bounds`. Go a unit further than the effect needs, and the box never cuts its soft edge.
 
 ### On a camera
 
 A `camera` may own one `filter` with any of these operations. The first one receives the finished picture of the camera's own scene, with its background, after the view and any focus blur. The result fills the frame in its place. Only the camera that the scene selects at that instant applies. In a placed scene its own camera's filter works on its picture before the placement does.
 
-The point is in viewport units from the top left corner of the frame, whatever the camera shows. A zoom doesn't change the size of what a shader draws. `sigma`, `dx` and `dy` are in the same units. Every operation repeats the edge of the frame beyond it. The frame is the box, so `reach` adds nothing here.
+The point is in viewport units from the top left corner of the frame, whatever the camera shows. A zoom doesn't change the size of what a shader draws. `sigma`, `dx` and `dy` are in the same units. Every operation repeats the edge of the frame beyond it. The frame is the box, so `bounds()` begins at 0, 0 and gives the size of the viewport, and `reach` adds nothing here.
 
 To give a whole film one look, link the same file from the camera of each scene.
 
@@ -146,9 +149,11 @@ A shader is a program. A reader runs those of a project only after its user or i
 
 ### What a shader cannot do
 
-A shader repaints a finished picture. It never moves shapes. It has no access to a fill or a stroke by itself, to what is behind its owner, to earlier frames, to another picture or to a blurred copy. A reader may refuse one that takes too long or too much memory, naming its file.
+A shader in a `filter` repaints a finished picture. It never moves shapes. It has no access to a fill or a stroke by itself, to what is behind its owner, to earlier frames, to another picture or to a blurred copy. A reader may refuse one that takes too long or too much memory, naming its file.
 
-The function follows SwiftUI, where a color effect receives a position, a color and then the author's own arguments, and a layer effect may also read nearby points. A distance past the edge has its precedent in the same place, `maxSampleOffset`. [Color effects](https://developer.apple.com/documentation/swiftui/view/coloreffect%28_:isenabled:%29) · [Layer effects](https://developer.apple.com/documentation/swiftui/view/layereffect%28_:maxsampleoffset:isenabled:%29)
+All of this is said of shaders in a `filter`. One that moves the points of a shape or paints a surface would be a kind of its own, with rules of its own. How a shader meets a group with depth is undecided.
+
+The function follows SwiftUI, where a color effect receives a position, a color and then the author's own arguments, and a layer effect may also read nearby points. A distance past the edge and the box have their precedents in the same place, `maxSampleOffset` and `boundingRect`. [Color effects](https://developer.apple.com/documentation/swiftui/view/coloreffect%28_:isenabled:%29) · [Layer effects](https://developer.apple.com/documentation/swiftui/view/layereffect%28_:maxsampleoffset:isenabled:%29) · [Arguments](https://developer.apple.com/documentation/swiftui/shader/argument)
 
 In the [lake](../examples/shaders/README.md), one shader ripples a mirrored placement and another turns the whole frame to dusk. Six [recipes](../examples/shaders/README.md#recipes) show stripes, noise with a clock, how dark a color looks, a negative, an outline and a glow. [Conformance cases](../conformance/README.md#shaders)
 

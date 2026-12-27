@@ -129,9 +129,14 @@ pub fn check_name(name: &str) -> Result<(), String> {
             "{name:?} cannot name a control, because WGSL reserves it"
         ));
     }
-    if matches!(name, "p" | "color" | "source") {
+    if name.starts_with("nothing_") {
         return Err(format!(
-            "{name:?} cannot name a control. A shader finds the point, the color there and the picture under p, color and source"
+            "{name:?} cannot name a control. Names that begin with nothing_ are the engine's"
+        ));
+    }
+    if matches!(name, "p" | "color" | "source" | "bounds") {
+        return Err(format!(
+            "{name:?} cannot name a control. A shader finds the point, the color there, the picture and its box under p, color, source and bounds"
         ));
     }
     Ok(())
@@ -221,6 +226,9 @@ mod tests {
             "mix",
             "f32",
             "reach",
+            "nothing",
+            "Nothing_x",
+            "from_nothing_",
         ] {
             assert_eq!(check_name(name), Ok(()), "{name}");
         }
@@ -236,6 +244,9 @@ mod tests {
             ("p", "the point"),
             ("color", "the point"),
             ("source", "the point"),
+            ("bounds", "the point"),
+            ("nothing_", "begin with nothing_"),
+            ("nothing_ink", "begin with nothing_"),
         ] {
             assert!(check_name(name).unwrap_err().contains(reason), "{name:?}");
         }

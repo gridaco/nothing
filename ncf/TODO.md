@@ -6,7 +6,7 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 
 - [x] **Group and shared transforms.** Ordered children, parent-local scale, X-skew, rotation, pivot, placement and isolated opacity. [Spatial contract](spec/spatial.md)
 - [x] **Editable text.** Mixed literal copy, nested spans, exact font inputs, wrapping and held replacements. [Text contract](spec/text.md)
-- [ ] **Shaders.** Review the provisional rules for an author's own WGSL function in a `filter`, its controls, and a `filter` on a camera. They say how a scene links a shader, keys its controls and reports one that can't run. [Shaders](spec/filters.md#shaders) · [Example](examples/shaders/README.md)
+- [ ] **Shaders.** Ratify the rules for an author's own WGSL function in a `filter`, its controls, and a `filter` on a camera, or change them. They say how a scene links a shader, keys its controls and reports one that can't run. The format owner reviewed them on 2026-12-27 and keeps them provisional. [Shaders](spec/filters.md#shaders) · [Example](examples/shaders/README.md)
 
 ## Geometry and drawable content
 

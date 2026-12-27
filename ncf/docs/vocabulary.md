@@ -155,7 +155,7 @@ A Level 1 brush stretches opaque artwork to fit each trimmed piece. Level 2 adds
 | `solid`, `drop-shadow`, `inner-shadow`, `box-shadow` | `color` |  | Eight-digit hexadecimal RGBA. |
 | `sequence`, `brush` | `href` |  | Source reference relative to the declaring file. |
 | `shader` | `href` |  | Level 2, provisional. Local .wgsl file relative to the declaring file. Static. |
-| `param` | `name` |  | Level 2, provisional. The control's name in the function, once in a shader. Any name WGSL allows, except p, color and source. Static. |
+| `param` | `name` |  | Level 2, provisional. The control's name in the function, once in a shader. Any name WGSL allows, except p, color, source, bounds and those that begin with nothing_. Static. |
 | `param` | `value` |  | Level 2, provisional. A finite number or #RRGGBBAA. Scalar or color keys, all of the same kind. |
 | `image`, `mesh` | `href` |  | Local PNG, JPEG, static WebP, single-image GIF or static SVG relative to the declaring file. Static. |
 | `image` | `preserveAspectRatio` |  | Center and cover using xMidYMid slice, also the default. Held keys. |

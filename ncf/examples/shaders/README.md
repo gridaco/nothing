@@ -95,7 +95,9 @@ Each value may differ by 2 of 255 here, too.
 | `a ? b : c` | `select(c, b, a)` |
 | `mod(x, y)` | `y * fract(x / y)` |
 | `atan(y, x)` | `atan2(y, x)` |
-| `fragCoord / iResolution`, y upward | `p`, in the units of the layer or the frame, y downward |
+| `fragCoord`, y upward | `p`, in the units of the layer or the frame, y downward |
+| `iResolution` | `bounds().zw`, the width and the height of the box |
+| `fragCoord / iResolution.xy` | `(p - bounds().xy) / bounds().zw`, y downward |
 | `texture(iChannel0, uv)` | `source(p)` |
 | `iTime` | A control with keys, as in [mist.wgsl](recipes/mist.wgsl) |
 | `uniform`, `#define` | An input of `effect`, `const` |
