@@ -77,7 +77,7 @@ fn fill(ctx: &Moment<'_>, paint: Element<'_, '_>, bounds: &Bounds, density: f64)
             let (pixels, place) = image
                 .cover(bounds, density.max(1.))
                 .with_context(|| ctx.error(node, format!("image {href:?}")))?;
-            Fill::Image { pixels, place }
+            Fill::Image(nothing_picture::ImagePaint::new(pixels, place))
         }
         name => bail!("{}", ctx.error(node, format!("unsupported paint {name}"))),
     })

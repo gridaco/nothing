@@ -563,6 +563,6 @@ pub(super) fn coat(ink: &Ink, place: Place) -> Coat<'_> {
     match &ink.fill {
         Fill::Color(color) => Coat::Color(*color),
         Fill::Gradient(gradient) => Coat::Gradient(gradient, place),
-        Fill::Image { pixels, place: at } => Coat::Pixels(pixels, place.after(at)),
+        Fill::Image(paint) => Coat::Sampled(paint, place.after(&paint.place)),
     }
 }

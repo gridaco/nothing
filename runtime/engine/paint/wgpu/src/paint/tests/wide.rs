@@ -224,7 +224,7 @@ fn contents() -> Vec<(String, Items)> {
         across: [0.8, 0., 1.3],
         down: [0., 0.9, 2.1],
     };
-    let image = ink(Fill::Image { pixels, place });
+    let image = ink(Fill::Image(nothing_picture::ImagePaint::new(pixels, place)));
     let shape = || rect([-8., 3.], [44., 36.]);
     all.push(("image".into(), one(turned, drawing(shape(), image))));
 

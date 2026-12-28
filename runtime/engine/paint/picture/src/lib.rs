@@ -39,6 +39,7 @@ mod bounds;
 mod coverage;
 mod effect;
 mod extent;
+mod image;
 mod ink;
 mod item;
 mod mark;
@@ -56,6 +57,7 @@ pub use coverage::{Clip, Mask, Reading};
 pub use effect::{
     Behind, BoxShadow, Effect, GAUSSIAN_DEVIATIONS, Look, Shader, Shadow, Value, Within,
 };
+pub use image::{Artwork, Edge, ImagePaint, ImageSource, Sampling};
 pub use ink::{Blend, Color, Fill, Gradient, Ink, Ramp, Stop};
 pub use item::{
     Bent, Drawing, Grid, Group, Item, Items, Iter, Kind, Merged, Mesh, OpenGroup, Shape, Standing,

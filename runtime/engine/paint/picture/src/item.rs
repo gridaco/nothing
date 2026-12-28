@@ -1,6 +1,6 @@
 use crate::{
-    Behind, Blend, Bounds, BoxShadow, Clip, Effect, Ink, Mark, Mask, Outline, Pixels, Place,
-    Reading, Scene, Shared, extent,
+    Behind, Blend, Bounds, BoxShadow, Clip, Effect, ImageSource, Ink, Mark, Mask, Outline, Pixels,
+    Place, Reading, Scene, Shared, extent,
 };
 
 /// What stands in a picture or a group, in painting order: the first is
@@ -71,7 +71,7 @@ pub enum Shape {
 /// it is see-through.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Bent {
-    pub image: Pixels,
+    pub image: ImageSource,
     /// In the units of what holds the image.
     pub mesh: Mesh,
 }

@@ -456,7 +456,7 @@ mod tests {
         let image = Pixels::new([1; 2], Format::Color(Alpha::Straight), Arc::new(vec![0; 4]));
         let clip = |inverted| Clip {
             by: vec![Bent {
-                image: image.clone().unwrap(),
+                image: image.clone().unwrap().into(),
                 mesh: mesh.clone(),
             }],
             inverted,

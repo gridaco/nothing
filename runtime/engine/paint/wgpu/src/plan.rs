@@ -213,7 +213,8 @@ pub(crate) enum Coat<'a> {
     /// One unit to a pixel, from a corner that stands here.
     Pixels(&'a Pixels, Place),
     /// Bent with the mesh that it is laid on.
-    Bent(&'a Pixels),
+    Bent(&'a nothing_picture::ImageSource),
+    Sampled(&'a nothing_picture::ImagePaint, Place),
     /// Counts from the start of [`Plan::stills`].
     Still(usize),
     /// An image of the same pass, sample by sample.

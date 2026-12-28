@@ -4,7 +4,9 @@
 //! what they should see. It is no painter: it knows no pixels, and it can't say
 //! how much a blur leaves of a color.
 mod color;
+mod image;
 mod reach;
+use image::Samples;
 
 use crate::{
     Blend, Bounds, BoxShadow, Color, Content, Effect, Group, Ink, Iter, Kind, Mask, Merged,
@@ -124,9 +126,13 @@ impl Picture {
     /// softened [`Behind`](crate::Behind) a group shows as if it weren't, and a
     /// [`Look`](crate::Look) leaves everything as it is.
     pub fn at(&self, sample: impl Into<Sample>) -> Shade {
+        self.query(sample.into(), &mut Samples::default())
+    }
+
+    fn query(&self, sample: Sample, samples: &mut Samples) -> Shade {
         let scale = Place::scaled(self.scale);
         let spot = Spot {
-            sample: sample.into(),
+            sample,
             reach: Reach::default(),
         };
         let mut walk = Walk {
@@ -139,7 +145,7 @@ impl Picture {
         }
         // Groups nest thousands deep, so they wait on the heap.
         while let Some(step) = walk.steps.pop() {
-            walk.take(step);
+            walk.take(step, samples);
         }
         walk.colors[0]
     }
@@ -192,7 +198,7 @@ enum Inside<'a> {
 }
 
 impl<'a> Walk<'a> {
-    fn take(&mut self, step: Step<'a>) {
+    fn take(&mut self, step: Step<'a>, samples: &mut Samples) {
         match step {
             Step::Scene(scene, spot) => {
                 if !spot.sees(&Outline::from(Bounds::of(scene.extent))) {
@@ -223,7 +229,7 @@ impl<'a> Walk<'a> {
                             Shape::Outline(outline) => share(spot.sees(outline)),
                             Shape::Mark(mark) => mark.at(spot),
                         };
-                        self.ink(&drawing.inks, spot, shows);
+                        self.ink(&drawing.inks, spot, shows, samples);
                     }
                     Kind::BoxShadow(shadow) => {
                         if shadow.falls(spot) {
@@ -237,7 +243,7 @@ impl<'a> Walk<'a> {
                             self.lay(frame.color(spot.sample.colors, size), Blend::Normal);
                         }
                     }
-                    Kind::Bent(bent) => self.lay(bent.at(spot), Blend::Normal),
+                    Kind::Bent(bent) => self.lay(bent.at(spot, samples), Blend::Normal),
                     Kind::Scene(scene) => {
                         self.steps.push(Step::Lay(Blend::Normal));
                         self.steps.push(Step::Scene(scene, spot));
@@ -301,7 +307,7 @@ impl<'a> Walk<'a> {
                 };
                 let clip = group.clip.as_ref().map_or(1., |clip| {
                     let cover = clip.by.iter().fold(NOTHING, |cover, bent| {
-                        blended(bent.at(spot), cover, Blend::Normal)
+                        blended(bent.at(spot, samples), cover, Blend::Normal)
                     });
                     let [.., alpha] = cover;
                     if clip.inverted { 1. - alpha } else { alpha }
@@ -445,13 +451,13 @@ impl<'a> Walk<'a> {
         }
     }
 
-    fn ink(&mut self, inks: &[Ink], spot: Spot, shows: f64) {
+    fn ink(&mut self, inks: &[Ink], spot: Spot, shows: f64, samples: &mut Samples) {
         let Some(first) = inks.first().filter(|_| shows > 0.) else {
             return;
         };
         let pile = inks.iter().enumerate().fold(NOTHING, |pile, (above, ink)| {
             let blend = if above == 0 { Blend::Normal } else { ink.blend };
-            blended(ink.fill.at(spot), pile, blend)
+            blended(ink.fill.at(spot, samples), pile, blend)
         });
         self.lay(pile.map(|part| part * shows), first.blend);
     }
@@ -574,7 +580,7 @@ mod tests {
         );
         let clip = |inverted| Clip {
             by: vec![Bent {
-                image: half.clone().unwrap(),
+                image: half.clone().unwrap().into(),
                 mesh: mesh.clone(),
             }],
             inverted,

@@ -1,6 +1,6 @@
 //! The pixels of images and videos, on the device.
 use crate::{bindings::Bindings, carrier::Carrier, recorder::Recorder, video::Developer};
-use nothing_picture::{Alpha, Format, Pixels};
+use nothing_picture::{Alpha, Artwork, Format, ImageSource, Pixels, Shared};
 use std::{
     cell::OnceCell,
     collections::HashMap,
@@ -23,15 +23,32 @@ pub(crate) struct Textures {
     known: HashMap<Key, usize>,
     kept: Vec<Option<Kept>>,
     waiting: Vec<(usize, Pixels)>,
+    /// New picture grids reached while planning visible coats and meshes.
+    pub(crate) grids: Vec<(usize, Shared<Artwork>)>,
+    pub(crate) passes: usize,
 }
 
 /// While the bytes live, their address tells them apart. How they are read
 /// goes with it.
-type Key = (usize, [u32; 2], Format);
+type Key = (usize, [u32; 2], Format, usize);
+
+enum Owner {
+    Bytes(Weak<Vec<u8>>),
+    Grid(Weak<Artwork>),
+}
+
+impl Owner {
+    fn gone(&self) -> bool {
+        match self {
+            Self::Bytes(bytes) => bytes.strong_count() == 0,
+            Self::Grid(grid) => grid.strong_count() == 0,
+        }
+    }
+}
 
 struct Kept {
     key: Key,
-    owner: Weak<Vec<u8>>,
+    owner: Owner,
     group: Option<wgpu::BindGroup>,
     /// How many pictures were painted since one showed it.
     waits: u32,
@@ -39,7 +56,7 @@ struct Kept {
 
 impl Kept {
     fn bytes(&self) -> u64 {
-        let (_, [width, height], format) = self.key;
+        let (_, [width, height], format, _) = self.key;
         u64::from(width) * u64::from(height) * u64::from(each(format))
     }
 
@@ -71,6 +88,8 @@ impl Textures {
             known: HashMap::new(),
             kept: Vec::new(),
             waiting: Vec::new(),
+            grids: Vec::new(),
+            passes: 0,
         }
     }
 
@@ -78,16 +97,44 @@ impl Textures {
     /// [`Self::sweep`].
     pub(crate) fn want(&mut self, pixels: &Pixels) -> usize {
         let address = Arc::as_ptr(pixels.bytes()).addr();
-        let key = (address, pixels.size(), pixels.format());
+        let key = (address, pixels.size(), pixels.format(), 0);
+        let (number, new) = self.slot(key, Owner::Bytes(Arc::downgrade(pixels.bytes())));
+        if new {
+            self.waiting.push((number, pixels.clone()));
+        }
+        number
+    }
+
+    pub(crate) fn sample(&mut self, source: &ImageSource) -> usize {
+        match source {
+            ImageSource::Pixels(pixels) => self.want(pixels),
+            ImageSource::Artwork(artwork) => {
+                let (number, new) = self.grid(artwork);
+                if new {
+                    self.grids.push((number, artwork.clone()));
+                }
+                number
+            }
+        }
+    }
+
+    pub(crate) fn grid(&mut self, art: &Shared<Artwork>) -> (usize, bool) {
+        let address = Arc::as_ptr(art.arc()).addr();
+        let format = Format::Color(Alpha::Premultiplied);
+        let key = (address, art.picture.size, format, self.passes);
+        self.slot(key, Owner::Grid(Arc::downgrade(art.arc())))
+    }
+
+    fn slot(&mut self, key: Key, owner: Owner) -> (usize, bool) {
         if let Some(&number) = self.known.get(&key) {
             if let Some(kept) = &mut self.kept[number] {
                 kept.waits = 0;
             }
-            return number;
+            return (number, false);
         }
         let kept = Kept {
             key,
-            owner: Arc::downgrade(pixels.bytes()),
+            owner,
             group: None,
             waits: 0,
         };
@@ -102,8 +149,20 @@ impl Textures {
             }
         };
         self.known.insert(key, number);
-        self.waiting.push((number, pixels.clone()));
-        number
+        (number, true)
+    }
+
+    pub(crate) fn ready(&self, number: usize) -> bool {
+        self.kept[number]
+            .as_ref()
+            .is_some_and(|kept| kept.group.is_some())
+    }
+
+    pub(crate) fn store(&mut self, number: usize, bindings: &Bindings, texture: &wgpu::Texture) {
+        let group = self.group(bindings, &texture.create_view(&Default::default()));
+        if let Some(kept) = &mut self.kept[number] {
+            kept.group = Some(group);
+        }
     }
 
     /// Upload everything that was asked for, for all passes that are recorded
@@ -119,10 +178,7 @@ impl Textures {
                 Format::Video => self.develop(recorder, carrier, &pixels),
                 _ => self.upload(&pixels),
             };
-            let group = self.group(bindings, &texture.create_view(&Default::default()));
-            if let Some(kept) = &mut self.kept[number] {
-                kept.group = Some(group);
-            }
+            self.store(number, bindings, &texture);
         }
     }
 
@@ -156,18 +212,32 @@ impl Textures {
     pub(crate) fn sweep(&mut self) {
         // Without a picture nobody uploads what it asked for.
         self.waiting.clear();
-        self.let_go(|kept| {
-            kept.group.is_none() || kept.owner.strong_count() == 0 || kept.is_past()
-        });
+        self.grids.clear();
+        self.let_go(|kept| kept.group.is_none() || kept.owner.gone() || kept.is_past());
+        self.trim();
+        for kept in self.kept.iter_mut().flatten() {
+            kept.waits = kept.waits.saturating_add(1);
+        }
+    }
+
+    /// Reserve the grids a window reads before dividing its other work.
+    pub(crate) fn grid_bytes(&mut self) -> u64 {
+        self.trim();
+        self.kept
+            .iter()
+            .flatten()
+            .filter(|kept| matches!(kept.owner, Owner::Grid(_)))
+            .map(Kept::bytes)
+            .sum()
+    }
+
+    fn trim(&mut self) {
         while self.bytes() > self.room {
             let waits = self.kept.iter().flatten().map(|kept| kept.waits).max();
             let Some(longest) = waits.filter(|&waits| waits > 0) else {
                 break;
             };
             self.let_go(|kept| kept.waits == longest);
-        }
-        for kept in self.kept.iter_mut().flatten() {
-            kept.waits += 1;
         }
     }
 

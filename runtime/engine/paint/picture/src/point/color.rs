@@ -1,5 +1,5 @@
 //! The color of an ink or an image at a point, and how strong a mark is there.
-use super::{NOTHING, Point, Shade, Spot, share};
+use super::{NOTHING, Point, Samples, Shade, Spot, share};
 use crate::{
     Alpha, Bent, Color, Curve, Fill, Format, Gradient, Mark, Mesh, Pixels, Ramp, Stop, Tone,
 };
@@ -11,14 +11,21 @@ pub(super) fn weighed(color: &Color) -> Shade {
 }
 
 impl Fill {
-    pub(super) fn at(&self, spot: Spot) -> Shade {
+    pub(super) fn at(&self, spot: Spot, samples: &mut Samples) -> Shade {
         match self {
             Self::Color(color) => weighed(color),
             Self::Gradient(gradient) => gradient.around(spot),
-            Self::Image { pixels, place } => match spot.stand(place) {
-                Some(spot) => pixels.color(spot.sample.colors, spot.size([1.; 2])),
-                None => NOTHING,
-            },
+            Self::Image(image) => spot.stand(&image.place).map_or(NOTHING, |spot| {
+                samples
+                    .color(
+                        &image.source,
+                        spot.sample.colors,
+                        spot.size([1.; 2]),
+                        image.sampling,
+                        image.edge,
+                    )
+                    .map(|part| part * f64::from(image.opacity))
+            }),
         }
     }
 }
@@ -162,7 +169,7 @@ impl Mesh {
 }
 
 impl Bent {
-    pub(super) fn at(&self, spot: Spot) -> Shade {
+    pub(super) fn at(&self, spot: Spot, samples: &mut Samples) -> Shade {
         let Some(triangle) = self.mesh.triangle(spot) else {
             return NOTHING;
         };
@@ -178,6 +185,12 @@ impl Bent {
         };
         let size = spot.reach.mapped(along).size();
         let size = size.map(|side| side.max(1.));
-        self.image.color(on_image(spot.sample.colors), size)
+        samples.color(
+            &self.image,
+            on_image(spot.sample.colors),
+            size,
+            crate::Sampling::Bilinear,
+            crate::Edge::Clamp,
+        )
     }
 }

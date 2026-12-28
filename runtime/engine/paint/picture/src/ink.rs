@@ -1,4 +1,4 @@
-use crate::{Pixels, Place};
+use crate::ImagePaint;
 
 /// Stored sRGB red, green and blue, and an alpha that is not multiplied in.
 /// Each runs from 0 to 1.
@@ -37,12 +37,7 @@ pub struct Ink {
 pub enum Fill {
     Color(Color),
     Gradient(Gradient),
-    /// An image whose pixels stand at `place` in the shape's units. Its
-    /// outermost colors go on past its edge, all over the shape.
-    Image {
-        pixels: Pixels,
-        place: Place,
-    },
+    Image(ImagePaint),
 }
 
 /// Colors that follow each other along a ramp. Stored, not multiplied by

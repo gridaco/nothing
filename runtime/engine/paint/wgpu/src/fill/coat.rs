@@ -2,7 +2,7 @@
 //! how much of it shows.
 use super::{Fill, On, Share, Source, pipelines::Colored};
 use crate::plan::{Coat, Draw, Lay, Tone, Weight};
-use nothing_picture::{Color, Gradient, Pixels, Place, Ramp, Reading};
+use nothing_picture::{Color, Edge, Gradient, Pixels, Place, Ramp, Reading, Sampling};
 
 /// The same as `Coat` in `fill.wgsl`.
 #[repr(C)]
@@ -21,6 +21,10 @@ const LINEAR: u32 = 0;
 const RADIAL: u32 = 1;
 const SWEEP: u32 = 2;
 const DIAMOND: u32 = 3;
+const NEAREST: u32 = 1;
+const BICUBIC: u32 = 2;
+const REPEAT: u32 = 16;
+const TRANSPARENT: u32 = 32;
 const INVERTED: u32 = 4;
 const BRIGHTNESS: u32 = 8;
 
@@ -62,7 +66,27 @@ impl<'a> Fill<'a> {
                 units(place.moved(on.move_by()).back()?);
                 (Colored::Pixels, self.pixels(pixels), Share::All)
             }
-            Coat::Bent(pixels) => (Colored::Pixels, self.pixels(pixels), Share::All),
+            Coat::Sampled(image, place) => {
+                units(place.moved(on.move_by()).back()?);
+                data.color[3] *= image.opacity;
+                data.how = match image.sampling {
+                    Sampling::Nearest => NEAREST,
+                    Sampling::Bilinear => 0,
+                    Sampling::Bicubic => BICUBIC,
+                };
+                data.how |= match image.edge {
+                    Edge::Clamp => 0,
+                    Edge::Repeat => REPEAT,
+                    Edge::Transparent => TRANSPARENT,
+                };
+                let source = Source::Pixels(self.textures.sample(&image.source));
+                (Colored::Pixels, source, Share::All)
+            }
+            Coat::Bent(image) => (
+                Colored::Pixels,
+                Source::Pixels(self.textures.sample(image)),
+                Share::All,
+            ),
             Coat::Still(still) => {
                 data.from_corner = self.in_still(on, still);
                 let texture = self.stills[still].texture;

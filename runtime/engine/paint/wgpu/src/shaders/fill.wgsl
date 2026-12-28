@@ -20,6 +20,10 @@ const RADIAL = 1u;
 const SWEEP = 2u;
 const INVERTED = 4u;
 const BRIGHTNESS = 8u;
+const NEAREST = 1u;
+const BICUBIC = 2u;
+const REPEAT = 16u;
+const TRANSPARENT = 32u;
 
 struct Stop {
     color: vec4f,
@@ -123,11 +127,55 @@ fn gradient(coat: Coat, pixel: vec2f) -> vec4f {
     return vec4f(color.rgb * color.a, color.a) * coat.color.a;
 }
 
+// Address taps separately, including those straddling a tile boundary.
+fn tap(how: u32, xy: vec2i, size: vec2i) -> vec4f {
+    if (how & REPEAT) != 0u {
+        return textureLoad(pixels, ((xy % size) + size) % size, 0);
+    }
+    let inside = clamp(xy, vec2i(0), size - 1);
+    if (how & TRANSPARENT) != 0u && any(xy != inside) {
+        return vec4f(0.0);
+    }
+    return textureLoad(pixels, inside, 0);
+}
+
+fn cubic(t: f32) -> vec4f {
+    let v = vec2f(1.0 - t, t);
+    let outer = v * v * (7.0 * v - 6.0);
+    let inner = 1.0 + v * (9.0 + v * (27.0 - 21.0 * v));
+    return vec4f(outer.x, inner, outer.y) / 18.0;
+}
+
+fn reconstructed(q: vec2f, how: u32) -> vec4f {
+    let size = vec2i(textureDimensions(pixels));
+    if (how & NEAREST) != 0u {
+        return tap(how, vec2i(floor(q)), size);
+    }
+    if (how & (REPEAT | TRANSPARENT | BICUBIC)) == 0u {
+        return textureSampleLevel(pixels, evenly, q / vec2f(size), 0.0);
+    }
+    let p = vec2i(floor(q - 0.5));
+    let f = fract(q - 0.5);
+    if (how & BICUBIC) == 0u {
+        let a = mix(tap(how, p, size), tap(how, p + vec2i(1, 0), size), f.x);
+        let b = mix(tap(how, p + vec2i(0, 1), size), tap(how, p + 1, size), f.x);
+        return mix(a, b, f.y);
+    }
+    let wx = cubic(f.x);
+    let wy = cubic(f.y);
+    var sum = vec4f(0.0);
+    for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+            sum += tap(how, p + vec2i(x, y) - 1, size) * (wx[x] * wy[y]);
+        }
+    }
+    return clamp(sum, vec4f(0.0), vec4f(1.0));
+}
+
 fn image(coat: Coat, pixel: vec2f) -> vec4f {
     let at = vec3f(pixel + 0.5, 1.0);
     let q = vec2f(dot(coat.across, at), dot(coat.down, at));
-    let size = vec2f(textureDimensions(pixels));
-    return textureSampleLevel(pixels, evenly, q / size, 0.0) * coat.color.a;
+    return reconstructed(q, coat.how) * coat.color.a;
 }
 
 fn still(coat: Coat, pixel: vec2f) -> vec4f {

@@ -148,6 +148,7 @@ impl Painter {
             draws.flat_map(Call::reads).collect()
         });
         let drawn: Vec<_> = drawn.collect();
+        let room = room.beside(self.textures.grid_bytes());
         let memory = Memory::new(&layout, &drawn, room.bytes);
         let much = TooMuch::Bytes(memory.bytes);
         if memory.bytes > room.bytes && (saves.any() || !much.stays(before)) {
