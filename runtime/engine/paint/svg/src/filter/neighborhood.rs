@@ -100,9 +100,16 @@ impl Plan {
         let maximum = m.operator == ft::MorphologyOperator::Dilate;
         let mut region = self.region(source);
         if m.radius_x > 0. && m.radius_y > 0. {
-            for (axis, length) in [m.radius_x, m.radius_y].into_iter().enumerate() {
-                let radius = ((length * self.scale[axis]).round() as i32)
-                    .min(dst.bounds.size()[axis] as i32);
+            let radii = [0, 1].map(|axis| {
+                let length = [m.radius_x, m.radius_y][axis];
+                ((length * self.scale[axis]).round() as i32).min(dst.bounds.size()[axis] as i32)
+            });
+            // Outside the input every channel is zero. If the kernel
+            // cannot fit, every minimum includes a transparent tap.
+            if !maximum && (0..2).any(|i| 2 * radii[i] + 1 > region.size()[i] as i32) {
+                return self.add(dst.region, Op::Flood([0.; 4]));
+            }
+            for (axis, radius) in radii.into_iter().enumerate() {
                 let mut reach = 0;
                 while reach < radius {
                     // Each prior result covers 2*reach+1 neighbors.

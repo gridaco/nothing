@@ -125,12 +125,13 @@ impl Samples {
                     let count = todo.len();
                     let result = super::filtered::sample(step, p, |input, q| {
                         if !graph.region(input, art.picture.size).contains(q) {
-                            return NOTHING;
+                            return Some(NOTHING);
                         }
-                        self.stored.get((id, input, q)).unwrap_or_else(|| {
+                        let value = self.stored.get((id, input, q));
+                        if value.is_none() {
                             todo.push((input, q));
-                            NOTHING
-                        })
+                        }
+                        value
                     });
                     if count != todo.len() {
                         continue;

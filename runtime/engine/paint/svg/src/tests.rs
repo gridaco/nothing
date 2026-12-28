@@ -217,6 +217,68 @@ fn a_dash_can_start_at_the_corner_that_begins_the_closing_edge() -> Result<()> {
 }
 
 #[test]
+fn an_opaque_source_hides_the_shadow_from_a_bounded_query() -> Result<()> {
+    let art = scene(
+        r##"<filter id="f" x="0" y="0" width="96" height="96" filterUnits="userSpaceOnUse">
+              <feDropShadow stdDeviation="12" dx="0" dy="0" flood-color="blue"/>
+            </filter>
+            <rect x="16" y="16" width="64" height="64" fill="red" filter="url(#f)"/>"##,
+        [96; 2],
+    )?;
+    assert_eq!(art.at_with_limit([48.5; 2], 8192), Some([1., 0., 0., 1.]));
+    // Just beyond the rectangle the same query needs the whole blur.
+    assert_eq!(art.at_with_limit([80.5, 48.5], 8192), None);
+    let edge = pixel(&art, 80, 48);
+    assert_eq!(edge[2], edge[3]);
+    assert!((100..140).contains(&edge[2]));
+    Ok(())
+}
+
+#[test]
+fn a_pending_displacement_map_does_not_request_a_speculative_blur() -> Result<()> {
+    let art = scene(
+        r##"<filter id="f" x="0" y="0" width="96" height="96" filterUnits="userSpaceOnUse">
+              <feGaussianBlur stdDeviation="12" result="soft"/>
+              <feFlood flood-color="white" result="map"/>
+              <feDisplacementMap in="soft" in2="map" scale="80" xChannelSelector="R" yChannelSelector="G"/>
+            </filter>
+            <rect width="96" height="96" fill="red" filter="url(#f)"/>"##,
+        [96; 2],
+    )?;
+    // White reads 40 pixels ahead. Treating a pending tap as transparent
+    // would first request a costly blur 40 pixels behind the pointer.
+    assert_eq!(art.at_with_limit([72.5; 2], 8192), Some([0.; 4]));
+    assert_eq!(art.at_with_limit([32.5; 2], 8192), None);
+    assert!(pixel(&art, 32, 32)[3] > 200);
+    Ok(())
+}
+
+#[test]
+fn an_erosion_only_clears_a_whole_axis_if_its_window_cannot_fit() -> Result<()> {
+    let filtered = |op, radius| {
+        scene(
+            &format!(
+                r##"<filter id="f" x="0" y="0" width="65" height="65" filterUnits="userSpaceOnUse">
+                        <feMorphology operator="{op}" radius="{radius}"/>
+                      </filter>
+                      <rect width="65" height="65" fill="red" filter="url(#f)"/>"##
+            ),
+            [65; 2],
+        )
+    };
+    for radius in ["33 1", "1 33", "9999"] {
+        let art = filtered("erode", radius)?;
+        assert_eq!(art.at_with_limit([32.5; 2], 8192), Some([0.; 4]));
+    }
+    let exact = filtered("erode", "32 1")?;
+    assert_eq!(pixel(&exact, 32, 32), [255, 0, 0, 255]);
+    assert_eq!(pixel(&exact, 31, 32), [0; 4]);
+    let larger = filtered("dilate", "33 1")?;
+    assert_eq!(pixel(&larger, 32, 32), [255, 0, 0, 255]);
+    Ok(())
+}
+
+#[test]
 fn a_neighborhood_uses_each_gradient_center_and_crisp_corner_within_a_block() -> Result<()> {
     let art = scene(
         r##"

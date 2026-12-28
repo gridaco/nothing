@@ -29,7 +29,15 @@ fn premultiply(c: Shade) -> Shade {
     [r * a, g * a, b * a, a]
 }
 
-pub(super) fn sample(step: &Step, p: Pixel, mut read: impl FnMut(Input, Pixel) -> Shade) -> Shade {
+/// A missing tap queues work and the caller retries this step. Ask for
+/// independent neighbors together. If one input decides which other
+/// texels are needed, wait for that input before requesting any more.
+pub(super) fn sample(
+    step: &Step,
+    p: Pixel,
+    mut tap: impl FnMut(Input, Pixel) -> Option<Shade>,
+) -> Shade {
+    let mut read = |input, q| tap(input, q).unwrap_or(NOTHING);
     match &step.operation {
         Op::Flood(color) => color.map(f64::from),
         Op::Image(_) => unreachable!("nested grids use their own query"),
@@ -73,7 +81,18 @@ pub(super) fn sample(step: &Step, p: Pixel, mut read: impl FnMut(Input, Pixel) -
             source,
             backdrop,
             operator,
-        } => composite(*operator, read(*source, p), read(*backdrop, p)),
+        } => {
+            let Some(top) = tap(*source, p) else {
+                return NOTHING;
+            };
+            // An opaque source can hide an entire filtered shadow.
+            let below = if *operator == Composite::Over && top[3] == 1. {
+                NOTHING
+            } else {
+                tap(*backdrop, p).unwrap_or(NOTHING)
+            };
+            composite(*operator, top, below)
+        }
         Op::Offset(src, delta) => read(*src, [0, 1].map(|i| p[i] - delta[i])),
         Op::Tile(src, cell) => {
             if cell.size().contains(&0) {
@@ -91,12 +110,15 @@ pub(super) fn sample(step: &Step, p: Pixel, mut read: impl FnMut(Input, Pixel) -
             scale,
             channels,
         } => {
-            let c = straight(read(*map, p));
+            let Some(color) = tap(*map, p) else {
+                return NOTHING;
+            };
+            let c = straight(color);
             let pos = [0, 1].map(|i| {
                 let delta = scale[i] * (c[channels[i]] as f32 - 0.5);
                 p[i].saturating_add(delta.round() as i32)
             });
-            read(*source, pos)
+            tap(*source, pos).unwrap_or(NOTHING)
         }
         Op::Extrema {
             source,
