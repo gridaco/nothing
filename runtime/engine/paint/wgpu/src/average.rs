@@ -208,11 +208,19 @@ pub(crate) struct Averager {
 
 impl Averager {
     pub(crate) fn new(device: &wgpu::Device, bindings: &Bindings) -> Self {
-        let make = |label,
-                    shaders: &wgpu::ShaderModule,
-                    groups: &[&wgpu::BindGroupLayout],
-                    format,
-                    adds: bool| {
+        let passes = include_str!("shaders/passes.wgsl");
+        let average = [passes, include_str!("shaders/average.wgsl")].concat();
+        let average = own_shader(device, "average", &average);
+        let settle = own_shader(device, "settle", include_str!("shaders/settle.wgsl"));
+        let all = [&bindings.turn, &bindings.sheet, &bindings.tone];
+        let one = [&bindings.tone];
+        let variants = [
+            ("average", &average, &all[..], pool::STILL, true),
+            ("average", &average, &all[..], PICTURE, false),
+            ("settle", &settle, &one[..], PICTURE, false),
+            ("settle", &settle, &one[..], pool::STILL, false),
+        ];
+        let made = crate::shader::compile(&variants, |(label, shaders, groups, format, adds)| {
             let groups: Vec<_> = groups.iter().copied().map(Some).collect();
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(label),
@@ -252,29 +260,13 @@ impl Averager {
                 multiview_mask: None,
                 cache: None,
             })
-        };
-        let passes = include_str!("shaders/passes.wgsl");
-        let average = [passes, include_str!("shaders/average.wgsl")].concat();
-        let average = own_shader(device, "average", &average);
-        let settle = own_shader(device, "settle", include_str!("shaders/settle.wgsl"));
-        let settle = |format| make("settle", &settle, &[&bindings.tone], format, false);
+        });
+        let [average, single, settle, keep] = made.try_into().unwrap();
         Self {
-            average: make(
-                "average",
-                &average,
-                &[&bindings.turn, &bindings.sheet, &bindings.tone],
-                pool::STILL,
-                true,
-            ),
-            single: make(
-                "average",
-                &average,
-                &[&bindings.turn, &bindings.sheet, &bindings.tone],
-                PICTURE,
-                false,
-            ),
-            settle: settle(PICTURE),
-            keep: settle(pool::STILL),
+            average,
+            single,
+            settle,
+            keep,
         }
     }
 

@@ -167,7 +167,7 @@ impl Pipelines {
             #[cfg(test)]
             let _pipeline = crate::testing::cost::Part::Pipeline.start();
             let made = crate::shader::compile(&missing, |(key, single)| self.make(key, single));
-            self.made.extend(made);
+            self.made.extend(missing.into_iter().zip(made));
         }
     }
 

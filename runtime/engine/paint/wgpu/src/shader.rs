@@ -158,14 +158,14 @@ fn first_error(words: &str) -> &str {
     error.unwrap_or_else(all).trim()
 }
 
-/// Prepare the missing built-in pipelines of one window. The modules are
-/// already checked on the calling thread. Authors' shaders have their own
-/// diagnostics and never go through this path.
-pub(crate) fn compile<K: Copy + Send + Sync>(
+/// Return independent built-in pipelines in the order given. Use at most
+/// four threads including the caller, who has already checked the modules.
+/// Authors' shaders have their own diagnostics and never go through this path.
+pub(crate) fn compile<K: Copy + Sync>(
     keys: &[K],
     make: impl Fn(K) -> wgpu::RenderPipeline + Sync,
-) -> Vec<(K, wgpu::RenderPipeline)> {
-    let part = |slice: &[K]| slice.iter().map(|&k| (k, make(k))).collect::<Vec<_>>();
+) -> Vec<wgpu::RenderPipeline> {
+    let part = |slice: &[K]| slice.iter().copied().map(&make).collect::<Vec<_>>();
     if keys.len() < 2 {
         return part(keys);
     }
@@ -179,14 +179,15 @@ pub(crate) fn compile<K: Copy + Send + Sync>(
         let mut out = Vec::with_capacity(keys.len());
         for chunk in parts {
             let part = &part;
-            match thread::Builder::new().spawn_scoped(scope, move || part(chunk)) {
-                Ok(task) => tasks.push(task),
-                Err(_) => out.extend(part(chunk)),
-            }
+            let task = thread::Builder::new().spawn_scoped(scope, move || part(chunk));
+            tasks.push((chunk, task));
         }
         out.extend(part(first));
-        for task in tasks {
-            out.extend(task.join().unwrap());
+        for (chunk, task) in tasks {
+            out.extend(match task {
+                Ok(task) => task.join().unwrap_or_else(|panic| resume_unwind(panic)),
+                Err(_) => part(chunk),
+            });
         }
         out
     })

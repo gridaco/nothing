@@ -438,7 +438,7 @@ impl Workshop {
             };
             writing(&self.device, layout, module, tool.name(), format)
         });
-        self.tools.extend(made);
+        self.tools.extend(missing.into_iter().zip(made));
     }
 
     pub(crate) fn pipeline(&self, tool: Tool) -> &wgpu::RenderPipeline {
