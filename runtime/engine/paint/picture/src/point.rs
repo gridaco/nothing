@@ -129,7 +129,7 @@ impl Picture {
     /// softened [`Behind`](crate::Behind) a group shows as if it weren't, and a
     /// [`Look`](crate::Look) leaves everything as it is.
     pub fn at(&self, sample: impl Into<Sample>) -> Shade {
-        self.query(sample.into(), &mut Samples::new(usize::MAX))
+        self.query(sample.into(), &mut Samples::new(usize::MAX), Query::Point)
     }
 
     /// As [`at`](Self::at), with a byte budget for cached artwork samples.
@@ -137,17 +137,18 @@ impl Picture {
     /// Returns `None` if the query would exceed that budget.
     pub fn at_with_limit(&self, sample: impl Into<Sample>, bytes: usize) -> Option<Shade> {
         let mut samples = Samples::new(bytes);
-        let shade = self.query(sample.into(), &mut samples);
+        let shade = self.query(sample.into(), &mut samples, Query::Point);
         (!samples.exceeded()).then_some(shade)
     }
 
-    fn query(&self, sample: Sample, samples: &mut Samples) -> Shade {
+    fn query(&self, sample: Sample, samples: &mut Samples, query: Query) -> Shade {
         let scale = Place::scaled(self.scale);
         let spot = Spot {
             sample,
             reach: Reach::default(),
         };
         let mut walk = Walk {
+            query,
             colors: vec![NOTHING],
             steps: Vec::new(),
             shadows: 0,
@@ -166,7 +167,18 @@ impl Picture {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Query {
+    /// An exact point in a scene.
+    Point,
+    /// A single center represents a uniformly covered part of a grid.
+    Uniform,
+    /// One of the coverage samples of a stored pixel.
+    Coverage,
+}
+
 struct Walk<'a> {
+    query: Query,
     /// The color on every image that isn't laid down yet.
     colors: Vec<Shade>,
     steps: Vec<Step<'a>>,
@@ -241,6 +253,11 @@ impl<'a> Walk<'a> {
                 match &thing.item.kind {
                     Kind::Drawing(drawing) => {
                         let shows = match &drawing.shape {
+                            Shape::Outline(outline)
+                                if self.query == Query::Coverage && spot.reach.is_point() =>
+                            {
+                                share(outline.covers_sample(spot.sample.edges, spot.sample.pixel))
+                            }
                             Shape::Outline(outline) => share(spot.sees(outline)),
                             Shape::Crisp(outline) => {
                                 share(outline.covers_center(spot.sample.colors, spot.sample.pixel))
@@ -476,7 +493,14 @@ impl<'a> Walk<'a> {
 
     /// The topmost image, which is finished.
     fn image(&mut self) -> Shade {
-        self.colors.pop().unwrap_or(NOTHING)
+        let color = self.colors.pop().unwrap_or(NOTHING);
+        // A mask or isolated group is stored in premultiplied bytes
+        // before any enclosing group reads it.
+        if self.query != Query::Point {
+            color.map(|c| f64::from((c * 255.).round() as u8) / 255.)
+        } else {
+            color
+        }
     }
 
     /// What casts a shadow, and what it falls on.

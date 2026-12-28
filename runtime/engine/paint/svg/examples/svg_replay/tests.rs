@@ -109,3 +109,56 @@ fn transfer_intervals_use_whole_byte_boundaries_even_before_amplification() -> R
     }
     Ok(())
 }
+
+#[test]
+fn nearest_pattern_edges_at_pixel_centers_keep_the_same_phase_when_picked() -> Result<()> {
+    // A ten-pixel tile with the first five pixels painted. The fractional
+    // translation puts the tile boundary at the center of column two.
+    let art = picture(
+        r##"<pattern id="p" x="1" width="4" height="4" patternUnits="userSpaceOnUse">
+              <rect width="2" height="4" fill="red"/>
+            </pattern>
+            <rect transform="scale(2.5)" width="10" height="7" fill="url(#p)"/>"##,
+    )?;
+    let mut gpu = Replay::new()?;
+    let actual = gpu.render("offset pattern", &art)?;
+    for x in 0..24 {
+        let expected = if (2..7).contains(&(x % 10)) { 255 } else { 0 };
+        let a = art.at([x as f64 + 0.5, 5.5])[3];
+        assert_eq!(actual[(5 * 24 + x) * 4 + 3], expected, "device x={x}");
+        assert_eq!((255. * a).round() as u8, expected, "query x={x}");
+    }
+    Ok(())
+}
+
+#[test]
+fn selection_reads_the_stored_channels_of_a_nested_luminance_mask() -> Result<()> {
+    use nothing_picture::{
+        Blend, Bounds, Drawing, Fill, ImagePaint, Ink, Items, Kind, Outline, Place, Shape,
+    };
+    let art = picture(
+        r##"<mask id="a"><rect width="24" height="16" fill="#010101"/></mask>
+            <mask id="b"><rect width="24" height="16" fill="#009000" mask="url(#a)"/></mask>
+            <rect width="24" height="16" fill="white" mask="url(#b)"/>"##,
+    )?;
+    // The first mask leaves 144/255 of a green byte, stored as one.
+    // Its luminance is then 0.7152 of a byte, above the pick threshold.
+    let mut items = Items::default();
+    let size = art.size;
+    items.push(
+        Place::HERE,
+        Kind::Drawing(Drawing {
+            shape: Shape::Outline(Outline::from(Bounds::of(size.map(f64::from))).into()),
+            inks: vec![Ink {
+                fill: Fill::Image(ImagePaint::new(art, Place::HERE)),
+                blend: Blend::Normal,
+            }],
+        }),
+    );
+    let sampled = Picture::of(size, items);
+    let mut gpu = Replay::new()?;
+    let image = gpu.render("masked artwork", &sampled)?;
+    assert_eq!(image[(5 * 24 + 4) * 4 + 3], 1);
+    assert_eq!(sampled.at([4.5, 5.5])[3], 1. / 255.);
+    Ok(())
+}

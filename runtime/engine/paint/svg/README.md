@@ -38,8 +38,14 @@ at one viewport. Both produce a [picture](../picture/src/lib.rs). The same
    follows the filter inputs needed by each texel and shares repeated taps
    for the duration of the query. Each 8 × 8 block holds only the samples
    already visited. A uniform solid area shares one color. A gradient still
-   uses each center. Coverage uses the 64 positions of a finished pixel.
-   As before, a mask shows its subject from half a byte of alpha.
+   uses each center. A mask shows its subject from half a byte of alpha.
+
+   Path queries on a grid follow the [same chords](../picture/src/outline/curve.rs)
+   as the painter and use the 64 positions of a finished pixel. The query
+   rounds vertices to 1/256 pixel and stores intermediate group colors in
+   bytes. A device can round a triangle edge or a mask differently. At
+   very faint edges even one coverage sample can change the result of a
+   pick. Direct geometric point tests still use the original curves.
 
 [The filter compiler](src/filter.rs) reads indexed inputs and primitive
 subregions from the resolved tree. It keeps only ancestors of the final

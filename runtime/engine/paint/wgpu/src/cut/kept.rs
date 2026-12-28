@@ -1,6 +1,6 @@
 //! Cut outlines that outlive a frame.
 use super::{Cut, rough};
-use nothing_picture::{Bounds, Outline, Place, Shared};
+use nothing_picture::{Bounds, Curve, Outline, Place, Shared};
 use std::{
     cmp::Reverse,
     collections::HashMap,
@@ -9,9 +9,6 @@ use std::{
         atomic::{AtomicUsize, Ordering},
     },
 };
-
-/// How far a line may stray from the curve it follows, in pixels.
-const STRAY: f64 = 1. / 64.;
 
 /// Outlines with more points than this are cut only where they can be seen.
 const LARGE: usize = 4096;
@@ -56,8 +53,8 @@ impl Kept {
 /// painted before, and whether or not two things in it share an outline.
 #[derive(Clone, Copy, PartialEq)]
 struct Piece {
-    /// Its units take up to so many pixels, as a power of two.
-    fineness: i32,
+    /// How far the cut may stray in the outline's units.
+    stray: f64,
     /// All of it, if this is `None`.
     near: Option<Tiles>,
 }
@@ -108,8 +105,7 @@ impl Cuts {
         let near = near.filter(|near| !near.is_empty());
         let tiles = near.map(|near| Tiles::around(&near));
         let piece = Piece {
-            // Beyond these nothing can be seen, or nothing can be told apart.
-            fineness: place.stretch().log2().ceil().clamp(-64., 64.) as i32,
+            stray: Curve::tolerance(place),
             near: tiles.filter(|near| !near.area().holds(&rough(outline))),
         };
         self.count += 1;
@@ -140,9 +136,8 @@ impl Cuts {
             while let Some((outline, piece, shape)) =
                 waiting.get(next.fetch_add(1, Ordering::Relaxed))
             {
-                let stray = STRAY / 2_f64.powi(piece.fineness);
                 let near = piece.near.map(|tiles| tiles.area());
-                shape.get_or_init(|| Cut::new(outline, stray, near));
+                shape.get_or_init(|| Cut::new(outline, piece.stray, near));
             }
         };
         // It takes about as long to start a helper as to cut this many points.
@@ -264,7 +259,7 @@ mod tests {
         let shapes: Vec<_> = shapes.collect();
         cuts.finish();
         for (outline, shape) in outlines.iter().zip(shapes) {
-            assert_eq!(shape.get(), Some(&Cut::new(outline, STRAY, None)));
+            assert_eq!(shape.get(), Some(&Cut::new(outline, 1. / 64., None)));
         }
         cuts.finish();
     }
@@ -339,12 +334,12 @@ mod tests {
         }
         let sizes = |outline: &Shared<Outline>| {
             let pieces = &cuts.kept[&Arc::as_ptr(outline.arc()).addr()];
-            let sizes = pieces.iter().map(|kept| kept.piece.fineness);
+            let sizes = pieces.iter().map(|kept| kept.piece.stray);
             sizes.collect::<Vec<_>>()
         };
         assert_eq!(
             [sizes(&outlines[0]), sizes(&outlines[599])],
-            [vec![3], vec![2, 3]]
+            [vec![1. / 512.], vec![1. / 256., 1. / 512.]]
         );
         // The same goes for all that was in another scene.
         for shown in [&outlines[..1], &outlines[..1], &outlines[1..2]] {

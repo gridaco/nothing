@@ -256,6 +256,15 @@ impl Curve {
         here / (before * after).sqrt()
     }
 
+    /// How far the straight edges of a sampled path may stray, in its
+    /// local units. Use the same steps across a power-of-two range of
+    /// scales so a painter can keep a cut as the path moves.
+    pub fn tolerance(place: &Place) -> f64 {
+        // Beyond these scales nothing can be seen or told apart.
+        let power = place.stretch().log2().ceil().clamp(-64., 64.) as i32;
+        (1. / 64.) / 2_f64.powi(power)
+    }
+
     /// How many even steps follow it so closely that no line between them
     /// strays farther than this.
     pub fn steps(&self, stray: f64) -> usize {
@@ -268,6 +277,15 @@ impl Curve {
         };
         // A curve with a point that isn't finite is dropped later.
         needed.ceil().clamp(1., MOST) as usize
+    }
+
+    /// Split a run of two or more equal steps at one of its vertices.
+    /// Both parts keep exactly the chords of the original curve.
+    pub(crate) fn split_steps(&self, steps: usize) -> [(Self, usize); 2] {
+        debug_assert!(steps >= 2);
+        let left = steps / 2;
+        let t = left as f64 / steps as f64;
+        [(self.part(0., t), left), (self.part(t, 1.), steps - left)]
     }
 
     /// The least and the most of a sum on it: `a x + b y + c`.

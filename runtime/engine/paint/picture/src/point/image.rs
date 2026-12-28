@@ -1,6 +1,6 @@
 //! A pick needs only the texels under the pointer, even when it goes through
 //! another sampled picture. Share repeated taps for the life of this query.
-use super::{NOTHING, Point, Sample, Shade};
+use super::{NOTHING, Point, Query, Sample, Shade};
 use crate::{
     Alpha, Artwork, Bounds, Content, Curve, Edge, Fill, Format, ImageSource, Kind, Mask, Outline,
     Picture, Place, Sampling, Shape,
@@ -65,7 +65,10 @@ impl Samples {
             }
         };
         if sampling == Sampling::Nearest {
-            return read(point.map(|v| v.floor() as i32));
+            // Choose the same side of a seam as the shader. With a scaled
+            // tile, the inverse in f64 can fall just short of the integer
+            // that the device's f32 coordinates represent exactly.
+            return read(point.map(|v| (v as f32).floor() as i32));
         }
         let base = point.map(|v| (v - 0.5).floor());
         let [xs, ys] = [0, 1].map(|i| {
@@ -165,6 +168,7 @@ impl Samples {
                 pixel: [[1., 0.], [0., 1.]],
             },
             self,
+            Query::Uniform,
         )
     }
 
@@ -177,7 +181,10 @@ impl Samples {
             if self.exceeded() {
                 return NOTHING;
             }
-            for (out, c) in sum.iter_mut().zip(art.picture.query(sample, self)) {
+            for (out, c) in sum
+                .iter_mut()
+                .zip(art.picture.query(sample, self, Query::Coverage))
+            {
                 *out += c;
             }
         }
@@ -223,7 +230,7 @@ fn uniform_coverage(picture: &Picture, at: [i32; 2], side: i32) -> bool {
     }
     let area = Bounds::of([f64::from(side); 2]).moved(at.map(f64::from));
     let clear = |outline: &Outline, place: &Place| {
-        !outline.any_curve(|curve| reaches(curve, place, area, 8))
+        !outline.any_curve(|curve| reaches(curve, place, area, None))
     };
     items.iter().deep().all(|item| match &item.kind {
         Kind::Drawing(drawing) => {
@@ -259,8 +266,8 @@ fn uniform_coverage(picture: &Picture, at: [i32; 2], side: i32) -> bool {
 /// A quarter circle's control box covers the entire quadrant. Test the
 /// halves when the box overlaps so a blur can share solid interior blocks.
 /// Only discard a part if all its controls lie on the same side. At the
-/// subdivision limit take all coverage samples as usual.
-fn reaches(curve: &Curve, place: &Place, area: Bounds, depth: u8) -> bool {
+/// last chord take all coverage samples as usual.
+fn reaches(curve: &Curve, place: &Place, area: Bounds, steps: Option<usize>) -> bool {
     let mut outside = [true; 4];
     for p in curve.frame() {
         let [x, y] = place.at(p);
@@ -272,11 +279,21 @@ fn reaches(curve: &Curve, place: &Place, area: Bounds, depth: u8) -> bool {
     if outside.contains(&true) {
         return false;
     }
-    depth == 0
+    // Split only at vertices. Otherwise a short chord can enter the
+    // block even when the curve itself stays just outside.
+    let steps = steps.unwrap_or_else(|| {
+        if curve.is_line() {
+            // Any point on a diagonal is safe to split at.
+            256
+        } else {
+            curve.steps(Curve::tolerance(place))
+        }
+    });
+    steps <= 1
         || curve
-            .halves()
+            .split_steps(steps)
             .iter()
-            .any(|part| reaches(part, place, area, depth - 1))
+            .any(|(part, n)| reaches(part, place, area, Some(*n)))
 }
 
 fn cubic(t: f64) -> [f64; 4] {
@@ -295,12 +312,12 @@ mod tests {
         let grid = Place::scaled([150.; 2]).moved([250.; 2]);
         let block = |corner| Bounds::of([8.; 2]).moved(corner);
         // Both are in the control box of the arc, one on each side.
-        assert!(!reaches(&arc, &grid, block([256.; 2]), 8));
-        assert!(!reaches(&arc, &grid, block([384.; 2]), 8));
-        assert!(reaches(&arc, &grid, block([352.; 2]), 8));
+        assert!(!reaches(&arc, &grid, block([256.; 2]), None));
+        assert!(!reaches(&arc, &grid, block([384.; 2]), None));
+        assert!(reaches(&arc, &grid, block([352.; 2]), None));
         // A curve that doubles back can enter the block without an end
         // or a control point in it.
         let turn = Curve::quad([0., 0.], [2., 1.], [0., 0.]);
-        assert!(reaches(&turn, &grid, block([392., 320.]), 8));
+        assert!(reaches(&turn, &grid, block([392., 320.]), None));
     }
 }
