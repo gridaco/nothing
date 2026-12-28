@@ -155,6 +155,7 @@ impl Painting<'_> {
             Share::All => None,
             Share::Tone(texture) => Some(&there.at(texture).tone),
             Share::Weight => Some(&sheet(sheets, here + 1).samples),
+            Share::Below => Some(&sheet(sheets, here - 1).samples),
         };
         pass.set_bind_group(2, share, &[]);
     }

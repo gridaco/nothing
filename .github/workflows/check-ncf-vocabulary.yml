@@ -37,6 +37,11 @@ jobs:
         run: |
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
+      - name: Check the codec-free reader and the native SVG reader separately
+        working-directory: ncf
+        run: |
+          cargo check --locked -p ncf-image --no-default-features
+          cargo test --locked -p ncf-image --no-default-features --features read
       - run: cargo test --locked -p ncf-preview -p ncf-motion -p ncf-image
         working-directory: ncf
       - run: cargo build --locked -p ncf-preview

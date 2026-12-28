@@ -41,6 +41,8 @@ pub enum Cap {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Join {
     Miter,
+    /// Cut an overlong miter at the limit, perpendicular to its bisector.
+    MiterClip,
     Round,
     Bevel,
 }
@@ -111,7 +113,7 @@ impl Stroke {
         pen.finish(Rule::NonZero)
     }
 
-    fn widen(&self, contour: &Contour, pen: &mut Pen) {
+    pub(super) fn widen(&self, contour: &Contour, pen: &mut Pen) {
         let half = self.width / 2.;
         let points = || contour.curves.iter().flat_map(Curve::frame);
         let digits = contour.digits();
@@ -145,7 +147,17 @@ impl Stroke {
             }
         }
         let Some((&(first, join), &(last, _))) = steps.first().zip(steps.last()) else {
-            return self.dot(contour, pen);
+            // An isolated point has no direction. A move alone lifts the pen.
+            if !contour.curves.is_empty() || contour.is_closed {
+                self.dot(
+                    Heading {
+                        at: contour.start,
+                        way: [1., 0.],
+                    },
+                    pen,
+                );
+            }
+            return;
         };
         let [mut right, left] = [half, -half].map(|far| {
             let mut side = Side::new(far, fine, self.limit);
@@ -175,17 +187,12 @@ impl Stroke {
         }
     }
 
-    /// A contour that goes nowhere has no way, so its ends stand upright. One
-    /// that only lifts the pen draws nothing.
-    fn dot(&self, contour: &Contour, pen: &mut Pen) {
-        let is_drawn = !contour.curves.is_empty() || contour.is_closed;
-        if !is_drawn || self.cap == Cap::Butt {
+    /// The two caps of a zero-length run. A dash retains the direction of
+    /// its path even though it has no center line of its own.
+    pub(super) fn dot(&self, end: Heading, pen: &mut Pen) {
+        if self.cap == Cap::Butt {
             return;
         }
-        let end = Heading {
-            at: contour.start,
-            way: [1., 0.],
-        };
         let mut edge = Vec::new();
         self.cap(end, &mut edge);
         self.cap(end.back(), &mut edge);
@@ -297,6 +304,8 @@ mod tests {
         check(&joined(Join::Bevel, 1.5), &[bevel], &[round, tip]);
         // The tip is the root of two widths away, so this one is cut off.
         check(&joined(Join::Miter, 1.4), &[bevel], &[round]);
+        check(&joined(Join::MiterClip, 1.2), &[bevel, round], &[tip]);
+        check(&joined(Join::MiterClip, 1.5), &[tip], &[]);
         // On the inside both sides end where they meet.
         let Outline::Trace(mitered) = joined(Join::Miter, 1.5) else {
             panic!("a line is no box");

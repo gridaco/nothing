@@ -12,7 +12,7 @@ fn image() -> Pixels {
 fn bent(points: &[Pair], rest: &[Pair], triangles: &[[usize; 3]]) -> Bent {
     let grid = Grid::new(rest.to_vec(), triangles.to_vec()).unwrap();
     Bent {
-        image: image(),
+        image: image().into(),
         mesh: Mesh::new(Shared::new(grid), points.to_vec()).unwrap(),
     }
 }

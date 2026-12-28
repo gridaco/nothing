@@ -77,7 +77,7 @@ fn fill(ctx: &Moment<'_>, paint: Element<'_, '_>, bounds: &Bounds, density: f64)
             let (pixels, place) = image
                 .cover(bounds, density.max(1.))
                 .with_context(|| ctx.error(node, format!("image {href:?}")))?;
-            Fill::Image { pixels, place }
+            Fill::Image(nothing_picture::ImagePaint::new(pixels, place))
         }
         name => bail!("{}", ctx.error(node, format!("unsupported paint {name}"))),
     })
@@ -136,7 +136,7 @@ fn gradient(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<Fill> {
                 let length = (to[0] - from[0]).hypot(to[1] - from[1]);
                 ensure!(length.is_finite(), "create gradient");
             }
-            Fill::Gradient(Gradient { ramp, stops })
+            Fill::Gradient(Gradient::new(ramp, stops).context("create gradient")?)
         }
     })
 }

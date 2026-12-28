@@ -5,6 +5,7 @@ members = [
     "engine/hud",
     "engine/installed-fonts",
     "engine/paint/picture",
+    "engine/paint/svg",
     "engine/paint/wgpu",
     "engine/spatial/scene",
     "engine/spatial/wgpu",

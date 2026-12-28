@@ -172,7 +172,7 @@ pub(super) fn bytes(items: &Items) -> usize {
         Kind::Footage(frame) => frame.bytes().len(),
         Kind::Drawing(Drawing { shape, inks }) => {
             let edge = match shape {
-                Shape::Outline(edge) => edge,
+                Shape::Outline(edge) | Shape::Crisp(edge) => edge,
                 Shape::Mark(mark) => &mark.footprint,
             };
             outline(edge) + size_of_val(&**inks)

@@ -179,7 +179,64 @@ impl<'a> Planner<'a, '_> {
     }
 
     fn push(&mut self, job: &Job<'a>, step: Step<'a>) {
+        let step = match step {
+            Step::Draw(draw) => match draw.lay {
+                Lay::Blend(Blend::Normal | Blend::Multiply | Blend::Screen) => Step::Draw(draw),
+                Lay::Blend(mode) => self.mix(draw, mode),
+                _ => Step::Draw(draw),
+            },
+            _ => step,
+        };
         self.plan.images[job.image].steps.push(step);
+    }
+
+    /// Fixed blend factors cannot see both straight colors. A separate
+    /// image looks down at the interrupted parent and up at the finished
+    /// source. Its result replaces the parent through the original stencil.
+    fn mix(&mut self, draw: Draw<'a>, mode: Blend) -> Step<'a> {
+        let Draw {
+            cut, depth, fade, ..
+        } = draw;
+        let block = Block::around(cut);
+        let (source, opacity) = match (draw.form, draw.coat, draw.tone) {
+            (Form::All, Coat::Image(image), None) => (image, fade),
+            _ => {
+                let number = self.plan.images.len();
+                self.plan.images.push(Image {
+                    block,
+                    looks_down: false,
+                    steps: vec![Step::Draw(Draw {
+                        depth: 0,
+                        lay: Lay::Blend(Blend::Normal),
+                        ..draw
+                    })],
+                });
+                (number, 1.)
+            }
+        };
+        let mixed = self.plan.images.len();
+        self.plan.images.push(Image {
+            block,
+            looks_down: true,
+            steps: vec![Step::Draw(Draw {
+                form: Form::All,
+                cut: block.area(),
+                depth: 0,
+                coat: Coat::Image(source),
+                tone: None,
+                fade: opacity,
+                lay: Lay::Mix(mode),
+            })],
+        });
+        Step::Draw(Draw {
+            form: Form::All,
+            cut,
+            depth,
+            coat: Coat::Image(mixed),
+            tone: None,
+            fade: 1.,
+            lay: Lay::Replace,
+        })
     }
 
     fn draw(&mut self, job: &Job<'a>, draw: Draw<'a>) {
@@ -206,8 +263,13 @@ impl<'a> Planner<'a, '_> {
         }
         let place = node.place;
         match &node.what {
-            What::Shape { shape, inks, mark } => {
-                self.shape(job, at, on, (shape, inks, *mark));
+            What::Shape {
+                shape,
+                inks,
+                mark,
+                crisp,
+            } => {
+                self.shape(job, at, on, (shape, inks, *mark, *crisp));
             }
             What::BoxShadow {
                 shadow,
@@ -260,11 +322,12 @@ impl<'a> Planner<'a, '_> {
         job: &Job<'a>,
         at: usize,
         on: On<'a>,
-        (shape, inks, mark): (&'a Shape, &'a [Ink], Option<&'a Mark>),
+        (shape, inks, mark, crisp): (&'a Shape, &'a [Ink], Option<&'a Mark>, bool),
     ) {
         let place = on.list.node(at).place;
         let form = match mark {
             Some(mark) if ends_itself(mark) => Form::All,
+            _ if crisp => Form::Crisp(shape, place),
             _ => Form::Shape(shape, place),
         };
         let tone = mark.map(|_| Tone {
@@ -563,6 +626,6 @@ pub(super) fn coat(ink: &Ink, place: Place) -> Coat<'_> {
     match &ink.fill {
         Fill::Color(color) => Coat::Color(*color),
         Fill::Gradient(gradient) => Coat::Gradient(gradient, place),
-        Fill::Image { pixels, place: at } => Coat::Pixels(pixels, place.after(at)),
+        Fill::Image(paint) => Coat::Sampled(paint, place.after(&paint.place)),
     }
 }

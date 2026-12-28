@@ -8,6 +8,8 @@ The [picture crate](picture/src/lib.rs) owns the description of one frame: what 
 
 The engine [describes a scene](../src/render/ncf/describe.rs) at one moment and size, and [walks through what stands in it](../src/render/ncf/describe/walk.rs). It samples values, reads footage, lays out text, solves rigs and cuts brush marks. Every mistake that shows without painting is reported here, with its file and line. What it [keeps between frames](../src/render/ncf.rs) only saves time. That includes [the start of a scene](../src/render/ncf/describe/first.rs), as long as nothing in it changes. A picture is always the whole frame, with that part in it.
 
+[Linked SVGs](svg/README.md) are pictures too. The [SVG compiler](svg/src/lib.rs) describes a resolved document on the grid of a fitted paint or mesh texture. An ink or a mesh can [sample that picture](picture/src/image.rs) the same way it reads pixels. Nested tiles, clips and filters stay in the picture. [Point queries](picture/src/point/image.rs) can follow them without a graphics device.
+
 The [painter crate](wgpu/src/lib.rs) paints a picture on the graphics card with wgpu. It is the only painter, in previews and in exports. It never goes back to the scene, so what fails here names the scene, but no line in it. That can be a device, or a picture that holds more than the device has room for, even when it is painted in small windows. It can also be a [look](#looks) that never ends at some of its points. Then the message goes on with the shader's file, its line and the first such point. [Why there is one painter](../../wg/rfcs/0019-painter-cutover.md)
 
 The compositor [asks for the scenes of a film](../src/render/gpu/scenes.rs), keeps those that are finished, and [stacks them](../src/render/gpu.rs) in linear light.
@@ -18,6 +20,7 @@ Run these from `runtime/`. The first needs only the Rust toolchain. The others p
 
 ```sh
 cargo test --locked -p nothing-picture
+cargo test --locked -p nothing-svg --lib --example svg_replay
 cargo test --locked -p nothing-paint-wgpu
 cargo test --locked -p nothing-engine --lib -- render::
 ```
@@ -64,7 +67,8 @@ This is the way of one picture through the [painter crate](wgpu/src/lib.rs). The
    - An [*album*](wgpu/src/lens/album.rs) has the flat images of all planes that a lens looks at. Each is a *print*. The texture has smaller and smaller copies, for what is out of focus.
    - A [*work*](wgpu/src/works.rs) fills a block of pixels with what a shader, its *tool*, makes of finished ones. It softens an image, lays a shadow, shrinks a video, or follows [rays through a lens](wgpu/src/lens.rs) to the prints of an album. One tool is [an author's own shader](#looks). Works that don't wait for each other share a shelf. One that takes long is done in turns too, and each of them fills some of its pixels.
 5. **Coats.** [The fill](wgpu/src/fill.rs) turns each run into triangles. Those of a shape share the corners where they meet. A *coat* says which color they have at each pixel: that of an ink, an image or a still. A *share* says how much of it shows there, if a tone or a mask decides that.
-6. **Painting.** [Everything so far](wgpu/src/paint/prepared.rs) needs no device. Only now it has something to do. It gets its long lists in [buffers that go round](wgpu/src/carrier.rs) from window to window. The frames of movies come in such buffers, too, and [get their colors](wgpu/src/video.rs) on the device. Then it paints [stage by stage](wgpu/src/paint/painting.rs). Most pixels look the same in every pass, so they are painted once. Only [those that a line splits](wgpu/src/split.rs) take all passes. A texture goes [back to the pool](wgpu/src/pool.rs) when nothing reads it any more. The finished window is written into the picture.
+6. **Sampled artwork.** The painter [finishes the grids](wgpu/src/paint/artwork.rs) first needed by the window in dependency order. Each has its own windows and can have a [graph of filters](wgpu/src/paint/filter.rs) that run on the finished grid. A grid stays on the device for the coats and meshes that use it. Moving those does not move the grid.
+7. **Painting.** [Everything so far](wgpu/src/paint/prepared.rs) needs no device. Only now it has something to do. It gets its long lists in [buffers that go round](wgpu/src/carrier.rs) from window to window. The frames of movies come in such buffers, too, and [get their colors](wgpu/src/video.rs) on the device. Then it paints [stage by stage](wgpu/src/paint/painting.rs). Most pixels look the same in every pass, so they are painted once. Only [those that a line splits](wgpu/src/split.rs) take all passes. A texture goes [back to the pool](wgpu/src/pool.rs) when nothing reads it any more. The finished window is written into the picture.
 
 ### Looks
 
@@ -110,6 +114,8 @@ A device can't put a pixel aside. If one keeps it busy for too long, it gives up
 | --- | --- | --- |
 | [average](wgpu/src/shaders/average.wgsl) | The points of a pixel | 64 in a turn |
 | [fill](wgpu/src/shaders/fill.wgsl) | The stops of a gradient | 32 steps, because each halves what is left |
+| [filter](wgpu/src/shaders/filter.wgsl) | A convolution or a symmetric weighted sum | [4,096 kernel entries or 127 taps](picture/src/filter.rs) |
+| [noise](wgpu/src/shaders/noise.wgsl) | Octaves at a point | [24](picture/src/filter/noise.rs) |
 | [works](wgpu/src/shaders/works.wgsl) | What a blur adds up for a pixel | [99 points](wgpu/src/soften/kernel.rs) |
 | [soften](wgpu/src/shaders/soften.wgsl) | The pixels that become one | 4 x 4 |
 | [cover](wgpu/src/shaders/cover.wgsl) | The points of a pixel at which brush marks add up | 2 x 2 |
@@ -130,6 +136,7 @@ A device can't put a pixel aside. If one keeps it busy for too long, it gives up
 | How large something lands | [How a unit lands on pixels](../src/render/ncf/pixel_grid.rs) decides how finely brushes are cut and which copies of a scattered brush count against the limit. On a tilted plane it depends on how near something is, in steps of two. |
 | How our painter paints a picture | Its tests paint [random pictures with everything in everything](wgpu/src/paint/tests/random.rs) and compare every pixel with what the picture says it [shows at that point](picture/src/point.rs). [Blurs, shadows and glass](wgpu/src/paint/tests/soft.rs) are compared with integrals and plain sums, [what a camera changes](wgpu/src/paint/tests/camera.rs) with a group in which everything goes on past the edge, [brush marks](wgpu/src/paint/tests/marks.rs) with their artwork, and [planes](wgpu/src/paint/tests/space.rs) with rays that are followed one by one. |
 | What an author's shader shows | [Its tests](wgpu/src/paint/tests/look.rs) paint the same without a shader and compare: steps that leave everything as it is, shapes drawn by points, pictures that are moved, turned or made smaller, and [shots that have to be divided](wgpu/src/paint/tests/look/studies.rs). Mistakes are [read as an author reads them](wgpu/src/look/read.rs), and [a card gives the same answers](wgpu/src/look/run/tests.rs) as the interpreter. |
+| Linked images | [SVG tests](svg/src/tests.rs) check the resolved drawing. [Sampled pictures](wgpu/src/paint/tests/artwork.rs) and [filter graphs](wgpu/src/paint/tests/filters.rs) also work without SVG. [Full replay](svg/README.md#full-replay) compares the uncomposited grids against a pinned CPU reference. |
 | Whole scenes | The [conformance scenes](../../../ncf/conformance/README.md) and the [rig checks](../../docs/tests.md#character-and-rig-motion) compare painted pixels with authored expectations. |
 
 ## Updating coverage

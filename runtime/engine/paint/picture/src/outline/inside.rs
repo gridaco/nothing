@@ -1,12 +1,55 @@
-//! What is inside of an outline, exactly.
+//! Exact point containment and coverage on a sampled grid.
 use super::{CORNERS, Curve, Outline, Rule};
-use crate::{Bounds, Point};
+use crate::{Bounds, Place, Point};
 
 fn within(bounds: &Bounds, at: Point) -> bool {
     (0..2).all(|axis| bounds.min[axis] <= at[axis] && at[axis] < bounds.max[axis])
 }
 
 impl Outline {
+    /// Tolerance in pixels when a crisp edge lies on a row of centers.
+    pub const CRISP_TOLERANCE: f64 = 1e-6;
+
+    /// Scan in the grid's axes. At a center on a boundary the span ending
+    /// there owns the pixel. First choose the row's edges, then intersect
+    /// them at the actual row center. A diagonal shift would stay on some
+    /// edges and cross others in the wrong direction.
+    pub(crate) fn covers_center(&self, at: Point, pixel: [Point; 2]) -> bool {
+        self.in_grid(at, pixel, true)
+    }
+
+    /// For a stored image, follow the chords used to draw each path.
+    /// A single coverage position can be the only visible part of a mask.
+    pub(crate) fn covers_sample(&self, at: Point, pixel: [Point; 2]) -> bool {
+        match self {
+            Self::Trace(_) => self.in_grid(at, pixel, false),
+            _ => self.holds(at),
+        }
+    }
+
+    fn in_grid(&self, [x, y]: Point, [dx, dy]: [Point; 2], crisp: bool) -> bool {
+        let local = Place {
+            across: [dx[0], dy[0], x],
+            down: [dx[1], dy[1], y],
+        };
+        let grid = local.back().unwrap_or_else(|| Place::HERE.moved([-x, -y]));
+        let stray = Curve::tolerance(&grid);
+        let mut turns = 0;
+        self.any_curve(|curve| {
+            let scan = if crisp {
+                Scan::Center
+            } else {
+                Scan::Chords(curve.steps(stray))
+            };
+            turns += count(&curve.placed(&grid), [0.; 2], scan);
+            false
+        });
+        match self.rule() {
+            Rule::NonZero => turns != 0,
+            Rule::EvenOdd => turns % 2 != 0,
+        }
+    }
+
     /// Whether a point is inside, in the outline's units.
     pub fn holds(&self, at: [f64; 2]) -> bool {
         match self {
@@ -54,33 +97,68 @@ fn cut_off(bounds: &Bounds, radii: &[Point; 4], at: Point) -> bool {
 /// minus up. All weights are above zero, so the curve stays between its
 /// points.
 pub(super) fn crossings(curve: &Curve, at: Point) -> i32 {
+    count(curve, at, Scan::Exact)
+}
+
+#[derive(Clone, Copy)]
+enum Scan {
+    Exact,
+    Center,
+    Chords(usize),
+}
+
+fn count(curve: &Curve, at: Point, scan: Scan) -> i32 {
+    let before = |p: f64, axis: usize| match scan {
+        Scan::Center => p < at[axis] - Outline::CRISP_TOLERANCE,
+        _ => p <= at[axis],
+    };
+    // Use eight fractional bits for subpixel vertices. Finished coverage
+    // points lie exactly on that grid, so rounding works relative to the
+    // sample. The intersection along an edge keeps its full precision.
+    let vertex = |p: Point| match scan {
+        Scan::Chords(_) => p.map(|v| (v * 256.).round_ties_even() / 256.),
+        _ => p,
+    };
     // So deep only a hair is left.
     const DEEPEST: u32 = 48;
     if !curve.is_finite() {
         return 0;
     }
     let mut total = 0;
-    let mut parts = vec![(*curve, 0)];
-    while let Some((curve, depth)) = parts.pop() {
-        let all = |test: &dyn Fn(Point) -> bool| curve.frame().all(test);
-        if all(&|[_, y]| y <= at[1]) || all(&|[_, y]| y > at[1]) || all(&|[x, _]| x <= at[0]) {
+    let mut parts = vec![(*curve, 0, scan)];
+    while let Some((curve, depth, scan)) = parts.pop() {
+        let all = |test: &dyn Fn(Point) -> bool| curve.frame().map(vertex).all(test);
+        if all(&|[_, y]| before(y, 1))
+            || all(&|[_, y]| !before(y, 1))
+            || all(&|[x, _]| before(x, 0))
+        {
             continue;
         }
-        let (first, last) = (curve.start(), curve.end());
+        let [first, last] = [curve.start(), curve.end()].map(vertex);
         // Everything lies to the right, so only the ends count.
-        let ends = i32::from(first[1] <= at[1]) - i32::from(last[1] <= at[1]);
-        if all(&|[x, _]| x > at[0]) || depth == DEEPEST {
+        let ends = i32::from(before(first[1], 1)) - i32::from(before(last[1], 1));
+        if all(&|[x, _]| !before(x, 0)) || depth == DEEPEST {
             total += ends;
             continue;
         }
-        if curve.is_line() {
+        if curve.is_line() || matches!(scan, Scan::Chords(0 | 1)) {
             let share = (at[1] - first[1]) / (last[1] - first[1]);
-            if first[0] + (last[0] - first[0]) * share > at[0] {
+            if !before(first[0] + (last[0] - first[0]) * share, 0) {
                 total += ends;
             }
             continue;
         }
-        parts.extend(curve.halves().map(|half| (half, depth + 1)));
+        // Divide at a vertex. This lets whole runs of chords miss the
+        // scan line without generating all of their intermediate points.
+        if let Scan::Chords(n) = scan {
+            parts.extend(
+                curve
+                    .split_steps(n)
+                    .map(|(part, n)| (part, depth + 1, Scan::Chords(n))),
+            );
+        } else {
+            parts.extend(curve.halves().map(|half| (half, depth + 1, scan)));
+        }
     }
     total
 }
@@ -133,6 +211,25 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn an_exact_point_and_a_sample_can_see_different_sides_of_a_chord() {
+        // The curve bends down by 0.01, less than one step's tolerance
+        // at this scale. A finished coverage sample is just above it.
+        let trace = Trace::new(
+            vec![Verb::Move, Verb::Quad, Verb::Line, Verb::Line, Verb::Close],
+            vec![[0., 0.], [0.5, 0.02], [1., 0.], [1., 1.], [0., 1.]],
+            vec![],
+            Rule::NonZero,
+        )
+        .unwrap();
+        let outline = Outline::Trace(trace);
+        let at = [38.5 / 64., 0.5 / 64.];
+        assert!(!outline.holds(at));
+        assert!(outline.covers_sample(at, [[1., 0.], [0., 1.]]));
+        // Zooming in follows the bend more closely.
+        assert!(!outline.covers_sample(at, [[0.125, 0.], [0., 0.125]]));
     }
 
     #[test]

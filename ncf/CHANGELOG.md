@@ -7,6 +7,8 @@ tag, XML version attribute, or file migration. [Level 1 specification](spec/READ
 
 ## [Unreleased]
 
+- 2026-12-28. The shared [SVG reader](shared/image/src/svg.rs) and the standalone preview now use resvg 0.51.0. Linked artwork can look different, particularly where it uses filters, a radial gradient with a start radius or interpolation in linear light. Displacement now moves a source by the signed scale once. The reader reports excessive arc expansion, and the CPU preview reports strokes beyond its coordinate range. [Still-image rules](spec/still-images.md#static-svg) and file syntax are unchanged.
+
 - 2026-12-27. A [shader](spec/filters.md#shaders) finds the box around the picture that it receives. `bounds()` returns its left edge, its top edge, its width and its height, so one file fits artwork of any size. Like `source`, the name is taken now. All names that begin with `nothing_` are reserved, so what comes later never clashes with a file. The text also says that artwork without any width or height has no box, and it speaks of shaders in a `filter` only, because other kinds may follow. The rules stay provisional, and no release has run a shader yet, so no published file breaks. [Numbers of the box](conformance/shaders/11-bounds.expect)
 
 - 2026-12-27. On Windows both readers now reject a reference that begins at the root of a drive, such as `/shaders/mix.wgsl`, as they do on other systems. No valid scene changes. [Refusals](conformance/shaders/09-refusals.expect)

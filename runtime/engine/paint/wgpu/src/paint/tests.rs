@@ -1,11 +1,13 @@
 //! Paints pictures on a device and compares every pixel with what the rules of
 //! the description say.
+mod artwork;
 mod bent;
 mod camera;
 mod crisp;
 mod crowded;
 mod deep;
 mod endless;
+mod filters;
 mod flat;
 mod footage;
 mod kept;

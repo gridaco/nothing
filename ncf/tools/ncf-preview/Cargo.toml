@@ -18,7 +18,7 @@ linesweeper = "=0.1.2"
 ncf-motion = { path = "../../shared/motion" }
 num-traits = "0.2"
 png = "0.18"
-resvg = { version = "0.46", default-features = false, features = ["raster-images"] }
+resvg.workspace = true
 roxmltree = "0.21.3"
 rustybuzz = "0.20"
 svgtypes = "0.16"

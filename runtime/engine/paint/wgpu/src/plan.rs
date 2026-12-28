@@ -185,6 +185,7 @@ pub(crate) struct Draw<'a> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Form<'a> {
     Shape(&'a Shape, Place),
+    Crisp(&'a Shape, Place),
     /// Where triangles overlap, the last one shows.
     Mesh(&'a Mesh, Place),
     Box(Bounds, Place),
@@ -197,6 +198,7 @@ impl Form<'_> {
     fn moved(self, by: [f64; 2]) -> Self {
         match self {
             Self::Shape(shape, place) => Self::Shape(shape, place.moved(by)),
+            Self::Crisp(shape, place) => Self::Crisp(shape, place.moved(by)),
             Self::Mesh(mesh, place) => Self::Mesh(mesh, place.moved(by)),
             Self::Box(bounds, place) => Self::Box(bounds, place.moved(by)),
             Self::All => Self::All,
@@ -213,7 +215,8 @@ pub(crate) enum Coat<'a> {
     /// One unit to a pixel, from a corner that stands here.
     Pixels(&'a Pixels, Place),
     /// Bent with the mesh that it is laid on.
-    Bent(&'a Pixels),
+    Bent(&'a nothing_picture::ImageSource),
+    Sampled(&'a nothing_picture::ImagePaint, Place),
     /// Counts from the start of [`Plan::stills`].
     Still(usize),
     /// An image of the same pass, sample by sample.
@@ -243,6 +246,8 @@ pub(crate) struct Tone {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Lay {
     Blend(Blend),
+    /// Combine the next sheet with the previous one, sample by sample.
+    Mix(Blend),
     /// Takes its place.
     Replace,
     /// Leaves as much of it as the coat is opaque.

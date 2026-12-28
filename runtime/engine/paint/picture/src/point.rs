@@ -2,9 +2,14 @@
 //!
 //! It answers what somebody points at, and it tells the tests of a painter
 //! what they should see. It is no painter: it knows no pixels, and it can't say
-//! how much a blur leaves of a color.
+//! how much a scene blur leaves of a color. Sampled artwork has an explicit
+//! grid, so the query evaluates its filters at just the texels it needs.
+mod blend;
 mod color;
+mod filtered;
+mod image;
 mod reach;
+use image::Samples;
 
 use crate::{
     Blend, Bounds, BoxShadow, Color, Content, Effect, Group, Ink, Iter, Kind, Mask, Merged,
@@ -95,6 +100,15 @@ impl Spot {
             || outline.any_curve(|curve| self.reach.meets(curve, self.sample.edges))
     }
 
+    /// Drawing and masking use the same tessellated edges on a stored grid.
+    fn covered(&self, outline: &Outline, query: Query) -> bool {
+        if query == Query::Coverage && self.reach.is_point() {
+            outline.covers_sample(self.sample.edges, self.sample.pixel)
+        } else {
+            self.sees(outline)
+        }
+    }
+
     /// Whether it sees something that is outside of an outline.
     fn sees_past(&self, outline: &Outline) -> bool {
         !outline.holds(self.sample.edges)
@@ -124,12 +138,26 @@ impl Picture {
     /// softened [`Behind`](crate::Behind) a group shows as if it weren't, and a
     /// [`Look`](crate::Look) leaves everything as it is.
     pub fn at(&self, sample: impl Into<Sample>) -> Shade {
+        self.query(sample.into(), &mut Samples::new(usize::MAX), Query::Point)
+    }
+
+    /// As [`at`](Self::at), with a byte budget for cached artwork samples.
+    /// A single point in a filtered image may depend on its entire source.
+    /// Returns `None` if the query would exceed that budget.
+    pub fn at_with_limit(&self, sample: impl Into<Sample>, bytes: usize) -> Option<Shade> {
+        let mut samples = Samples::new(bytes);
+        let shade = self.query(sample.into(), &mut samples, Query::Point);
+        (!samples.exceeded()).then_some(shade)
+    }
+
+    fn query(&self, sample: Sample, samples: &mut Samples, query: Query) -> Shade {
         let scale = Place::scaled(self.scale);
         let spot = Spot {
-            sample: sample.into(),
+            sample,
             reach: Reach::default(),
         };
         let mut walk = Walk {
+            query,
             colors: vec![NOTHING],
             steps: Vec::new(),
             shadows: 0,
@@ -139,13 +167,27 @@ impl Picture {
         }
         // Groups nest thousands deep, so they wait on the heap.
         while let Some(step) = walk.steps.pop() {
-            walk.take(step);
+            walk.take(step, samples);
+            if samples.exceeded() {
+                break;
+            }
         }
         walk.colors[0]
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Query {
+    /// An exact point in a scene.
+    Point,
+    /// A single center represents a uniformly covered part of a grid.
+    Uniform,
+    /// One of the coverage samples of a stored pixel.
+    Coverage,
+}
+
 struct Walk<'a> {
+    query: Query,
     /// The color on every image that isn't laid down yet.
     colors: Vec<Shade>,
     steps: Vec<Step<'a>>,
@@ -192,7 +234,7 @@ enum Inside<'a> {
 }
 
 impl<'a> Walk<'a> {
-    fn take(&mut self, step: Step<'a>) {
+    fn take(&mut self, step: Step<'a>, samples: &mut Samples) {
         match step {
             Step::Scene(scene, spot) => {
                 if !spot.sees(&Outline::from(Bounds::of(scene.extent))) {
@@ -220,10 +262,13 @@ impl<'a> Walk<'a> {
                 match &thing.item.kind {
                     Kind::Drawing(drawing) => {
                         let shows = match &drawing.shape {
-                            Shape::Outline(outline) => share(spot.sees(outline)),
+                            Shape::Outline(outline) => share(spot.covered(outline, self.query)),
+                            Shape::Crisp(outline) => {
+                                share(outline.covers_center(spot.sample.colors, spot.sample.pixel))
+                            }
                             Shape::Mark(mark) => mark.at(spot),
                         };
-                        self.ink(&drawing.inks, spot, shows);
+                        self.ink(&drawing.inks, spot, shows, samples);
                     }
                     Kind::BoxShadow(shadow) => {
                         if shadow.falls(spot) {
@@ -237,7 +282,7 @@ impl<'a> Walk<'a> {
                             self.lay(frame.color(spot.sample.colors, size), Blend::Normal);
                         }
                     }
-                    Kind::Bent(bent) => self.lay(bent.at(spot), Blend::Normal),
+                    Kind::Bent(bent) => self.lay(bent.at(spot, samples), Blend::Normal),
                     Kind::Scene(scene) => {
                         self.steps.push(Step::Lay(Blend::Normal));
                         self.steps.push(Step::Scene(scene, spot));
@@ -269,6 +314,18 @@ impl<'a> Walk<'a> {
                 let through = match reading {
                     Reading::Alpha => mask[3],
                     Reading::Brightness => 0.2126 * mask[0] + 0.7152 * mask[1] + 0.0722 * mask[2],
+                    Reading::Luminance => {
+                        let linear = |v: f64| {
+                            if mask[3] > 0. {
+                                color::light(v / mask[3]) * mask[3]
+                            } else {
+                                0.
+                            }
+                        };
+                        0.2126 * linear(mask[0])
+                            + 0.7152 * linear(mask[1])
+                            + 0.0722 * linear(mask[2])
+                    }
                 };
                 if let Step::Group {
                     group,
@@ -293,24 +350,36 @@ impl<'a> Walk<'a> {
                 shows,
             } => {
                 let through = match &group.mask {
-                    Some(Mask::Outline { place, outline }) => {
-                        share((spot.stand(place)).is_some_and(|spot| spot.sees(outline)))
-                    }
+                    Some(Mask::Outline { place, outline }) => share(
+                        spot.stand(place)
+                            .is_some_and(|spot| spot.covered(outline, self.query)),
+                    ),
                     Some(Mask::Silhouette(mesh)) => share(mesh.triangle(spot).is_some()),
                     Some(Mask::Painted { .. }) | None => 1.,
                 };
                 let clip = group.clip.as_ref().map_or(1., |clip| {
                     let cover = clip.by.iter().fold(NOTHING, |cover, bent| {
-                        blended(bent.at(spot), cover, Blend::Normal)
+                        blended(bent.at(spot, samples), cover, Blend::Normal)
                     });
                     let [.., alpha] = cover;
                     if clip.inverted { 1. - alpha } else { alpha }
                 });
                 let below = self.colors.last().copied().unwrap_or(NOTHING);
-                self.steps.push(Step::Weigh(below, shows * through * clip));
+                let shows = shows * through * clip;
+                // A saturated sum must fade its source before clamping.
+                let add = group
+                    .merged
+                    .as_ref()
+                    .is_some_and(|m| m.blend == Blend::PlusLighter);
+                if !add {
+                    self.steps.push(Step::Weigh(below, shows));
+                }
                 match &group.merged {
                     Some(Merged { effects, blend }) => {
                         self.steps.push(Step::Lay(*blend));
+                        if add {
+                            self.steps.push(Step::Weigh(NOTHING, shows));
+                        }
                         self.steps.push(Step::Image {
                             effects,
                             inside: Inside::Group(inside),
@@ -429,7 +498,14 @@ impl<'a> Walk<'a> {
 
     /// The topmost image, which is finished.
     fn image(&mut self) -> Shade {
-        self.colors.pop().unwrap_or(NOTHING)
+        let color = self.colors.pop().unwrap_or(NOTHING);
+        // A mask or isolated group is stored in premultiplied bytes
+        // before any enclosing group reads it.
+        if self.query != Query::Point {
+            color.map(|c| f64::from((c * 255.).round() as u8) / 255.)
+        } else {
+            color
+        }
     }
 
     /// What casts a shadow, and what it falls on.
@@ -445,13 +521,13 @@ impl<'a> Walk<'a> {
         }
     }
 
-    fn ink(&mut self, inks: &[Ink], spot: Spot, shows: f64) {
+    fn ink(&mut self, inks: &[Ink], spot: Spot, shows: f64, samples: &mut Samples) {
         let Some(first) = inks.first().filter(|_| shows > 0.) else {
             return;
         };
         let pile = inks.iter().enumerate().fold(NOTHING, |pile, (above, ink)| {
             let blend = if above == 0 { Blend::Normal } else { ink.blend };
-            blended(ink.fill.at(spot), pile, blend)
+            blended(ink.fill.at(spot, samples), pile, blend)
         });
         self.lay(pile.map(|part| part * shows), first.blend);
     }
@@ -461,20 +537,8 @@ fn share(inside: bool) -> f64 {
     f64::from(u8::from(inside))
 }
 
-/// The formula of [`Blend`].
 fn blended(color: Shade, below: Shade, blend: Blend) -> Shade {
-    let (u, v) = (color[3], below[3]);
-    let channel = |n: usize| {
-        let (s, d) = (color[n], below[n]);
-        // Multiplied by both alphas.
-        let both = match blend {
-            Blend::Normal => s * v,
-            Blend::Multiply => s * d,
-            Blend::Screen => s * v + d * u - s * d,
-        };
-        s * (1. - v) + d * (1. - u) + both
-    };
-    [channel(0), channel(1), channel(2), u + v - u * v]
+    blend.apply(color, below)
 }
 
 impl BoxShadow {
@@ -574,7 +638,7 @@ mod tests {
         );
         let clip = |inverted| Clip {
             by: vec![Bent {
-                image: half.clone().unwrap(),
+                image: half.clone().unwrap().into(),
                 mesh: mesh.clone(),
             }],
             inverted,
@@ -627,13 +691,14 @@ mod tests {
             at,
             color: color(red, 0., 0., 1.),
         };
-        let gradient = Gradient {
-            ramp: Ramp::Linear {
+        let gradient = Gradient::new(
+            Ramp::Linear {
                 from: [0.; 2],
                 to: [10., 0.],
             },
-            stops: vec![stop(0., 0.), stop(0.5, 1.), stop(0.5, 0.), stop(1., 0.5)],
-        };
+            vec![stop(0., 0.), stop(0.5, 1.), stop(0.5, 0.), stop(1., 0.5)],
+        )
+        .unwrap();
         let fill = Fill::Gradient(gradient);
         let mut items = Items::default();
         let blend = Blend::Normal;

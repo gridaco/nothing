@@ -148,9 +148,14 @@ impl Painter {
             draws.flat_map(Call::reads).collect()
         });
         let drawn: Vec<_> = drawn.collect();
-        let memory = Memory::new(&layout, &drawn, room.bytes);
+        if !self.textures.grids.is_empty() {
+            self.reserve_grids()?;
+        }
+        let grids = self.textures.reserved_grids();
+        let available = room.bytes.saturating_sub(grids);
+        let memory = Memory::new(&layout, &drawn, available);
         let much = TooMuch::Bytes(memory.bytes);
-        if memory.bytes > room.bytes && (saves.any() || !much.stays(before)) {
+        if memory.bytes > available && (saves.any() || !much.stays(before)) {
             return Err(full(much));
         }
 
@@ -178,6 +183,12 @@ impl Painter {
         if (prepared.data().iter()).any(|list| list.len() as u64 > largest) {
             return Err(full(TooMuch::Things));
         }
+        // The same limit applies if every requested grid is already ready.
+        if grids > room.bytes {
+            return Err(anyhow::anyhow!("sampled pictures exceed the texture budget").into());
+        }
+        self.textures
+            .fit_grids(room.bytes.saturating_sub(prepared.memory.bytes));
         Ok(prepared)
     }
 }

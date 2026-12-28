@@ -34,6 +34,7 @@ pub(crate) enum Colored {
     Pixels,
     Still,
     Image,
+    Mixed,
     Weight,
     Below,
     /// The same, laid with [`Mix::Rest`].
@@ -78,6 +79,7 @@ impl Pipeline {
             (Colored::Still, false) => "with_still",
             (Colored::Still, true) => "with_still_toned",
             (Colored::Image, _) => "with_image",
+            (Colored::Mixed, _) => "with_blend",
             (Colored::Weight, _) => "with_weight",
             (Colored::Below, _) => "with_below",
             (Colored::Rest, false) => "with_rest",
@@ -137,6 +139,8 @@ impl Pipelines {
     pub(crate) fn new(device: &wgpu::Device, bindings: &Bindings) -> Self {
         let source = concat!(
             include_str!("../shaders/passes.wgsl"),
+            include_str!("../shaders/light.wgsl"),
+            include_str!("../shaders/blend.wgsl"),
             include_str!("../shaders/fill.wgsl"),
         );
         Self {
@@ -168,10 +172,12 @@ impl Pipelines {
                 let source = match colored {
                     Colored::Plain | Colored::Gradient | Colored::Weight => None,
                     Colored::Pixels | Colored::Still => Some(&bindings.pixels),
-                    Colored::Image | Colored::Below | Colored::Rest => Some(&bindings.sheet),
+                    Colored::Image | Colored::Mixed | Colored::Below | Colored::Rest => {
+                        Some(&bindings.sheet)
+                    }
                 };
                 let share = match colored {
-                    Colored::Weight | Colored::Rest => &bindings.sheet,
+                    Colored::Mixed | Colored::Weight | Colored::Rest => &bindings.sheet,
                     _ => &bindings.tone,
                 };
                 (source, weighed.then_some(share))

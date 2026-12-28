@@ -152,22 +152,19 @@ impl Random {
                     at,
                     color: self.color(),
                 });
-                Fill::Gradient(Gradient {
-                    ramp,
-                    stops: stops.collect(),
-                })
+                Fill::Gradient(Gradient::new(ramp, stops.collect()).unwrap())
             }
             _ => {
                 let [x, y] = self.point(0., 10.);
                 let (sine, cosine) = self.between(-3., 3.).sin_cos();
                 let scale = self.between(4., 20.);
-                Fill::Image {
-                    pixels: self.pixels(),
-                    place: Place {
+                Fill::Image(nothing_picture::ImagePaint::new(
+                    self.pixels(),
+                    Place {
                         across: [cosine * scale, -sine * scale, x].map(f64::from),
                         down: [sine * scale, cosine * scale, y].map(f64::from),
                     },
-                }
+                ))
             }
         }
     }
@@ -205,7 +202,7 @@ impl Random {
 
     fn bent(&mut self) -> Bent {
         Bent {
-            image: self.pixels(),
+            image: self.pixels().into(),
             mesh: self.mesh(),
         }
     }

@@ -2,7 +2,9 @@
 //! how much of it shows.
 use super::{Fill, On, Share, Source, pipelines::Colored};
 use crate::plan::{Coat, Draw, Lay, Tone, Weight};
-use nothing_picture::{Color, Gradient, Pixels, Place, Ramp, Reading};
+use nothing_picture::{
+    Color, ColorSpace, Edge, Gradient, Pixels, Place, Ramp, Reading, Sampling, Spread,
+};
 
 /// The same as `Coat` in `fill.wgsl`.
 #[repr(C)]
@@ -11,7 +13,8 @@ pub(crate) struct CoatData {
     pub(super) across: [f32; 3],
     pub(super) how: u32,
     pub(super) down: [f32; 3],
-    pub(super) unused: f32,
+    /// Offset from the tile to a common picture origin, two signed i16s.
+    pub(super) shift: u32,
     pub(super) color: [f32; 4],
     pub(super) from_corner: [i32; 2],
     pub(super) tone_corner: [i32; 2],
@@ -21,6 +24,13 @@ const LINEAR: u32 = 0;
 const RADIAL: u32 = 1;
 const SWEEP: u32 = 2;
 const DIAMOND: u32 = 3;
+const NEAREST: u32 = 1;
+const BICUBIC: u32 = 2;
+const REPEAT: u32 = 16;
+const TRANSPARENT: u32 = 32;
+const REFLECT: u32 = 32;
+const TWO_CIRCLE: u32 = 64;
+const LIGHT: u32 = 128;
 const INVERTED: u32 = 4;
 const BRIGHTNESS: u32 = 8;
 
@@ -30,7 +40,11 @@ const BRIGHTNESS: u32 = 8;
 pub(crate) struct StopData {
     color: [f32; 4],
     at: f32,
-    unused: [f32; 3],
+    // In a two-circle ramp the first stop's padding carries the
+    // coefficients shared by all its stops. No extra buffer per draw.
+    start_radius: f32,
+    change: f32,
+    quadratic: f32,
 }
 
 impl<'a> Fill<'a> {
@@ -51,18 +65,63 @@ impl<'a> Fill<'a> {
                 (Colored::Plain, Source::Nothing, Share::All)
             }
             Coat::Gradient(gradient, place) => {
-                let back = place.moved(on.move_by()).back()?;
-                let (how, ramp) = ramp(&gradient.ramp);
-                units(ramp.after(&back));
-                data.how = how;
+                // Keep a repeated ramp on the same side of its seam in every
+                // window. Use tile-relative coefficients outside the range
+                // where f32 can still place a pixel accurately.
+                let adjusted = if matches!(gradient.ramp, Ramp::TwoCircle { .. })
+                    || gradient.spread != Spread::Pad
+                    || gradient.place != Place::HERE
+                {
+                    aligned(on, &mut data.shift)
+                } else {
+                    on.move_by()
+                };
+                let back = place.moved(adjusted).after(&gradient.place).back()?;
                 data.from_corner = self.stops(gradient);
+                let first = self.stops.get_mut(data.from_corner[0] as usize)?;
+                let (how, ramp) = ramp(&gradient.ramp, &mut data.color, first);
+                units(ramp.after(&back));
+                data.how = how
+                    | match gradient.spread {
+                        Spread::Pad => 0,
+                        Spread::Repeat => REPEAT,
+                        Spread::Reflect => REFLECT,
+                    };
+                if gradient.space == ColorSpace::Linear {
+                    data.how |= LIGHT;
+                }
                 (Colored::Gradient, Source::Nothing, Share::All)
             }
             Coat::Pixels(pixels, place) => {
                 units(place.moved(on.move_by()).back()?);
                 (Colored::Pixels, self.pixels(pixels), Share::All)
             }
-            Coat::Bent(pixels) => (Colored::Pixels, self.pixels(pixels), Share::All),
+            Coat::Sampled(image, place) => {
+                let by = if image.edge == Edge::Repeat || image.sampling != Sampling::Bilinear {
+                    aligned(on, &mut data.shift)
+                } else {
+                    on.move_by()
+                };
+                units(place.moved(by).back()?);
+                data.color[3] *= image.opacity;
+                data.how = match image.sampling {
+                    Sampling::Nearest => NEAREST,
+                    Sampling::Bilinear => 0,
+                    Sampling::Bicubic => BICUBIC,
+                };
+                data.how |= match image.edge {
+                    Edge::Clamp => 0,
+                    Edge::Repeat => REPEAT,
+                    Edge::Transparent => TRANSPARENT,
+                };
+                let source = Source::Pixels(self.textures.sample(&image.source));
+                (Colored::Pixels, source, Share::All)
+            }
+            Coat::Bent(image) => (
+                Colored::Pixels,
+                Source::Pixels(self.textures.sample(image)),
+                Share::All,
+            ),
             Coat::Still(still) => {
                 data.from_corner = self.in_still(on, still);
                 let texture = self.stills[still].texture;
@@ -70,7 +129,13 @@ impl<'a> Fill<'a> {
             }
             Coat::Image(image) => {
                 data.from_corner = self.in_image(on, image);
-                (Colored::Image, Source::Shown, Share::All)
+                if let Lay::Mix(mode) = draw.lay {
+                    data.tone_corner = self.in_image(on, self.images[on.image].below);
+                    data.how = mode as u32;
+                    (Colored::Mixed, Source::Shown, Share::Below)
+                } else {
+                    (Colored::Image, Source::Shown, Share::All)
+                }
             }
             Coat::Weight(weight) => {
                 let share = self.weight(on, &weight, data);
@@ -97,9 +162,11 @@ impl<'a> Fill<'a> {
         if weight.inverted {
             data.how |= INVERTED;
         }
-        if weight.reading == Reading::Brightness {
-            data.how |= BRIGHTNESS;
-        }
+        data.how |= match weight.reading {
+            Reading::Alpha => 0,
+            Reading::Brightness => BRIGHTNESS,
+            Reading::Luminance => BRIGHTNESS | LIGHT,
+        };
         Share::Weight
     }
 
@@ -138,10 +205,20 @@ impl<'a> Fill<'a> {
                     stop.color.alpha,
                 ],
                 at: stop.at,
-                unused: [0.; 3],
+                start_radius: 0.,
+                change: 0.,
+                quadratic: 0.,
             }));
         [first as i32, gradient.stops.len() as i32]
     }
+}
+
+fn aligned(on: &On, shift: &mut u32) -> [f64; 2] {
+    let [Ok(x), Ok(y)] = on.by.map(i16::try_from) else {
+        return on.move_by();
+    };
+    *shift = u32::from(x as u16) | (u32::from(y as u16) << 16);
+    [0.; 2]
 }
 
 /// A color multiplied by its alpha, and faded.
@@ -165,7 +242,7 @@ fn countable(row: [f64; 3]) -> [f32; 3] {
 
 /// From the units of a ramp to those that the shader reads it in: how far
 /// along it is, or a circle or a diamond with the radius one, or directions.
-fn ramp(ramp: &Ramp) -> (u32, Place) {
+fn ramp(ramp: &Ramp, color: &mut [f32; 4], first: &mut StopData) -> (u32, Place) {
     // A ramp without a length is past its end everywhere.
     let over = Place {
         across: [0., 0., 2.],
@@ -190,6 +267,29 @@ fn ramp(ramp: &Ramp) -> (u32, Place) {
             let start = (from[0] * x + from[1] * y) / square;
             let across = [x / square, y / square, -start];
             (LINEAR, Place { across, ..over })
+        }
+        Ramp::TwoCircle {
+            focus,
+            center,
+            start_radius,
+            radius,
+        } => {
+            // Take differences before normalizing or rounding. Two
+            // tangent circles must stay tangent, but a nonzero quadratic
+            // can be much smaller than one shader precision unit.
+            let unit = match radius.abs().max(start_radius.abs()) {
+                0. => 1.,
+                v => v,
+            };
+            let scale = f64::from(unit);
+            let [x, y] = [0, 1].map(|i| f64::from(center[i]) - f64::from(focus[i]));
+            let change = f64::from(radius) - f64::from(start_radius);
+            color[0] = (x / scale) as f32;
+            color[1] = (y / scale) as f32;
+            first.start_radius = start_radius / unit;
+            first.change = (change / scale) as f32;
+            first.quadratic = ((x * x + y * y - change * change) / (scale * scale)) as f32;
+            (TWO_CIRCLE, around(focus, [unit; 2]))
         }
         Ramp::Radial { radius: 0., .. } => (LINEAR, over),
         Ramp::Radial { center, radius } => (RADIAL, around(center, [radius; 2])),

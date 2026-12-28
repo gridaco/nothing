@@ -87,7 +87,8 @@ fn a_group_gets_an_image_only_when_it_needs_one() {
                     nothing_picture::Format::Color(nothing_picture::Alpha::Opaque),
                     Arc::new(vec![255; 4]),
                 )
-                .unwrap(),
+                .unwrap()
+                .into(),
                 mesh: sheet(),
             }],
             inverted: false,

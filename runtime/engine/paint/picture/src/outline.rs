@@ -1,6 +1,7 @@
 //! Where the edge of a shape runs.
 
 mod curve;
+mod dash;
 mod inside;
 mod merge;
 mod pen;

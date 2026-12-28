@@ -164,7 +164,7 @@ impl<'a> List<'a, '_> {
         let what = match &thing.item.kind {
             Kind::Drawing(drawing) => {
                 let (outline, mark) = match &drawing.shape {
-                    Shape::Outline(outline) => (outline, None),
+                    Shape::Outline(outline) | Shape::Crisp(outline) => (outline, None),
                     Shape::Mark(mark) => (&mark.footprint, Some(mark)),
                 };
                 if place.around(&rough(outline)).within(seen).is_empty() {
@@ -173,6 +173,7 @@ impl<'a> List<'a, '_> {
                 What::Shape {
                     shape: self.cuts.want(outline, &place, &anywhere),
                     inks: &drawing.inks,
+                    crisp: matches!(drawing.shape, Shape::Crisp(_)),
                     mark,
                 }
             }

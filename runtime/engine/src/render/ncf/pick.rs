@@ -343,7 +343,9 @@ fn mask_covers(ctx: &Moment<'_>, mask: Element<'_, '_>, point: Point) -> Result<
     };
     let pixels = PixelGrid::new([1; 2], [1.; 2]);
     let items = describe::masked(ctx, white, mask, place, pixels)?;
-    let [.., alpha] = Picture::of([1; 2], items).at([0.5; 2]);
+    let [.., alpha] = Picture::of([1; 2], items)
+        .at_with_limit([0.5; 2], 256 << 20)
+        .with_context(|| ctx.error(mask, "mask samples exceed the 256 MiB selection budget"))?;
     // Less than half a step of a byte can't be seen.
     Ok(alpha * 255. >= 0.5)
 }
@@ -456,6 +458,126 @@ mod tests {
             front(&mask("alpha", &disk("#000000FF", soft)))?,
             [true, true, true, false, false, false]
         );
+        Ok(())
+    }
+
+    fn linked_mask(art: &str) -> Result<Scene> {
+        let scene = r##"<scene width="64" height="32" frame-rate="24">
+            <shape><rect width="32" height="16" anchor-u="0" anchor-v="0"/>
+                <fill><paint><image href="mask.svg"/></paint></fill>
+            </shape>
+            <mesh x="32" href="mask.svg" points="0,0 32,0 32,16 0,16" triangles="0 1 2 0 2 3"/>
+            <shape><rect offset-y="16" width="64" height="16" anchor-u="0" anchor-v="0"/>
+                <fill><paint><solid color="#FF0000FF"/></paint></fill>
+            </shape>
+            <shape><rect offset-y="16" width="32" height="16" anchor-u="0" anchor-v="0"/>
+                <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                <mask type="alpha"><shape><rect offset-y="16" width="32" height="16" anchor-u="0" anchor-v="0"/>
+                    <fill><paint><image href="mask.svg"/></paint></fill></shape></mask>
+            </shape>
+            <shape><rect offset-x="32" offset-y="16" width="32" height="16" anchor-u="0" anchor-v="0"/>
+                <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                <mask type="luminance"><shape><rect offset-x="32" offset-y="16" width="32" height="16" anchor-u="0" anchor-v="0"/>
+                    <fill><paint><image href="mask.svg"/></paint></fill></shape></mask>
+            </shape>
+        </scene>"##;
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="16">{art}</svg>"#
+        );
+        files(&[("main.nothing", scene), ("mask.svg", &svg)])
+    }
+
+    // The shifted black rectangle has no luminance. A white rectangle next
+    // to it has its middle cut out after the filter, before the outer mask.
+    const SHIFTED: &str = r##"
+        <defs>
+          <filter id="shift" filterUnits="userSpaceOnUse" x="0" y="0" width="32" height="16">
+            <feOffset dx="9"/>
+          </filter>
+          <mask id="hole" maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="16"><rect width="32" height="16" fill="white"/>
+            <rect x="20" y="4" width="2" height="8" fill="black"/></mask>
+        </defs>
+        <g filter="url(#shift)" mask="url(#hole)">
+          <rect x="1" y="2" width="5" height="12" fill="black"/>
+          <rect x="8" y="2" width="8" height="12" fill="white"/>
+        </g>"##;
+
+    #[test]
+    fn linked_mask_picking_follows_filters_holes_and_the_half_byte_threshold() -> Result<()> {
+        let hit = |scene: &Scene, x: f64| -> Result<usize> {
+            let hits = scene.pick(
+                [64, 32],
+                &ncf::frame_time(0, 24, 1),
+                true,
+                PickArea::Point([x, 24.5]),
+                true,
+            )?;
+            Ok(hits[0][0])
+        };
+        let scene = linked_mask(SHIFTED)?;
+        for (x, alpha, light) in [
+            (3.5, 2, 2),
+            (12.5, 3, 2),
+            (18.5, 3, 4),
+            (20.5, 2, 2),
+            (24.5, 3, 4),
+            (26.5, 2, 2),
+        ] {
+            assert_eq!(hit(&scene, x)?, alpha, "alpha at {x}");
+            assert_eq!(hit(&scene, x + 32.)?, light, "brightness at {x}");
+        }
+        // Both edges fit between adjacent columns of a regular 4x4 grid.
+        // The finished texture still has visible coverage at x = 10.
+        let narrow = linked_mask(r#"<rect x="10.21" width=".08" height="16" fill="white"/>"#)?;
+        for offset in [0., 32.] {
+            assert_eq!(hit(&narrow, offset + 9.5)?, 2);
+            assert_eq!(
+                hit(&narrow, offset + 10.5)?,
+                if offset == 0. { 3 } else { 4 }
+            );
+            assert_eq!(hit(&narrow, offset + 11.5)?, 2);
+        }
+        let faint = linked_mask(r#"<rect x="10" width="10" height="16" opacity="0.004"/>"#)?;
+        // The texel at 10.5 is one byte of alpha. The one at 9.5 is clear.
+        assert_eq!(hit(&faint, 9.99)?, 2);
+        assert_eq!(hit(&faint, 10.01)?, 3);
+        let blur = linked_mask(
+            r##"<filter id="blur" filterUnits="userSpaceOnUse" x="0" y="0" width="32" height="16">
+            <feGaussianBlur stdDeviation="1"/></filter>
+            <rect x="10" width="10" height="16" filter="url(#blur)"/>"##,
+        )?;
+        assert_eq!(hit(&blur, 7.5)?, 3);
+        assert_eq!(hit(&blur, 6.5)?, 2);
+        Ok(())
+    }
+
+    #[test]
+    fn one_filtered_link_fills_a_shape_a_mesh_and_two_masks() -> Result<()> {
+        let narrow = linked_mask(r#"<rect x="10.21" width=".08" height="16" fill="white"/>"#)?;
+        let image = narrow.paint_own_size(0)?;
+        for x in [10, 42] {
+            let alpha = pixel(&image, x, 8)[3];
+            assert!((16..=24).contains(&alpha), "narrow mask at {x}: {alpha}");
+            assert_eq!(pixel(&image, x, 24)[1], alpha);
+        }
+        let scene = linked_mask(SHIFTED)?;
+        let raster = scene.paint_own_size(0)?;
+        for x in 0..32 {
+            let white = (17..25).contains(&x) && !(20..22).contains(&x);
+            let black = (10..15).contains(&x);
+            let source = if white {
+                [255; 4]
+            } else if black {
+                [0, 0, 0, 255]
+            } else {
+                [0; 4]
+            };
+            let mask = |shows| if shows { [255; 4] } else { [255, 0, 0, 255] };
+            assert_eq!(pixel(&raster, x, 8), source, "paint at {x}");
+            assert_eq!(pixel(&raster, x + 32, 8), source, "mesh at {x}");
+            assert_eq!(pixel(&raster, x, 24), mask(white || black), "alpha at {x}");
+            assert_eq!(pixel(&raster, x + 32, 24), mask(white), "brightness at {x}");
+        }
         Ok(())
     }
 

@@ -24,12 +24,18 @@ fn measure(nodes: &mut [Node<'_>], first: usize, at: usize) {
     let (mut mixes, mut own, mut once) = (false, false, true);
     let mut softened = Bounds::NOTHING;
     let area = match &node.what {
-        What::Shape { shape, inks, mark } => {
+        What::Shape {
+            shape,
+            inks,
+            mark,
+            crisp,
+        } => {
             mixes = inks.first().is_some_and(|ink| ink.blend != Blend::Normal);
             once = inks.len() < 2 || piles(inks, *mark);
             match mark {
                 // What is there already has soft edges.
                 Some(mark) if ends_itself(mark) => Block::around(on(shape)).area(),
+                _ if *crisp => Block::around(on(shape)).area(),
                 _ => on(shape),
             }
         }

@@ -59,6 +59,13 @@ pub(crate) enum Tool {
     Halve,
     /// Shows the planes of an album through a lens.
     Follow,
+    /// An operation on one complete sampled grid. Only the intermediate
+    /// weighted sums keep their extra precision.
+    Filter {
+        entry: &'static str,
+        pair: bool,
+        precise: bool,
+    },
     /// Asks an author's shader, by its number in [`Looks`].
     Look(usize),
 }
@@ -68,7 +75,11 @@ impl Tool {
     pub(crate) fn reads_two(self) -> bool {
         matches!(
             self,
-            Self::Within | Self::Drop | Self::Shade | Self::Look(_)
+            Self::Within
+                | Self::Drop
+                | Self::Shade
+                | Self::Look(_)
+                | Self::Filter { pair: true, .. }
         )
     }
 
@@ -88,6 +99,7 @@ impl Tool {
             Self::LaySquares => "lay_squares",
             Self::Halve => "halve",
             Self::Follow => "follow",
+            Self::Filter { entry, .. } => entry,
             Self::Look(_) => "look",
         }
     }
@@ -132,6 +144,17 @@ impl Tool {
                     include_str!("shaders/works.wgsl"),
                     include_str!("shaders/light.wgsl"),
                     include_str!("shaders/lens.wgsl"),
+                ),
+            ),
+            Self::Filter { .. } => (
+                "filters",
+                concat!(
+                    include_str!("shaders/works.wgsl"),
+                    include_str!("shaders/light.wgsl"),
+                    include_str!("shaders/blend.wgsl"),
+                    include_str!("shaders/filter.wgsl"),
+                    include_str!("shaders/lighting.wgsl"),
+                    include_str!("shaders/noise.wgsl"),
                 ),
             ),
             Self::Look(_) => return None,
@@ -391,7 +414,12 @@ impl Workshop {
             let module = self.modules.entry(name);
             let module = module.or_insert_with(|| own_shader(&self.device, name, text));
             let layout = &self.layouts[usize::from(tool.reads_two())];
-            pipeline(&self.device, layout, module, tool.name())
+            let format = if matches!(tool, Tool::Filter { precise: false, .. }) {
+                crate::average::PICTURE
+            } else {
+                STILL
+            };
+            writing(&self.device, layout, module, tool.name(), format)
         });
     }
 
@@ -422,6 +450,16 @@ pub(crate) fn pipeline(
     module: &wgpu::ShaderModule,
     name: &str,
 ) -> wgpu::RenderPipeline {
+    writing(device, layout, module, name, STILL)
+}
+
+fn writing(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    module: &wgpu::ShaderModule,
+    name: &str,
+    format: wgpu::TextureFormat,
+) -> wgpu::RenderPipeline {
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(name),
         layout: Some(layout),
@@ -435,7 +473,7 @@ pub(crate) fn pipeline(
             module,
             entry_point: Some(name),
             compilation_options: Default::default(),
-            targets: &[Some(STILL.into())],
+            targets: &[Some(format.into())],
         }),
         primitive: Default::default(),
         depth_stencil: None,

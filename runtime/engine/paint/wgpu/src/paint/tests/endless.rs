@@ -299,10 +299,7 @@ fn a_ramp_can_be_as_short_as_a_number() {
                     across: [0.8 * scale, -0.6 * scale, 10.2],
                     down: [0.6 * scale, 0.8 * scale, 7.7],
                 };
-                let fill = Fill::Gradient(Gradient {
-                    ramp,
-                    stops: stops.to_vec(),
-                });
+                let fill = Fill::Gradient(Gradient::new(ramp, stops.to_vec()).unwrap());
                 let blend = Blend::Normal;
                 let far = 40. / scale;
                 let shape = rect([-far; 2], [far; 2]);

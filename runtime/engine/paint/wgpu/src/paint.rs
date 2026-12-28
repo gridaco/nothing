@@ -1,4 +1,6 @@
 //! Runs a plan on the device.
+mod artwork;
+mod filter;
 mod jobs;
 mod painting;
 mod prepared;
@@ -213,8 +215,36 @@ impl Painter {
         name: &str,
         room: Room,
     ) -> Result<wgpu::Texture> {
-        let [width, height] = picture.size;
+        self.textures.passes = quality.passes();
+        let painted = self.render(picture, corner, quality, name, room);
+        // A picture that isn't painted must leave nothing behind either.
+        self.cuts.sweep();
+        self.textures.sweep();
+        self.tools.workshop.looks.sweep();
+        painted
+    }
+
+    fn render(
+        &mut self,
+        picture: &Picture,
+        corner: [u32; 2],
+        quality: Quality,
+        name: &str,
+        room: Room,
+    ) -> Result<wgpu::Texture> {
+        let texture = self.target(picture.size)?;
+        let view = texture.create_view(&Default::default());
+        let to = Destination { name, view };
+        self.on(&to, (picture, corner), quality, room)?;
+        Ok(texture)
+    }
+
+    fn target(&self, [width, height]: [u32; 2]) -> Result<wgpu::Texture> {
         ensure!(width > 0 && height > 0, "a picture without pixels");
+        ensure!(
+            width.max(height) <= self.device.limits().max_texture_dimension_2d,
+            "a picture of {width} x {height} pixels exceeds the device's texture limit"
+        );
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("picture"),
             size: wgpu::Extent3d {
@@ -233,14 +263,7 @@ impl Painter {
             view_formats: &[],
             texture_binding_view_dimension: None,
         });
-        let view = texture.create_view(&Default::default());
-        let to = Destination { name, view };
-        let painted = self.on(&to, (picture, corner), quality, room);
-        // A picture that isn't painted must leave nothing behind either.
-        self.cuts.sweep();
-        self.textures.sweep();
-        self.tools.workshop.looks.sweep();
-        painted.map(|()| texture)
+        Ok(texture)
     }
 
     /// Paint a window, unless that takes too much at once. All studies take so
@@ -253,6 +276,9 @@ impl Painter {
         to: &Destination<'_>,
     ) -> Result<(), Unpainted<'p>> {
         let prepared = self.prepare(job, &window, (quality, studies))?;
+        if !self.textures.grids.is_empty() {
+            self.supply(quality, to.name, job.room.beside(studies))?;
+        }
         let Prepared { layout, draws, .. } = &prepared;
         // If this isn't all that is painted of the picture, whatever was painted
         // before goes first.

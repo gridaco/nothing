@@ -112,7 +112,7 @@ impl Side {
         if half * (1. - cosine) > self.fine / 4. {
             match join {
                 Join::Round => self.edge.extend(arc(end.at, minus(from, end.at), turn)),
-                Join::Miter if cosine * self.limit >= 1. => {
+                Join::Miter | Join::MiterClip if cosine * self.limit >= 1. => {
                     let tip = away(from, end.way, ahead);
                     if lines[0].is_some() {
                         self.end_line(tip);
@@ -122,6 +122,14 @@ impl Side {
                     if lines[1].is_some() {
                         return;
                     }
+                }
+                Join::MiterClip => {
+                    // Project each edge onto the angle bisector. The offset
+                    // starts at half * cosine and each unit adds sine.
+                    let sine = (turn.abs() / 2.).sin();
+                    let distance = (self.limit - cosine).max(0.) * half / sine;
+                    self.go_on(away(from, end.way, distance));
+                    self.go_on(away(to, start.way, -distance));
                 }
                 Join::Miter | Join::Bevel => {}
             }

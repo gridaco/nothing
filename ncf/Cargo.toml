@@ -6,6 +6,10 @@ members = ["shared/image", "shared/motion", "tools/ncf-preview"]
 edition = "2024"
 license = "MIT OR Apache-2.0"
 
+[workspace.dependencies]
+usvg = { version = "0.51", default-features = false }
+resvg = { version = "0.51", default-features = false, features = ["raster-images"] }
+
 [profile.test]
 opt-level = 1
 debug = 1

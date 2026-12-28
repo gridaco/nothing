@@ -224,7 +224,7 @@ fn contents() -> Vec<(String, Items)> {
         across: [0.8, 0., 1.3],
         down: [0., 0.9, 2.1],
     };
-    let image = ink(Fill::Image { pixels, place });
+    let image = ink(Fill::Image(nothing_picture::ImagePaint::new(pixels, place)));
     let shape = || rect([-8., 3.], [44., 36.]);
     all.push(("image".into(), one(turned, drawing(shape(), image))));
 
@@ -233,13 +233,16 @@ fn contents() -> Vec<(String, Items)> {
         at: place,
         color: color((at % 2) as f32, 0.4, 1. - at as f32 / 5., 1.),
     });
-    let gradient = ink(Fill::Gradient(Gradient {
-        ramp: Ramp::Linear {
-            from: [0., 0.],
-            to: [40., 9.],
-        },
-        stops: stops.collect(),
-    }));
+    let gradient = ink(Fill::Gradient(
+        Gradient::new(
+            Ramp::Linear {
+                from: [0., 0.],
+                to: [40., 9.],
+            },
+            stops.collect(),
+        )
+        .unwrap(),
+    ));
     all.push(("gradient".into(), one(turned, drawing(shape(), gradient))));
 
     let bytes = (0..90 * 70 * 4).map(|at| (at * 29 + at / 360 * 5) as u8);

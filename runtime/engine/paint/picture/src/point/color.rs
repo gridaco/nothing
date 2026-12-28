@@ -1,7 +1,8 @@
 //! The color of an ink or an image at a point, and how strong a mark is there.
-use super::{NOTHING, Point, Shade, Spot, share};
+use super::{NOTHING, Point, Samples, Shade, Spot, share};
 use crate::{
-    Alpha, Bent, Color, Curve, Fill, Format, Gradient, Mark, Mesh, Pixels, Ramp, Stop, Tone,
+    Alpha, Bent, Color, ColorSpace, Curve, Fill, Format, Gradient, Mark, Mesh, Pixels, Ramp,
+    Spread, Stop, Tone,
 };
 
 pub(super) fn weighed(color: &Color) -> Shade {
@@ -11,19 +12,85 @@ pub(super) fn weighed(color: &Color) -> Shade {
 }
 
 impl Fill {
-    pub(super) fn at(&self, spot: Spot) -> Shade {
+    pub(super) fn at(&self, spot: Spot, samples: &mut Samples) -> Shade {
         match self {
             Self::Color(color) => weighed(color),
-            Self::Gradient(gradient) => gradient.around(spot),
-            Self::Image { pixels, place } => match spot.stand(place) {
-                Some(spot) => pixels.color(spot.sample.colors, spot.size([1.; 2])),
-                None => NOTHING,
-            },
+            Self::Gradient(gradient) => spot
+                .stand(&gradient.place)
+                .map_or(NOTHING, |spot| gradient.around(spot)),
+            Self::Image(image) => spot.stand(&image.place).map_or(NOTHING, |spot| {
+                samples
+                    .color(
+                        &image.source,
+                        spot.sample.colors,
+                        spot.size([1.; 2]),
+                        image.sampling,
+                        image.edge,
+                    )
+                    .map(|part| part * f64::from(image.opacity))
+            }),
         }
     }
 }
 
+pub(super) fn light(v: f64) -> f64 {
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+pub(super) fn stored(v: f64) -> f64 {
+    if v <= 0.0031308 {
+        12.92 * v
+    } else {
+        1.055 * v.powf(1. / 2.4) - 0.055
+    }
+}
+
 impl Gradient {
+    /// Average the straight channels over a full period of the ramp,
+    /// including the constant lengths before and after the outside stops.
+    /// This is the limiting color of a repeating ramp of vanishing length.
+    pub fn mean_color(&self) -> Color {
+        let channel = |get: fn(&Color) -> f32, linear: bool| {
+            let mut total = 0.;
+            let mut length = 0.;
+            let mut last = f64::from(get(&self.stops[0].color));
+            for stop in self.stops.iter() {
+                let next = f64::from(get(&stop.color));
+                let at = f64::from(stop.at);
+                let mean = if linear && last != next {
+                    // Integrate the sRGB transfer function along the
+                    // straight segment in linear light.
+                    let integral = |x: f64| {
+                        let bend = 0.0031308;
+                        let a = x.min(bend);
+                        let power = 1. + 1. / 2.4;
+                        6.46 * a * a + 1.055 * (x.powf(power) - a.powf(power)) / power
+                            - 0.055 * (x - a)
+                    };
+                    let [a, b] = [last, next].map(light);
+                    (integral(b) - integral(a)) / (b - a)
+                } else {
+                    (last + next) * 0.5
+                };
+                total += (at - length) * mean;
+                length = at;
+                last = next;
+            }
+            (total + (1. - length) * last) as f32
+        };
+        let linear = self.space == ColorSpace::Linear;
+        Color {
+            red: channel(|c| c.red, linear),
+            green: channel(|c| c.green, linear),
+            blue: channel(|c| c.blue, linear),
+            alpha: channel(|c| c.alpha, false),
+        }
+    }
+
     /// The average of points all over the reach.
     fn around(&self, spot: Spot) -> Shade {
         let points = spot.reach.spread(spot.sample.colors);
@@ -46,6 +113,47 @@ impl Gradient {
                 let [x, y] = from(center);
                 x.hypot(y) / f64::from(radius)
             }
+            Ramp::TwoCircle {
+                focus,
+                start_radius,
+                center,
+                radius,
+            } => {
+                let [x, y] = from(focus);
+                let [dx, dy] = [0, 1].map(|n| f64::from(center[n]) - f64::from(focus[n]));
+                let r = f64::from(start_radius);
+                let dr = f64::from(radius) - r;
+                // |p - t * delta|² = (r + t * dr)².
+                let a = dx * dx + dy * dy - dr * dr;
+                let b = x * dx + y * dy + r * dr;
+                let c = x * x + y * y - r * r;
+                let disc = b * b - a * c;
+                if disc < 0. {
+                    return NOTHING;
+                }
+                if a == 0. {
+                    if b == 0. {
+                        if c <= 0. { 0. } else { 1. }
+                    } else {
+                        let t = c / (2. * b);
+                        if r + t * dr < 0. {
+                            return NOTHING;
+                        }
+                        t
+                    }
+                } else {
+                    let t = (b + disc.sqrt().copysign(a)) / a;
+                    if r + t * dr >= 0. {
+                        t
+                    } else {
+                        let t = (b - disc.sqrt().copysign(a)) / a;
+                        if r + t * dr < 0. {
+                            return NOTHING;
+                        }
+                        t
+                    }
+                }
+            }
             Ramp::Sweep { center } => {
                 let [x, y] = from(center);
                 (y.atan2(x) / std::f64::consts::TAU).rem_euclid(1.)
@@ -55,6 +163,11 @@ impl Gradient {
                 x.abs() / f64::from(radii[0]) + y.abs() / f64::from(radii[1])
             }
         };
+        let t = match self.spread {
+            Spread::Pad => t,
+            Spread::Repeat => t.rem_euclid(1.),
+            Spread::Reflect => 1. - (t.rem_euclid(2.) - 1.).abs(),
+        };
         let after = self.stops.iter().position(|stop| f64::from(stop.at) > t);
         let mix = |last: &Stop, next: &Stop| {
             let share = (t - f64::from(last.at)) / (f64::from(next.at) - f64::from(last.at));
@@ -62,11 +175,18 @@ impl Gradient {
                 let [last, next] = [last, next].map(|stop| f64::from(of(&stop.color)));
                 last + (next - last) * share
             };
+            let channel = |get: fn(&Color) -> f32| match self.space {
+                ColorSpace::Srgb => part(get),
+                ColorSpace::Linear => {
+                    let [a, b] = [last, next].map(|stop| light(f64::from(get(&stop.color))));
+                    stored(a + (b - a) * share)
+                }
+            };
             let alpha = part(|color| color.alpha);
             [
-                part(|color| color.red) * alpha,
-                part(|color| color.green) * alpha,
-                part(|color| color.blue) * alpha,
+                channel(|color| color.red) * alpha,
+                channel(|color| color.green) * alpha,
+                channel(|color| color.blue) * alpha,
                 alpha,
             ]
         };
@@ -162,7 +282,7 @@ impl Mesh {
 }
 
 impl Bent {
-    pub(super) fn at(&self, spot: Spot) -> Shade {
+    pub(super) fn at(&self, spot: Spot, samples: &mut Samples) -> Shade {
         let Some(triangle) = self.mesh.triangle(spot) else {
             return NOTHING;
         };
@@ -178,6 +298,12 @@ impl Bent {
         };
         let size = spot.reach.mapped(along).size();
         let size = size.map(|side| side.max(1.));
-        self.image.color(on_image(spot.sample.colors), size)
+        samples.color(
+            &self.image,
+            on_image(spot.sample.colors),
+            size,
+            crate::Sampling::Bilinear,
+            crate::Edge::Clamp,
+        )
     }
 }

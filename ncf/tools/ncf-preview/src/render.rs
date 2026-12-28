@@ -134,8 +134,9 @@ fn raster_tree(svg: &str) -> Result<usvg::Tree, usvg::Error> {
         omit.push((child.range().end, group.range().end));
     }
     let options = usvg::Options::default();
+    let resolvers = usvg::Resolvers::default();
     if omit.is_empty() {
-        return usvg::Tree::from_xmltree(&doc, &options);
+        return usvg::Tree::from_xmltree(&doc, &options, &resolvers);
     }
     omit.sort_unstable();
     let mut flat = String::with_capacity(svg.len());
@@ -145,7 +146,7 @@ fn raster_tree(svg: &str) -> Result<usvg::Tree, usvg::Error> {
         cursor = end;
     }
     flat.push_str(&svg[cursor..]);
-    usvg::Tree::from_str(&flat, &options)
+    usvg::Tree::from_str(&flat, &options, &resolvers)
 }
 
 #[derive(Default)]
@@ -1545,7 +1546,7 @@ pub(crate) fn preview(
 /// Rasterize a standalone sample at one pixel per scene unit.
 pub(crate) fn raster(svg: &str) -> Result<Vec<u8>, String> {
     use resvg::tiny_skia;
-    let tree = usvg::Tree::from_str(svg, &usvg::Options::default())
+    let tree = usvg::Tree::from_str(svg, &usvg::Options::default(), &usvg::Resolvers::default())
         .map_err(|error| format!("raster: {error}"))?;
     let size = tree.size().to_int_size();
     let mut image =

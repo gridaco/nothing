@@ -22,10 +22,11 @@
 //! goes for outlines, for the triangles of a [`Mesh`], and for the edges of
 //! scenes and footage.
 //!
-//! Only three things work on light, which is linear sRGB multiplied by alpha:
-//! every [`Effect`], what is softened [`Behind`] a group, and the average over
-//! the opening of a [`Lens`]. What they leave turns back into stored colors
-//! before anything else is laid on it.
+//! Every [`Effect`], what is softened [`Behind`] a group and the average over
+//! the opening of a [`Lens`] work in linear sRGB multiplied by alpha. A
+//! [`Gradient`] can also interpolate straight colors in light. The steps
+//! of a [filter graph](filter::Graph) change spaces explicitly. Each
+//! result returns to stored colors before it is laid on anything else.
 //!
 //! # How images are read
 //!
@@ -33,12 +34,16 @@
 //! a point colors change evenly, each multiplied by its alpha, so a color that
 //! hides in a see-through pixel tints nothing. Past the outermost centers
 //! their colors go on, as far as the image shows. Where an image shrinks, a
-//! painter may average the pixels that fall together.
+//! painter may average the pixels that fall together. These defaults
+//! apply to a new [`ImagePaint`]. Its [`Sampling`] and [`Edge`] can change
+//! how each tap is read.
 
 mod bounds;
 mod coverage;
 mod effect;
 mod extent;
+pub mod filter;
+mod image;
 mod ink;
 mod item;
 mod mark;
@@ -56,7 +61,8 @@ pub use coverage::{Clip, Mask, Reading};
 pub use effect::{
     Behind, BoxShadow, Effect, GAUSSIAN_DEVIATIONS, Look, Shader, Shadow, Value, Within,
 };
-pub use ink::{Blend, Color, Fill, Gradient, Ink, Ramp, Stop};
+pub use image::{Artwork, Edge, ImagePaint, ImageSource, Sampling};
+pub use ink::{Blend, Color, ColorSpace, Fill, Gradient, Ink, Ramp, Spread, Stop};
 pub use item::{
     Bent, Drawing, Grid, Group, Item, Items, Iter, Kind, Merged, Mesh, OpenGroup, Shape, Standing,
 };

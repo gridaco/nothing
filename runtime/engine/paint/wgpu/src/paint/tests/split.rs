@@ -27,7 +27,7 @@ fn net() -> Thing {
     );
     let grid = Shared::new(Grid::new(rest.clone(), triangles).unwrap());
     let bent = Bent {
-        image: clear.unwrap(),
+        image: clear.unwrap().into(),
         mesh: Mesh::new(grid, rest).unwrap(),
     };
     Thing {

@@ -6,7 +6,9 @@ struct Coat {
     // What to do, see the constants.
     how: u32,
     down: vec3f,
-    // The color, multiplied by its alpha. Others use only the alpha.
+    shift: u32,
+    // Premultiplied color or coat opacity. A two-circle ramp keeps
+    // the change of center in xy.
     @align(16) color: vec4f,
     // Where the tile's corner is in the texture, or a range of stops.
     from_corner: vec2i,
@@ -14,16 +16,27 @@ struct Coat {
     tone_corner: vec2i,
 }
 
-const RAMP = 3u;
+const RAMP = 67u;
+const TWO_CIRCLE = 64u;
+const LIGHT = 128u;
+const REFLECT = 32u;
 const LINEAR = 0u;
 const RADIAL = 1u;
 const SWEEP = 2u;
 const INVERTED = 4u;
 const BRIGHTNESS = 8u;
+const NEAREST = 1u;
+const BICUBIC = 2u;
+const REPEAT = 16u;
+const TRANSPARENT = 32u;
 
 struct Stop {
     color: vec4f,
     at: f32,
+    // Coefficients of the two-circle ramp, stored with the first stop.
+    start_radius: f32,
+    change: f32,
+    quadratic: f32,
 }
 
 @group(0) @binding(1) var<storage, read> coats: array<Coat>;
@@ -85,12 +98,45 @@ fn tone(coat: Coat, pixel: vec2f) -> f32 {
     return select(tone, 1.0 - tone, (coat.how & INVERTED) != 0u);
 }
 
+fn coordinates(coat: Coat, pixel: vec2f) -> vec3f {
+    let shift = vec2i(extractBits(i32(coat.shift), 0u, 16u), extractBits(i32(coat.shift), 16u, 16u));
+    return vec3f(pixel - vec2f(shift) + 0.5, 1.0);
+}
+
 fn gradient(coat: Coat, pixel: vec2f) -> vec4f {
-    let at = vec3f(pixel + 0.5, 1.0);
+    let at = coordinates(coat, pixel);
     let q = vec2f(dot(coat.across, at), dot(coat.down, at));
     var t: f32;
     switch coat.how & RAMP {
         case LINEAR: { t = q.x; }
+        case TWO_CIRCLE: {
+            let d = coat.color.xy;
+            let circles = stops[u32(coat.from_corner.x)];
+            let r = circles.start_radius;
+            let dr = circles.change;
+            let a = circles.quadratic;
+            let b = dot(q,d) + r * dr;
+            let c = dot(q,q) - r * r;
+            if a == 0.0 {
+                if b == 0.0 {
+                    t = select(1.0, 0.0, c <= 0.0);
+                } else {
+                    t = c / (2.0 * b);
+                }
+            } else {
+                let disc = b * b - a * c;
+                if disc < 0.0 && a > 0.0 { return vec4f(0.0); }
+                let root = sign(a) * sqrt(max(0.0, disc));
+                // Use the product of the roots to avoid cancellation near
+                // the inside circle.
+                t = select((b + root) / a, c / (b - root), b * root < 0.0);
+                if r + dr * t < -1e-6 {
+                    t = (b - root) / a;
+                }
+            }
+            if r + dr * t < -1e-6 { return vec4f(0.0); }
+            if abs(t - round(t)) < 1e-6 { t = round(t); }
+        }
         case RADIAL: { t = length(q); }
         case SWEEP: {
             if q.y == 0.0 {
@@ -100,6 +146,11 @@ fn gradient(coat: Coat, pixel: vec2f) -> vec4f {
             }
         }
         default: { t = abs(q.x) + abs(q.y); }
+    }
+    if (coat.how & REPEAT) != 0u {
+        t = fract(t);
+    } else if (coat.how & REFLECT) != 0u {
+        t = 1.0 - abs(fract(0.5 * t) * 2.0 - 1.0);
     }
     let first = u32(coat.from_corner.x);
     let count = u32(coat.from_corner.y);
@@ -118,16 +169,66 @@ fn gradient(coat: Coat, pixel: vec2f) -> vec4f {
     var color = after.color;
     if next > 0u && next < count {
         let last = stops[first + next - 1u];
-        color = mix(last.color, color, (t - last.at) / (after.at - last.at));
+        let weight = (t - last.at) / (after.at - last.at);
+        color = mix(last.color, color, weight);
+        if (coat.how & LIGHT) != 0u {
+            let a = to_light(vec4f(last.color.rgb, 1.0));
+            let b = to_light(vec4f(after.color.rgb, 1.0));
+            color = vec4f(to_stored(mix(a, b, weight)).rgb, color.a);
+        }
     }
     return vec4f(color.rgb * color.a, color.a) * coat.color.a;
 }
 
+// Address taps separately, including those straddling a tile boundary.
+fn tap(how: u32, xy: vec2i, size: vec2i) -> vec4f {
+    if (how & REPEAT) != 0u {
+        return textureLoad(pixels, ((xy % size) + size) % size, 0);
+    }
+    let inside = clamp(xy, vec2i(0), size - 1);
+    if (how & TRANSPARENT) != 0u && any(xy != inside) {
+        return vec4f(0.0);
+    }
+    return textureLoad(pixels, inside, 0);
+}
+
+fn cubic(t: f32) -> vec4f {
+    let v = vec2f(1.0 - t, t);
+    let outer = v * v * (7.0 * v - 6.0);
+    let inner = 1.0 + v * (9.0 + v * (27.0 - 21.0 * v));
+    return vec4f(outer.x, inner, outer.y) / 18.0;
+}
+
+fn reconstructed(q: vec2f, how: u32) -> vec4f {
+    let size = vec2i(textureDimensions(pixels));
+    if (how & NEAREST) != 0u {
+        return tap(how, vec2i(floor(q)), size);
+    }
+    if (how & (REPEAT | TRANSPARENT | BICUBIC)) == 0u {
+        return textureSampleLevel(pixels, evenly, q / vec2f(size), 0.0);
+    }
+    let p = vec2i(floor(q - 0.5));
+    let f = fract(q - 0.5);
+    if (how & BICUBIC) == 0u {
+        let a = mix(tap(how, p, size), tap(how, p + vec2i(1, 0), size), f.x);
+        let b = mix(tap(how, p + vec2i(0, 1), size), tap(how, p + 1, size), f.x);
+        return mix(a, b, f.y);
+    }
+    let wx = cubic(f.x);
+    let wy = cubic(f.y);
+    var sum = vec4f(0.0);
+    for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+            sum += tap(how, p + vec2i(x, y) - 1, size) * (wx[x] * wy[y]);
+        }
+    }
+    return clamp(sum, vec4f(0.0), vec4f(1.0));
+}
+
 fn image(coat: Coat, pixel: vec2f) -> vec4f {
-    let at = vec3f(pixel + 0.5, 1.0);
+    let at = coordinates(coat, pixel);
     let q = vec2f(dot(coat.across, at), dot(coat.down, at));
-    let size = vec2f(textureDimensions(pixels));
-    return textureSampleLevel(pixels, evenly, q / size, 0.0) * coat.color.a;
+    return reconstructed(q, coat.how) * coat.color.a;
 }
 
 fn still(coat: Coat, pixel: vec2f) -> vec4f {
@@ -143,7 +244,11 @@ fn there(tiles: Tiles, in: Corner, from_corner: vec2i) -> vec2i {
 fn weight(coat: Coat, color: vec4f) -> f32 {
     var weight = color.a;
     if (coat.how & BRIGHTNESS) != 0u {
-        weight = dot(color.rgb, vec3f(0.2126, 0.7152, 0.0722));
+        var rgb = color.rgb;
+        if (coat.how & LIGHT) != 0u {
+            rgb = to_light(color).rgb;
+        }
+        weight = dot(rgb, vec3f(0.2126, 0.7152, 0.0722));
     }
     if (coat.how & INVERTED) != 0u {
         weight = 1.0 - weight;
@@ -223,6 +328,14 @@ fn with_image(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) ve
     let coat = coats[in.coat];
     let color = textureLoad(sheet, there(turn.shown, in, coat.from_corner), sample);
     return laid(color * coat.color.a);
+}
+
+@fragment
+fn with_blend(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
+    let coat = coats[in.coat];
+    let src = textureLoad(sheet, there(turn.shown, in, coat.from_corner), sample);
+    let dst = textureLoad(weights, there(turn.below, in, coat.tone_corner), sample);
+    return blend_colors(coat.how, src * coat.color.a, dst, false, true);
 }
 
 @fragment
