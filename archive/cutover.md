@@ -25,8 +25,9 @@ earlier=b95c2dedcee4354b8c45c8d72c68fb8df00e96c3
 workspace=39af076aa5ed52a110a52414627b7a340c06759a
 git cat-file -e "$before^{commit}"
 git ls-tree "$earlier" | grep "$workspace"
-git show "$before:runtime/CHANGELOG.md"
-git show "$workspace:examples/kinetic-headline/mark.xml"
+git show "${before}:runtime/CHANGELOG.md"
+git show "${before}:runtime/hosts/electron/src/main/index.ts" | grep -F app.setName
+git show "${workspace}:examples/kinetic-headline/mark.xml"
 out=$(mktemp -d)
 git archive "$workspace" | tar -x -C "$out"
 ```
