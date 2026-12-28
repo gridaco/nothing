@@ -271,3 +271,78 @@ fn generators_and_non_linear_steps_agree_with_independent_point_queries() {
     assert_eq!(image[8][0], 0);
     assert_eq!(image[8][3], 255);
 }
+
+#[test]
+fn a_displacement_can_reach_a_distant_one_pixel_input() {
+    let mut painter = painter();
+    for x in [40000, -40000, 8_388_609] {
+        let mut graph = Graph::default();
+        let color = Operation::Flood([1., 0., 0., 1.]);
+        let source = graph
+            .push(
+                Region {
+                    min: [x, 0],
+                    max: [x + 1, 1],
+                },
+                color.clone(),
+            )
+            .unwrap();
+        let full = Region::grid(SIZE);
+        let map = graph.push(full, color).unwrap();
+        graph
+            .push(
+                full,
+                Operation::Displace {
+                    source,
+                    map,
+                    scale: [2. * x as f32, 0.],
+                    channels: [0, 3],
+                },
+            )
+            .unwrap();
+        let image = check(&mut painter, graph);
+        assert_eq!(image[0], [255, 0, 0, 255]);
+        assert!(image[1..].iter().all(|p| *p == [0; 4]));
+    }
+}
+
+#[test]
+fn straight_channels_are_bounded_after_bicubic_overshoot() {
+    let mut row = Items::default();
+    for (x, c) in [(0, color(0., 0., 1., 1.)), (1, color(1., 0., 0., 1.))] {
+        row.push(Place::HERE, drawing(rect([x, 0], [x + 1, 1]), plain(c)));
+    }
+    let mut sample = ImagePaint::new(
+        Picture::of([4, 1], row),
+        Place::scaled([2., 1.]).moved([-3.5, 0.]),
+    );
+    sample.sampling = nothing_picture::Sampling::Bicubic;
+    let mut one = Items::default();
+    one.push(Place::HERE, super::artwork::coat(sample, [1; 2]));
+    let input = Picture::of([1; 2], one);
+    let [red, _, _, alpha] = input.at([0.5; 2]);
+    assert!(red > alpha);
+    let mut m = [0.; 20];
+    m[0] = 1.;
+    m[15] = 20.;
+    m[19] = -20.;
+    let mut filters = Graph::default();
+    filters
+        .push(Region::grid([1; 2]), Operation::Matrix(Input::SOURCE, m))
+        .unwrap();
+    let image = ImageSource::Artwork(
+        Artwork {
+            picture: input,
+            filters,
+        }
+        .into(),
+    );
+    let mut items = Items::default();
+    items.push(
+        Place::HERE,
+        super::artwork::coat(ImagePaint::new(image, Place::HERE), [1; 2]),
+    );
+    let art = Picture::of([1; 2], items);
+    assert_eq!(art.at([0.5; 2]), [0.; 4]);
+    assert_eq!(paint(&mut painter(), &art, Quality::Finished), [[0; 4]]);
+}

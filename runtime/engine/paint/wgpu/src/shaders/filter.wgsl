@@ -180,7 +180,12 @@ fn displace(work: Work) -> @location(0) vec4f {
     let channels = vec2u(pair(f.start+2u));
     let delta = pair(f.start)*(vec2f(color[channels.x],color[channels.y])-0.5);
     // Round the displacement itself, with both half ties away from zero.
-    let shift_by = sign(delta)*floor(min(abs(delta),vec2f(32768.0))+0.5);
+    // Valid coordinates are within ±2^24. Larger distances cannot
+    // reach another region. Split off the fraction before rounding so
+    // adding half does not change an already integral large value.
+    let distance = min(abs(delta),vec2f(33554432.0));
+    let whole = floor(distance);
+    let shift_by = sign(delta)*(whole + step(vec2f(0.5),distance-whole));
     return read_first(f,p+vec2i(shift_by));
 }
 

@@ -18,7 +18,10 @@ fn straight(c: Shade) -> Shade {
     if c[3] <= 0. {
         return NOTHING;
     }
-    [c[0] / c[3], c[1] / c[3], c[2] / c[3], c[3]]
+    // A negative bicubic lobe can carry a color above its alpha.
+    let [r, g, b, a] = c;
+    let [r, g, b] = [r, g, b].map(|v| (v / a).min(1.));
+    [r, g, b, a]
 }
 
 fn premultiply(c: Shade) -> Shade {

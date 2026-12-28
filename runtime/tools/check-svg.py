@@ -160,7 +160,7 @@ def delta(case, size, source, result):
         for cx, cy, radius in TURNS[case]:
             distance = np.maximum(abs(xx + 0.5 - 2.5 * cx), abs(yy + 0.5 - 2.5 * cy))
             outside_turns &= distance > 2.5 * radius + 2
-    stable = error[yy, xx][flat_before & flat_after]
+    stable = error[yy, xx][flat_before & flat_after & outside_turns]
     # A frame diagnostic is separate from all full-image measurements.
     inner = error[5:-5, 5:-5] if min(size) > 10 else error
 
@@ -275,11 +275,11 @@ def classify(row):
     # A thin line is a failure even if it barely affects the average.
     if row["lost"]["isolated_alpha"] or row["isolated_outside_turns"]:
         return "review"
+    if row["flat_peak"] > 3:
+        return "review"
     if case in TURNS:
         if row["outside_turns_peak"] <= 36 and large <= 600 and mean <= 0.62:
             return "cubic_turn"
-        return "review"
-    if row["flat_peak"] > 3:
         return "review"
     if case in BINARY_EDGES:
         if reach == 0 and large <= BINARY_EDGES[case] and mean <= 0.20:
