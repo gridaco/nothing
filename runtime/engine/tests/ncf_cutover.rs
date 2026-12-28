@@ -18,7 +18,7 @@ use std::{
 };
 
 const SCENE: &str = r##"<?xml version='1.0'?>
-<scene xmlns:host='urn:n4:fixture' width='48' height='40' frame-rate='16'>
+<scene xmlns:host='urn:nothing:fixture' width='48' height='40' frame-rate='16'>
   <!-- Keep this comment and the spelling of every unrelated attribute. -->
   <shape host:label='Panel &amp; matte'>
     <rect anchor-u='0' anchor-v='0' offset-x='0' offset-y='0' width='16.00' height='12' />
@@ -404,7 +404,7 @@ fn measurement_uses_the_opened_entry_fonts_even_with_offline_media() -> Result<(
     )?;
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/fonts");
     for (folder, face) in [
-        (root, "N4GridSans.ttf"),
+        (root, "NothingGridSans.ttf"),
         (edit.as_path(), "Aileron-Black.otf"),
     ] {
         fs::write(
@@ -1874,7 +1874,7 @@ fn ncf_canvas_gesture_is_tentative_then_writes_shared_artwork_once() -> Result<(
     let art = root.join("badge.nothing");
     let timeline =
         "composition fps 16/1 size 128x96\n[0,4) V1 badge.nothing\n[4,8) V1 badge.nothing in 2\n";
-    let source = r##"<scene width='128' height='96' frame-rate='16' camera='detail' xmlns:host='urn:n4:fixture'>
+    let source = r##"<scene width='128' height='96' frame-rate='16' camera='detail' xmlns:host='urn:nothing:fixture'>
   <camera id='detail' zoom='2'/>
   <!-- This group has another origin and the selected shape has a mask. -->
   <group translate-x='3'>
@@ -2037,7 +2037,7 @@ fn ncf_overlap_marquee_and_transform_controls_use_sampled_geometry() -> Result<(
 fn live_ncf_resize_reuses_untouched_prefix_and_matches_commit() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let art = dir.path().join("resize.nothing");
-    let source = r##"<scene width="160" height="120" frame-rate="24" xmlns:host="urn:n4:test">
+    let source = r##"<scene width="160" height="120" frame-rate="24" xmlns:host="urn:nothing:test">
   <shape><rect anchor-u="0" anchor-v="0" width="160" height="120"/><fill><paint><solid color="#00FF00FF"/></paint></fill>
     <animate attributeName="opacity" fill="freeze"><key frame="0" value="0.5" ease="hold"/><key frame="1" value="1"/></animate>
   </shape>

@@ -204,7 +204,7 @@ assert [w.text for w in station] == ["East", "Bay", "Street."]
 
 A checked ID-to-position dictionary and slices matched both page
 sets. Direct opacity and span holds matched both drawings byte for
-byte. N4 sampled each frame and eight repeated requests. A and B
+byte. Nothing sampled each frame and eight repeated requests. A and B
 differed on 0–49 and matched through 71. Ending each page on its last
 word dropped only frames 24 and 25 of B. The editor wanted the idle
 line there and a blank at 50–55. Keep visibility, separators, shaping
@@ -384,7 +384,7 @@ references. A moving shot still plays.
 ## Repeat the checks
 
 Use the [installed harness](../../../sdk/python/harness/README.md) from
-`n4/`. On CPython 3.11–3.15 each dev21 environment passed 35 portable
+`runtime/`. On CPython 3.11–3.15 each dev21 environment passed 35 portable
 cases, 247 package tests and the survey of 130 callable signatures.
 On 3.13 the combined run with `--pictures --motion --preview` passed
 70 Python cases including the portable set and two Rust motion tests.
@@ -394,7 +394,7 @@ reviewed in M12D. Three earlier Station caption cases and seven writer
 comparisons also passed. The larger schedules, supplied transcripts
 and disposable edits remain local.
 
-Native checks used release N4 on Apple silicon with Avenir Next
+Native checks used release Nothing on Apple silicon with Avenir Next
 and Arial. The combined run also used the standalone NCF previewer.
 The independent authors were coding agents on this Mac. The
 [M8 artist handoff](artist-handoff.md#artist-session) remains open.
@@ -414,7 +414,7 @@ kept the opening, fade and highlight tracks. After the handoff the
 author could edit those three and the colleague's flash and interruption
 separately. Dev30 reproduced all eight captures byte for byte.
 
-On both starts, all **304** N4 picture requests matched the author's
+On both starts, all **304** Nothing picture requests matched the author's
 separately calculated stills, including backward seeks. The
 [installed example](../../../sdk/python/README.md#share-a-highlight-and-a-fade)
 shows why order matters. Adding another mint hold hid the simultaneous

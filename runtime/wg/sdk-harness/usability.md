@@ -94,7 +94,7 @@ to recovery as part of the authoring contract.
   Withdraw a hint if a valid counterexample points at the wrong track,
   control or clock. Never apply a suggested edit automatically.
 - **Ownership.** Ring 1 knows a local track and a frozen shot. A path
-  to another file does not establish its inputs. N4 checks those on
+  to another file does not establish its inputs. Nothing checks those on
   handoff. No renderer, format or domain tool changed.
 - **Names.** Keep `Scene` for working state and `Drawing` for a revision.
   Show that distinction in installed help alongside the route to the

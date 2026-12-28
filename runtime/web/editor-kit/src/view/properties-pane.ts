@@ -86,17 +86,17 @@ interface Field {
 export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, onError: (error: unknown) => void) {
   const abort = new AbortController();
   const { signal } = abort;
-  mount.classList.add('n4-properties');
+  mount.classList.add('nothing-properties');
   mount.replaceChildren();
   const header = document.createElement('div');
-  header.className = 'n4-properties-header';
+  header.className = 'nothing-properties-header';
   const title = document.createElement('span');
-  title.className = 'n4-properties-title';
+  title.className = 'nothing-properties-title';
   const kind = document.createElement('span');
-  kind.className = 'n4-properties-kind';
+  kind.className = 'nothing-properties-kind';
   header.append(title, kind);
   const body = document.createElement('fieldset');
-  body.className = 'n4-properties-list';
+  body.className = 'nothing-properties-list';
   mount.append(header, body);
 
   let key: string | undefined;
@@ -117,7 +117,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
 
   const centerPivot = document.createElement('button');
   centerPivot.type = 'button';
-  centerPivot.className = 'n4-property-point-control';
+  centerPivot.className = 'nothing-property-point-control';
   centerPivot.dataset.role = 'center-pivot';
   centerPivot.textContent = 'Center pivot';
   centerPivot.hidden = true;
@@ -126,7 +126,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
   }, { signal });
 
   const resizeFrom = document.createElement('details');
-  resizeFrom.className = 'n4-property-point-control n4-property-resize-from';
+  resizeFrom.className = 'nothing-property-point-control nothing-property-resize-from';
   resizeFrom.hidden = true;
   const resizeSummary = document.createElement('summary');
   resizeSummary.textContent = 'Resize from';
@@ -178,17 +178,17 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
 
   function row(layer: LayerRef, property: LayerProperty) {
     const element = document.createElement('div');
-    element.className = 'n4-property';
+    element.className = 'nothing-property';
     element.dataset.property = property.name;
     element.dataset.state = property.state;
     const name = document.createElement('span');
-    name.className = 'n4-property-name';
+    name.className = 'nothing-property-name';
     const label = document.createElement('span');
-    label.className = 'n4-property-label';
+    label.className = 'nothing-property-label';
     label.textContent = labelOf(property.name);
     name.append(label);
     const field = document.createElement('span');
-    field.className = 'n4-property-field';
+    field.className = 'nothing-property-field';
     element.append(name, field);
     const keys = property.keyable ? keyControls(layer, property.name, name, field) : undefined;
     /** What every kind of field shows of a row: its state and its keys. */
@@ -208,10 +208,10 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
   function keyControls(layer: LayerRef, property: string, name: HTMLElement, field: HTMLElement) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'n4-property-key';
+    button.className = 'nothing-property-key';
     button.dataset.role = 'key';
     const easing = document.createElement('select');
-    easing.className = 'n4-property-easing';
+    easing.className = 'nothing-property-easing';
     easing.dataset.role = 'easing';
     easing.setAttribute('aria-label', 'Easing of ' + labelOf(property));
     easing.title = 'How the value changes in the segment at the playhead';
@@ -277,7 +277,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
   /** One box of a field: what it holds is drawn inside it, with its letter or its unit. */
   function box() {
     const element = document.createElement('span');
-    element.className = 'n4-property-box';
+    element.className = 'nothing-property-box';
     return element;
   }
 
@@ -291,7 +291,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     input.inputMode = 'decimal';
     input.spellcheck = false;
     input.autocomplete = 'off';
-    input.className = 'n4-property-number';
+    input.className = 'nothing-property-number';
     input.setAttribute('aria-label', label);
     let value = 0;
     let drag: { id: number; x: number; start: number; run?: PropertyRun } | undefined;
@@ -399,7 +399,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
 
   function unit(text: string) {
     const element = document.createElement('span');
-    element.className = 'n4-property-unit';
+    element.className = 'nothing-property-unit';
     element.textContent = text === 'deg' ? '°' : text;
     return element;
   }
@@ -411,7 +411,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
       const letter = axis === 0 ? 'X' : 'Y';
       const number = numberInput(layer, property, labelOf(property.name) + ' ' + letter, value => withAxis(pair, axis, value));
       const tag = document.createElement('span');
-      tag.className = 'n4-property-axis';
+      tag.className = 'nothing-property-axis';
       tag.textContent = letter;
       const cell = box();
       cell.append(tag, number.input);
@@ -433,16 +433,16 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     const { element, field, show } = row(layer, property);
     const well = document.createElement('input');
     well.type = 'color';
-    well.className = 'n4-property-well';
+    well.className = 'nothing-property-well';
     well.setAttribute('aria-label', labelOf(property.name));
     const text = document.createElement('input');
     text.type = 'text';
     text.spellcheck = false;
     text.autocomplete = 'off';
-    text.className = 'n4-property-text n4-property-hex';
+    text.className = 'nothing-property-text nothing-property-hex';
     text.setAttribute('aria-label', labelOf(property.name) + ' as hexadecimal');
     const cell = box();
-    cell.classList.add('n4-property-wide');
+    cell.classList.add('nothing-property-wide');
     cell.append(well, text);
     field.append(cell);
     let value = '#000000';
@@ -493,7 +493,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     if (input instanceof HTMLInputElement) input.type = 'text';
     else input.rows = 3;
     input.spellcheck = false;
-    input.className = 'n4-property-text';
+    input.className = 'nothing-property-text';
     input.setAttribute('aria-label', labelOf(property.name));
     field.append(input);
     let value = '';
@@ -526,7 +526,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
   function choiceField(layer: LayerRef, property: LayerProperty): Field {
     const { element, field, show } = row(layer, property);
     const select = document.createElement('select');
-    select.className = 'n4-property-choice';
+    select.className = 'nothing-property-choice';
     select.setAttribute('aria-label', labelOf(property.name));
     for (const choice of property.choices ?? []) {
       const option = document.createElement('option');
@@ -557,7 +557,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
   function noteField(layer: LayerRef, property: LayerProperty): Field {
     const { element, field, show } = row(layer, property);
     const note = document.createElement('span');
-    note.className = 'n4-property-note';
+    note.className = 'nothing-property-note';
     note.textContent = property.reason ?? 'Cannot be set here';
     field.append(note);
     return { row: element, show };
@@ -583,10 +583,10 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
       if (!field) continue;
       if (section?.dataset.group !== property.group) {
         section = document.createElement('section');
-        section.className = 'n4-properties-section';
+        section.className = 'nothing-properties-section';
         section.dataset.group = property.group;
         const heading = document.createElement('h3');
-        heading.className = 'n4-properties-heading';
+        heading.className = 'nothing-properties-heading';
         heading.textContent = labelOf(property.group);
         section.append(heading);
         made.push(section);
@@ -600,7 +600,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
 
   function message(text: string) {
     const element = document.createElement('p');
-    element.className = 'n4-properties-empty';
+    element.className = 'nothing-properties-empty';
     element.textContent = text;
     body.replaceChildren(element);
     fields = new Map();

@@ -15,7 +15,7 @@ The artist receives the approved [PIP! retail project](pip.md), editable
 studio, typeface and notice, private wheel, offline guide, setup checks
 and a blank worksheet. A separate facilitator packet holds the fresh
 change order, review frames, scorecard and comparison script. Neither
-packet includes N4. Keep the working copies and results private.
+packet includes Nothing. Keep the working copies and results private.
 
 1. Observe a practicing motion designer or animator on another computer.
    Record their prior exposure, Python, OS, native build and help required.
@@ -76,7 +76,7 @@ preference nor time saved. It is a further revision of one production.
 | Control | Observation |
 | --- | --- |
 | Package identity | Two private dev19 wheels differed in the starter and guide. pip 25.3 accepted an upgrade while retaining stale instructions. Both upgraded normally to dev20. All 32 files in the two import packages match final dev19. Give each changed trial a fresh development number. |
-| Clean installs | CPython 3.11.14, 3.12.12, 3.13.11, 3.14.2 and 3.15.2 each passed 342 checks. Repeating 289 of those checks from the extracted archive outside the checkout required no N4. The wheel rebuilt byte for byte with uv 0.9.26. Both artifacts passed Twine strict checks. |
+| Clean installs | CPython 3.11.14, 3.12.12, 3.13.11, 3.14.2 and 3.15.2 each passed 342 checks. Repeating 289 of those checks from the extracted archive outside the checkout required no Nothing. The wheel rebuilt byte for byte with uv 0.9.26. Both artifacts passed Twine strict checks. |
 | Upgrade and rollback | On all five interpreters, install editor-only `0.0.1a1`, then dev18, final dev19 and dev20. Reverse the sequence. Six editor checks passed at each step. The old editor reopened the saved drawings and edited one starter shot. Python 3.9 and 3.10 refused dev20 and retained the old editor. |
 | Native checks | On Python 3.13, 45 native examples ran from the source archive and 65 parity checks ran from the repository, including 33 picture checks. Counts overlap the install checks. Python 3.12 repeated the 45 and 33 with the optimized CLI. The [project font check](../../../sdk/python/parity/test_delivery.py) used to require two checkout files from inside the archive. It now runs in repository parity, including on the reader-only path. |
 | [Stellar Parallax](coordinated-motion.md) | Both 57-file edits reproduced. Two illegal landings left no delivery. The repair matched the approved edit. Each 720-frame excerpt matched 2,521 active source addresses. All 76 strict picture requests passed. Avenir Next was installed here. Rebinding the family changed the measured width. |
@@ -103,7 +103,7 @@ the valid [later key](authoring-review.md#saved-parameter-timing). The
 development CLI has local dynamic-library dependencies. Test its
 installation and behavior on the recipient machine before relying on it.
 
-Keep [publication](../../RELEASING.md#libnothing-and-the-n4-version) a
+Keep [publication](../../RELEASING.md#libnothing-and-the-runtime-version) a
 separate decision. The package is marked private. The release tag,
 ancestry, protected publishing path and registry verification remain open.
 
@@ -111,5 +111,5 @@ ancestry, protected publishing path and registry verification remain open.
 | --- | --- |
 | dev20 wheel | `4c4dd1041788405f6b9718ee9869527437e3a0743058f665d5113283c95c96fb` |
 | dev20 source archive | `a5bd3c08d0b7a883f2ec2d46e5dd2323f2401d555a82d85cdb57ad9ac721567b` |
-| N4 debug | `210183d8bf891a63227bf3255c01c9d3fc2c3147e4e641e2bc5f4c6db1ea4877` |
-| N4 optimized | `99c747fbea6c7a547c72742bfc54c25f3f49634bdefa60d614d35563fac7c7f1` |
+| Nothing debug | `210183d8bf891a63227bf3255c01c9d3fc2c3147e4e641e2bc5f4c6db1ea4877` |
+| Nothing optimized | `99c747fbea6c7a547c72742bfc54c25f3f49634bdefa60d614d35563fac7c7f1` |

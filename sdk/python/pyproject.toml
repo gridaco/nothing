@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "libnothing"
-version = "0.9.10.dev35"
+version = "0.9.11.dev1"
 description = "Author animated .nothing scenes and editable films in Python."
 requires-python = ">=3.11"
 readme = "README.md"

@@ -1,6 +1,6 @@
 {
   "python": {
-    "version": "0.9.10.dev35",
+    "version": "0.9.11.dev1",
     "chapters": {
       "drawing": "Scenes and shapes",
       "transform": "Transforms and effects",
@@ -3308,7 +3308,7 @@
     ]
   },
   "js": {
-    "version": "0.9.10-dev.35",
+    "version": "0.9.11-dev.1",
     "chapters": {
       "drawing": "Scenes and drawing",
       "animation": "Tracks and time",

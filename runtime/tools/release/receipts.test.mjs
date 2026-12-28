@@ -24,8 +24,8 @@ test('one matching receipt per target in any arrival order', () => {
   assert.throws(() => checkReceipts(manifests, release), /duplicate candidate/);
 });
 
-test('receipts reject the previous editor and runtime coordinates', () => {
-  for (const [index, name] of [[0, '@nothing-sdk/n4-darwin-arm64'], [2, '@nothing-sdk/n4-editor']]) {
+test('receipts reject other editor and runtime coordinates', () => {
+  for (const [index, name] of [[0, '@nothing-sdk/other-darwin-arm64'], [2, '@nothing-sdk/other-editor']]) {
     const manifests = receipts();
     Object.assign(manifests[0].artifacts[index], { name, filename: tarballName(name, release.version) });
     assert.throws(() => checkReceipts(manifests, release), /Unexpected or duplicate package/);

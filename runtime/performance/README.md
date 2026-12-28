@@ -23,7 +23,12 @@ python3 -B performance/build_pair.py "$study/pair" "$BASE" "$CANDIDATE" --machin
 ```
 
 [The builder](build_pair.py) checks extracted files and modes against Git
-objects from either the current `runtime/` or the earlier `n4/` workspace.
+objects. It locates the engine workspace, library name and player target
+from each revision's Cargo manifest. Pair schema 3 stages both players
+as `nothing-player`. To repeat a comparison, build a fresh pair from the
+same commits. To inspect a schema 2 pair, use the exact builder and tools
+recorded with the run. Keep its binary names, receipts and timings intact.
+[Archived sources](../../archive/cutover.md)
 It requires clean matching shared dependencies, adds an identical
 [readback example](verify_frames.rs) and builds locked releases in sequence.
 It takes executable paths from Cargo's compiler-artifact messages, checks

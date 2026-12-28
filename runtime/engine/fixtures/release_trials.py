@@ -31,7 +31,7 @@ def main():
         parser.error("choose a new report file")
     targets = [round(first + (end - 1 - first) * i / (args.count - 1)) for i in range(args.count)]
     results = []
-    with tempfile.TemporaryDirectory(prefix="n4-release-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="nothing-release-") as scratch:
         for index, target in enumerate(targets):
             path = Path(scratch) / f"{index:02d}.json"
             command = [str(args.player.resolve()), str(args.project.resolve()), "--release-trial",

@@ -7,7 +7,7 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { confirmed, preflight, releaseChannel } from './channels.mjs';
 import { checkReceipts } from './receipts.mjs';
 import { execNpm } from './npm.mjs';
-import { executableName, hostTarget, nativeExecutables, runtimeManifest, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
+import { checkNativeFiles, hostTarget, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
 
 const runtimeRoot = resolve(import.meta.dirname, '../..');
 const registry = 'https://registry.npmjs.org';
@@ -70,15 +70,9 @@ function describePackages(directory, packages) {
         !isDeepStrictEqual(pkg.libc, native.libc ? [native.libc] : undefined)))
       throw new Error(filename + ' has incorrect OS, CPU or libc constraints');
     if (native) {
-      const files = new Set(read('tar', ['-tzf', path]).split(/\r?\n/));
-      for (const program of nativeExecutables) {
-        const member = 'package/native/' + executableName(program, native.os);
-        if (!files.has(member)) throw new Error(filename + ' is missing ' + member);
-      }
-      const obsolete = ['n4', 'n4-host', 'ffmpeg-n4-export'].map(program => executableName(program, native.os));
-      if (!files.has('package/native/' + runtimeManifest) ||
-          [...obsolete, 'n4-runtime.json'].some(file => files.has('package/native/' + file)))
-        throw new Error(filename + ' must use the canonical Nothing runtime files');
+      const files = read('tar', ['-tzf', path]).split(/\r?\n/)
+        .filter(file => file.startsWith('package/native/')).map(file => file.slice('package/'.length));
+      checkNativeFiles(files, native.os);
     }
     const bytes = readFileSync(path);
     return {
@@ -183,13 +177,13 @@ if (command === 'build') {
     ...artifacts.filter(({ name }) => name !== windows && name !== selector),
     artifacts.find(({ name }) => name === selector)];
   const states = await registryStates();
-  preflight(artifacts, states, version, process.env);
+  preflight(artifacts, states, version);
   for (const [index, artifact] of publicationOrder.entries()) {
     const { name, filename } = artifact;
     let previous = states.get(name);
     if (name === selector) {
       const current = await registryStates();
-      preflight(artifacts, current, version, process.env);
+      preflight(artifacts, current, version);
       for (const peer of publicationOrder.slice(0, index)) {
         if (!confirmed(peer, version, current.get(peer.name), states.get(peer.name)))
           throw new Error('Confirm ' + peer.name + ' in the registry before advancing ' + selector);

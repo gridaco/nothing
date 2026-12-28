@@ -97,7 +97,7 @@ const scan = args.includes('-show_frames');
 const source = basename(args.at(-1));
 const option = ${JSON.stringify(filterOption)};
 const skip = args.includes(option);
-const mode = process.env.N4_TEST_MOVIE_PROBE_MODE;
+const mode = process.env.NOTHING_TEST_MOVIE_PROBE_MODE;
 if (scan && mode === 'missing-option' && source === 'sample.mp4' && skip) {
   appendFileSync(${JSON.stringify(log)}, JSON.stringify({source, skip, incompatible: true}) + '\\n');
   console.error("Unrecognized option 'skip_loop_filter:v:0'.\\nError splitting the argument list: Option not found");
@@ -125,7 +125,7 @@ async function open(mode, staged = false, reject = false) {
   const host = spawn(executable, ['--editor', ...(staged ? ['--opening-picture'] : []), root], {
     stdio: ['pipe', 'pipe', 'inherit', 'pipe'],
     env: { ...process.env, PATH: tools + delimiter + process.env.PATH,
-      SDL_AUDIODRIVER: 'dummy', N4_TEST_MOVIE_PROBE_MODE: mode },
+      SDL_AUDIODRIVER: 'dummy', NOTHING_TEST_MOVIE_PROBE_MODE: mode },
     timeout: 30_000, killSignal: 'SIGKILL',
   });
   host.stdin.on('error', () => {});

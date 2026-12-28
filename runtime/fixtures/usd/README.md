@@ -1,6 +1,6 @@
 # OpenUSD fixture inventory
 
-The shared reader suite works offline with the small N4-authored controls below once the SDK is installed. The original stages and texture are dedicated to the public domain under [CC0 1.0](../../LICENSES/CC0-1.0.txt).
+The shared reader suite works offline with the small Nothing-authored controls below once the SDK is installed. The original stages and texture are dedicated to the public domain under [CC0 1.0](../../LICENSES/CC0-1.0.txt).
 
 | Input | What it establishes |
 | --- | --- |
@@ -8,7 +8,7 @@ The shared reader suite works offline with the small N4-authored controls below 
 | [Indexed card](seam.usda), [quadrants](quadrants.png) | Two triangles share a position with different UVs. The original 2×2 swatch is red, green, blue and half-alpha white. The color and roughness connections read it with different color and channel semantics. |
 | [Packed channels](packed-channels.usda) | A sublayer of the indexed card binds its raw texture to normal, occlusion and metallic inputs. |
 | [Enamel swatch](enamels.usda) | Three triangular faces share smooth normals across material subset boundaries. The center face has a cobalt clearcoat. |
-| Field Unit (`b95c2ded:n4/examples/field-unit/README.md`) | A product-scale, original DCC export. The integration suite checks its assembly, child pivot and addressable material slots. |
+| Field Unit (`39af076a:examples/field-unit/README.md`) | A product-scale, original DCC export. The integration suite checks its assembly, child pivot and addressable material slots. |
 
 Run `python3 fixtures/usd/seam.usdz.py` from `runtime/` before SDK-backed tests or packaging the standalone reader. The [generator](seam.usdz.py) uses Python’s standard library to build `seam.generated.usdz` from `seam.usda` and `quadrants.png`. The package retains their bytes, member paths and USDZ alignment.
 

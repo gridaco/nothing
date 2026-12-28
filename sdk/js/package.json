@@ -1,6 +1,6 @@
 {
   "name": "libnothing",
-  "version": "0.9.10-dev.35",
+  "version": "0.9.11-dev.1",
   "private": true,
   "description": "Author animated .nothing scenes in JavaScript and TypeScript and locate the native Nothing runtime.",
   "homepage": "https://nothing.graphics/docs/sdk",

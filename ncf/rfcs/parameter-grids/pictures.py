@@ -169,7 +169,7 @@ def main():
     report = {}
     for subject in ("arcade", "map"):
         report[subject] = {}
-        for renderer in (("preview", "n4") if args.native else ("preview",)):
+        for renderer in (("preview", "nothing") if args.native else ("preview",)):
             row = study(args.out, subject, renderer)
             report[subject][renderer] = row
             print(subject, renderer, {k: v for k, v in row.items() if isinstance(v, int)}, flush=True)

@@ -133,7 +133,8 @@ fn gif_and_webp_cursors_share_one_thumbnail_budget() -> Result<()> {
 #[ignore = "manual cold reverse decode with a supplied animated image"]
 fn measure_animation_reverse_reads() -> Result<()> {
     use std::time::Instant;
-    let path = std::env::var_os("N4_ANIMATION_SAMPLE").context("set N4_ANIMATION_SAMPLE")?;
+    let path =
+        std::env::var_os("NOTHING_ANIMATION_SAMPLE").context("set NOTHING_ANIMATION_SAMPLE")?;
     let path = Path::new(&path);
     let start = Instant::now();
     let animation = animation::Animation::open(path)?.context("expected animated image footage")?;

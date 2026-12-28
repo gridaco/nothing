@@ -116,7 +116,7 @@ class RetailLabel(unittest.TestCase):
             self.assertEqual([part.text for part in words], ["Fizz", "Pop"])
             return page.freeze(), [p.x for p in words], [p.along for p in riders]
 
-        self.face.write_bytes((FONTS / "N4GridSans.ttf").read_bytes())
+        self.face.write_bytes((FONTS / "NothingGridSans.ttf").read_bytes())
         old, x, along = layout(self.line("Fizz Pop"))
         original = self.picture(old)
         # Now both queries read the very same saved label and manifest.

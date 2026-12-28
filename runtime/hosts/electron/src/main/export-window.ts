@@ -52,7 +52,7 @@ export class ExportWindow {
       channel: string,
       action: (...args: unknown[]) => unknown,
     ) {
-      contents.ipc.handle('n4.export.' + channel, (event, ...args: unknown[]) => {
+      contents.ipc.handle('nothing.export.' + channel, (event, ...args: unknown[]) => {
         if (!event.senderFrame || event.senderFrame !== contents.mainFrame ||
             event.senderFrame.url !== url || (channel !== 'start' && args.length !== 0)) {
           throw new Error('Invalid export window request');
@@ -86,7 +86,7 @@ export class ExportWindow {
         throw new Error('There is no completed export to add to Media.');
       }
       startedExport = false;
-      parent.webContents.send('n4.viewer.addExportToMedia', job.path);
+      parent.webContents.send('nothing.viewer.addExportToMedia', job.path);
     });
     handle('close', () => { setImmediate(() => { if (!window.isDestroyed()) window.close(); }); });
     let readyToClose = false;

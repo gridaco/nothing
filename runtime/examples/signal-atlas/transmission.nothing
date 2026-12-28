@@ -1,4 +1,4 @@
-<scene width="960" height="540" frame-rate="24" xmlns:label="urn:n4:example-label">
+<scene width="960" height="540" frame-rate="24" xmlns:label="urn:nothing:example-label">
   <shape opacity="0.4" label:name="Status light">
     <rect anchor-u="0" anchor-v="0" offset-x="40" offset-y="33" width="12" height="12" corner-radius="6"/>
     <fill><paint><solid color="#F1713DFF"/></paint></fill>

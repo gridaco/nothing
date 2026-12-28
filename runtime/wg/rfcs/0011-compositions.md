@@ -1,6 +1,6 @@
 # RFC 0011 — One kind of composition, placed by reference
 
-The examples and migration record below use the original `composition.n4` spelling. The current filename and version migration rules are in the [composition index specification](../../../timeline/spec/README.md).
+The examples and migration record use the current `composition.timeline` spelling. The [archive](../../../archive/cutover.md) preserves the original proposal. The current filename and version migration rules are in the [composition index specification](../../../timeline/spec/README.md).
 
 **Status** — Accepted November 30, 2026 with the recommended defaults below, and implemented. All six steps of the [migration](#migration) are done. The engine, the editor, the tools, the examples and the tests use composition folders, and the reader no longer opens the older layout. [Format](../../../timeline/spec/README.md)
 
@@ -8,7 +8,7 @@ A film is a directory an agent and a person both edit as text. This proposal mak
 
 ## What does not work today
 
-N4 has three things that hold time, each with its own rules.
+Nothing has three things that hold time, each with its own rules.
 
 | Thing | Where it lives | Length of its own | Used twice | Trimmed at its use |
 | --- | --- | --- | --- | --- |
@@ -70,16 +70,16 @@ As shipped. The folder is the film:
 
 ```text
 signal-atlas/
-  composition.n4
+  composition.timeline
   survey.xml
   sounding.xml
   transmission.xml
   analysis/
-    composition.n4
+    composition.timeline
   assets/
 ```
 
-`signal-atlas/composition.n4`:
+`signal-atlas/composition.timeline`:
 
 ```text
 composition fps 24/1 size 960x540
@@ -95,7 +95,7 @@ composition fps 24/1 size 960x540
 [128,192) A1 assets/pings.wav in 128
 ```
 
-`signal-atlas/analysis/composition.n4`:
+`signal-atlas/analysis/composition.timeline`:
 
 ```text
 composition fps 24/1 size 960x540
@@ -112,7 +112,7 @@ The format's first reader is often a language model. What is measured about how 
 
 | Rule | Footing |
 | --- | --- |
-| One fixed index filename, the same at every level. `find . -name composition.n4` lists every composition. | Convention: Cargo, Kustomize, Compose |
+| One fixed index filename, the same at every level. `find . -name composition.timeline` lists every composition. | Convention: Cargo, Kustomize, Compose |
 | Every row is a unique line: an interval, a track and a name. An edit replaces one exact line. | Measured: exact search-and-replace is the most reliable edit style for capable models (Diff-XYZ; Anthropic's SWE-bench report requires a single match) |
 | Address things by name, never by line number or position. | Vendor guidance from Anthropic and OpenAI. Unity's positional overrides show the cost. |
 | Keep each index small by splitting an edit into compositions. | Vendor guidance on context size |
@@ -139,7 +139,7 @@ No benchmark was found that compares line-oriented text with YAML, JSON or XML f
 | 1 | Read a composition folder. Resolve names beside the index and by relative path. Report a missing target and a cycle. | The converted Signal Atlas renders the same bytes as today at every frame. A cycle of two compositions names both. |
 | 2 | Give a composition its own length and let a row show a window of it. | `analysis` placed twice with different in-points matches the untrimmed film at each kept frame. |
 | 3 | Resolve asset paths from the composition's own folder. | Copy `analysis` alone to an empty directory and render it as a film. |
-| 4 | Open any composition in the editor. Keep edits and history per file. | Reorder inside `analysis` from the parent film, undo, save, and check that only `analysis/composition.n4` changed. |
+| 4 | Open any composition in the editor. Keep edits and history per file. | Reorder inside `analysis` from the parent film, undo, save, and check that only `analysis/composition.timeline` changed. |
 | 5 | Convert the examples, fixtures and documents. Remove inline nesting from the reader. | No test or document names `project.proj`. |
 
 ## Decisions
@@ -148,7 +148,7 @@ The recommended column is the accepted choice. The alternatives stay recorded fo
 
 | Decision | Accepted | Alternative | What the choice costs |
 | --- | --- | --- | --- |
-| Index filename | `composition.n4`, fixed | Keep `project.proj`; or `index.n4` | A new name touches every document and test once. A generic `index` collides with other tools. |
+| Index filename | `composition.timeline`, fixed | Keep `project.proj`; or `index.timeline` | A new name touches every document and test once. A generic `index` collides with other tools. |
 | Composition name | The folder name only. The header drops the name. | A name in the header as well | Two names can disagree, as Godot's path and id can. |
 | Where leaf files live | Beside the index | Keep a `sequences/` folder per composition | A fixed subfolder is a hidden search path and lengthens every shared reference. |
 | Frame rate and size | Every index declares both. A placed composition must match its parent. | Inherit from the root; or convert at the use as FCPXML does | Declaring makes each composition openable alone. Matching defers rate conversion and fitting until an edit needs them. |
@@ -164,14 +164,14 @@ The migration keeps one strong check throughout: **the old reader stays until th
 
 | Step | Work | Check |
 | --- | --- | --- |
-| 1 · Converter | A script reads an old project and writes a new folder beside it. It never edits in place. The master becomes `composition.n4`, leaf files move beside it, and each inline nested sequence becomes a subfolder with its own index. A nested index names the leaves it uses as `../name`, so no path inside an artwork file changes. | Convert Signal Atlas and Field Unit. Read the result by eye. |
+| 1 · Converter | A script reads an old project and writes a new folder beside it. It never edits in place. The master becomes `composition.timeline`, leaf files move beside it, and each inline nested sequence becomes a subfolder with its own index. A nested index names the leaves it uses as `../name`, so no path inside an artwork file changes. | Convert Signal Atlas and Field Unit. Read the result by eye. |
 | 2 · Reader | Load a tree of indexes next to the old reader, chosen by which file the folder holds. Resolve names beside the index and by relative path. A composition gets its own length and each use shows a window of it, which clips the shots, overlays, sound and camera cuts inside. Rate and size must match the parent. Report a missing target and a cycle with paths. | Every frame of converted Signal Atlas equals the original. `analysis` placed twice with different in-points equals the untrimmed film at each kept frame. Two compositions that place each other name both. |
 | 3 · Inspection and change reports | A composition is a definition with uses. A use lists the children its window shows. A changed index damages each use over its window. The watcher observes every index. | Selective invalidation on converted Signal Atlas matches a fresh open. |
-| 4 · Editor | A scope is a composition. An edit rewrites the index of the composition being edited, so it reaches every use. A revision holds a set of files, and save, undo and conflict detection work per file. | Slide, trim and reorder inside `analysis` from the parent film. Undo, save, and check that only `analysis/composition.n4` changed. |
+| 4 · Editor | A scope is a composition. An edit rewrites the index of the composition being edited, so it reaches every use. A revision holds a set of files, and save, undo and conflict detection work per file. | Slide, trim and reorder inside `analysis` from the parent film. Undo, save, and check that only `analysis/composition.timeline` changed. |
 | 5 · Tools | The CLI, the Electron harness and the Python SDK open a composition folder. Detail names become relative paths. | `just host-test` and the SDK tests on converted projects. |
 | 6 · Cutover | Convert the examples, fixtures, tests and documents. Remove the old reader, inline nesting and the `.proj` name. | No test or document names `project.proj`. The full suites pass. |
 
-**Done.** All six steps. Converter (`b95c2ded:n4/format/migrations/convert-to-compositions.py`) · [Reader](../../engine/src/project/composition.rs) · [Row grammar and edits](../../engine/src/project/rows.rs) · Composition tests (`b95c2ded:n4/engine/tests/compositions.rs`)
+**Done.** All six steps. Converter (`39af076a:format/migrations/convert-to-compositions.py`) · [Reader](../../engine/src/project/composition.rs) · [Row grammar and edits](../../engine/src/project/rows.rs) · Composition tests (`39af076a:engine/tests/compositions.rs`)
 
 - **Same film.** Before the cutover, converted Signal Atlas matched its original at all 192 frames, in its placements and in its sound mix. After the examples were converted in place, sampled frames of Signal Atlas and Field Unit matched renders of the old layout.
 - **Reuse.** A composition placed twice shows a window of the same edit, with its overlay and camera cut where the window puts them. Any composition opens as a film, and the row edits work on its index.
@@ -179,7 +179,7 @@ The migration keeps one strong check throughout: **the old reader stays until th
 - **Inspection.** A placed composition is a definition, keyed by its path under the opened folder. It lists its uses, its length and its rows.
 - **Changes.** The watcher follows every index. A changed index damages each use over its window. After such a change, every frame of Signal Atlas matches a fresh open.
 - **Editing.** A row reached through a use is rewritten in the composition's index, so slide, trim, reorder and the V2 switch reach every use. The session holds the text of every index. Undo restores that set, each edit is written to the one index it changed, and a change on disk to any of them is read in. [Editor contract](../../spec/editor-session.md#history-and-writeback)
-- **Tools.** The command line, the sidecar, the Electron harness and the Python SDK open a composition folder. A detail is named by its path from the opened folder. The harness drags clips inside a use that shows its whole composition. Sidecar check (`b95c2ded:n4/web/editor-kit/test/native-compositions.mjs`) · [SDK tests](../../../sdk/python/parity/test_authoring.py)
+- **Tools.** The command line, the sidecar, the Electron harness and the Python SDK open a composition folder. A detail is named by its path from the opened folder. The harness drags clips inside a use that shows its whole composition. Sidecar check (`39af076a:web/editor-kit/test/native-compositions.mjs`) · [SDK tests](../../../sdk/python/parity/test_authoring.py)
 - **Cutover.** Signal Atlas and Field Unit are composition folders. The fixtures and tests were rewritten, with each indented edit as a folder of its own. The old reader, inline nesting and the `.proj` name are removed from the engine, the harness and the SDK.
 
 **What still names the old layout.** This document, the converter, the one test that feeds the converter a small film in the old layout, and the engine's message that tells the owner of such a film to convert it. The converter stays for films made before the cutover.
@@ -203,7 +203,7 @@ The change report follows the same split.
 - **A use shows another window.** The use is reported over its film range. The rows inside keep their addresses.
 - **A window change that hides or reveals a row.** The report is "unknown", and the host reads the timeline again. Picture and sound damage stay exact, because they are computed on the flattened film.
 
-A selected row names the index that states it. An agent told about a selection inside `analysis` is pointed at `analysis/composition.n4`.
+A selected row names the index that states it. An agent told about a selection inside `analysis` is pointed at `analysis/composition.timeline`.
 
 Private films are converted by their owner with the same script, into new folders. Until then they do not open.
 

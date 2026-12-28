@@ -21,7 +21,7 @@ slide through two plays. Both used the calls in the [bird](paired-authoring.md#l
 and [marker](paired-authoring.md#fit-the-second-play-exactly) briefs.
 No Python process, editor or renderer was needed to author either in JS.
 A separate Python consumer produced its own files using the installed
-wheel. N4 received both sets.
+wheel. Nothing received both sets.
 
 ## What matched
 
@@ -78,7 +78,7 @@ untyped calls and previously populated drafts in any future comparison.
 the pinned JS build, the Python wheel, the original bird and independent
 structure and native checks. A clean unpacked build reproduced the tested
 drawing bytes. Node 24.14.0, TypeScript 7.0.2, saxes 6.0.0, Python 3.13
-and Pillow 13.0.0 were used. The debug N4 CLI ran on Apple silicon.
+and Pillow 13.0.0 were used. The debug Nothing CLI ran on Apple silicon.
 Per writer, nine valid and five intentionally invalid inputs
 received the expected native check result. **331 strict frame requests**
 covered 165 per writer plus one static reference strip. Repeated visits

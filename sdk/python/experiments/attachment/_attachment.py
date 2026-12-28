@@ -13,7 +13,7 @@ from nothing.editor import ConcurrentEditError, Scene
 from ._pin_math import AttachmentError, Motion, difference, locate, plus, solve
 from ._source import Source
 
-NS = "urn:n4:mesh-point:1"
+NS = "urn:nothing:mesh-point:1"
 META = "{" + NS + "}"
 XY = ("translate-x", "translate-y")
 INTENT = ("host", "host-uv", "follower", "follower-uv", "content", "offset", "space")

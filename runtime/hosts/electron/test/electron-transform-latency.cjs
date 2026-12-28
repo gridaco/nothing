@@ -47,7 +47,7 @@ const commits = [];
 function recordTransformReplies(contents) {
   const register = contents.ipc.handle.bind(contents.ipc);
   contents.ipc.handle = (channel, handler) => {
-    if (channel !== 'n4.viewer.editor') return register(channel, handler);
+    if (channel !== 'nothing.viewer.editor') return register(channel, handler);
     register(channel, async (event, request) => {
       const reply = await handler(event, request);
       if (request?.op === 'viewportInput' && reply?.error) failures.push(reply.error);

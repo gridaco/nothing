@@ -31,7 +31,7 @@ flowchart TD
 
 ### A frame with two real editorial dependencies
 
-At project frame 76 in Signal Atlas, the inspector can reach a signal lamp four frames into its animation inside the nested sounding shot. The V1 placement and A1 soundtrack each use their own source clocks. Evaluate the same frame from a fresh open and after visiting the reprise. The parked picture and audio slice should agree. Project and inspection exercise (`b95c2ded:n4/examples/signal-atlas/README.md`)
+At project frame 76 in Signal Atlas, the inspector can reach a signal lamp four frames into its animation inside the nested sounding shot. The V1 placement and A1 soundtrack each use their own source clocks. Evaluate the same frame from a fresh open and after visiting the reprise. The parked picture and audio slice should agree. Project and inspection exercise (`39af076a:examples/signal-atlas/README.md`)
 
 ## Playback and seek
 
@@ -65,7 +65,7 @@ Start with bounded transparent Skia pixel buffers uploaded on cache miss. That m
 
 ### Native paths and mask ownership
 
-N4 keeps the authored curve and can consume it in two ways. A path layer paints a fill and stroke. A geometric mask uses the filled coverage. The receiver places its mask in its own local coordinates. An imported SVG supplies its painted alpha through the same mask input and stays one asset in the composition. The current spike paints at one pixel per project unit. [Native Path implementation and acceptance checks](native-path-spike.md)
+Nothing keeps the authored curve and can consume it in two ways. A path layer paints a fill and stroke. A geometric mask uses the filled coverage. The receiver places its mask in its own local coordinates. An imported SVG supplies its painted alpha through the same mask input and stays one asset in the composition. The current spike paints at one pixel per project unit. [Native Path implementation and acceptance checks](native-path-spike.md)
 
 Group children establish paint order. The compositor combines them on an isolated surface, runs the group effect and applies the mask once to the result. Skia's cropped path raster carries its local origin, so changing its bounds preserves the coordinates passed to WGSL. The existing dry-ink shader runs on a path, an SVG, footage and an isolated group. The creator trial uses a single contour for a group mask and a separate visible stroke. [Compositor tests](../../../engine/src/render/gpu.rs)
 
@@ -97,7 +97,7 @@ The title stays editable as copy, font, wrap width and range animation. Today Sk
 
 For lettering whose appearance reacts to footage, the compositor needs the moving picture already painted below the title in its group. A blend mode uses source and backdrop colors at the same position. A refractive title needs nearby backdrop samples and the title silhouette to delimit the treatment. To prove the distinction, move a stripe behind the lettering, then move the stripe above it. Check the letter counters, translucent edges and unaffected foreground at the same frame in preview and export. Timed grain can be reproduced from sample time and a seed. A trail intended to reproduce earlier pictures also needs those pictures at their declared times. [Compositing and blending](https://www.w3.org/TR/compositing-1/#blending) · Native backdrop implementation (`c2b8bce08:runtime/engine/src/render/gpu/backdrop.rs`)
 
-To stagger an effect by letter, retain the mapping between source text ranges and shaped glyph clusters before painting. To animate a glyph contour, request geometry from the text provider when that authoring case is demonstrated. A finished RGBA title has already combined overlapping glyphs and lost their identities. The existing range animator uses the provider's cluster mapping internally. Public project files, SDKs and plugins refer to N4 effect inputs and controls. SkSL stays private to the painter. A future text backend can supply equivalent coverage and shaped ranges while the authored effect remains intact. Text range evaluator (`c2b8bce08:runtime/engine/src/graphics/text_animation.rs`) · [Skia runtime effects](https://skia.org/docs/user/sksl/)
+To stagger an effect by letter, retain the mapping between source text ranges and shaped glyph clusters before painting. To animate a glyph contour, request geometry from the text provider when that authoring case is demonstrated. A finished RGBA title has already combined overlapping glyphs and lost their identities. The existing range animator uses the provider's cluster mapping internally. Public project files, SDKs and plugins refer to Nothing effect inputs and controls. SkSL stays private to the painter. A future text backend can supply equivalent coverage and shaped ranges while the authored effect remains intact. Text range evaluator (`c2b8bce08:runtime/engine/src/graphics/text_animation.rs`) · [Skia runtime effects](https://skia.org/docs/user/sksl/)
 
 ## First engineering tools
 

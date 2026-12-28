@@ -2,7 +2,7 @@
 
 [Stage 4 recommendation](boundary.md) · [Job audit](routes.md)
 
-Local experiments on 15 December 2026. These use existing N4 entry points,
+Local experiments on 15 December 2026. These use existing Nothing entry points,
 ordinary Python and a pinned draft helper. They measure neither a new SDK
 nor independent authors using one.
 
@@ -145,7 +145,7 @@ within each size. The opaque vector scene has no footage or fonts.
 
 | Existing entry point | 320 × 200 | 1920 × 1080 |
 | --- | ---: | ---: |
-| Six launches of [n4 render](../../cli/README.md), PNG | 555 (542–566) | 662 (654–671) |
+| Six launches of [nothing render](../../cli/README.md), PNG | 555 (542–566) | 662 (654–671) |
 | One launch with six frames, PNG | 103 (101–106) | 193 (186–197) |
 | One [preview_rgba](../../engine/examples/preview_rgba.rs) batch | 93 (87–100) | 116 (112–124) |
 | Fresh [home preview worker](../../hosts/sidecar/src/home_preview.rs), six serial requests | 102 (99–105) | 128 (123–135) |
@@ -174,16 +174,13 @@ and transport. The PNG route adds file and codec work. A revisit time
 cannot establish a cache hit. No process was retained across trials.
 
 **Measurement conditions.** Private build from 15 December 2026 on a Mac
-with Apple silicon. Rebuild the CLI, host and probe together in `n4/`.
+with Apple silicon. The CLI, host and probe were built together with the
+Skia GPU painter enabled. See the [archive](../../../archive/cutover.md)
+for the original build command and renderer override.
 Background activity was uncontrolled.
 
-```sh
-cargo build --locked --offline --release -p n4-engine \
-  --features host-audio,native-decode --bin n4 --bin n4-host --example preview_rgba
-export N4_SKIA_GPU=1 SDL_AUDIODRIVER=dummy
-```
 
-**Installation evidence.** The release `n4-host` alone was
+**Installation evidence.** The release sidecar alone was
 41,416,736 bytes and linked FFmpeg and SDL libraries. This
 describes a development binary. A Python-only authoring install should
 avoid those dependencies for J02 and J13. A runtime distribution would

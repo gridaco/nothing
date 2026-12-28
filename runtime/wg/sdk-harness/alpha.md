@@ -4,7 +4,7 @@
 
 This M4A record refers to the original trial archives. For the current
 build, use the [M4B compatibility decision](compatibility.md) and
-[version checks](../../RELEASING.md#libnothing-and-the-n4-version).
+[version checks](../../RELEASING.md#libnothing-and-the-runtime-version).
 
 Install the local wheel with Python 3.11 or newer in a fresh environment.
 The [package guide](../../../sdk/python/README.md) is also available in the
@@ -16,7 +16,7 @@ python -m nothing > short.py
 python short.py
 ```
 
-Open `on-my-way/composition.timeline` in N4. Move `cut` in the script to
+Open `on-my-way/composition.timeline` in Nothing. Move `cut` in the script to
 36, choose a new output directory and build again. The two drawings
 stay byte-identical. The punchline lands half a second earlier.
 
@@ -26,10 +26,10 @@ stay byte-identical. The punchline lands half a second earlier.
 | --- | --- | --- |
 | Make and revise a drawing | `nothing.Scene` and `nothing.Drawing` | Python alone. Freeze a revision, then save its NCF bytes. |
 | Request a computed sample | `nothing.Source` | Exact local seconds. The author supplies the function, outside tools, state, caching and replay. |
-| Preview a drawing | `nothing.render` | A separate N4 CLI, Metal and the required host fonts. Returns an ordered batch of PNG bytes. |
-| Assemble and deliver a film | [Printed example](../../../sdk/python/src/nothing/_example.py) | The script writes two timeline rows. N4 reads the film and exports with FFmpeg. |
+| Preview a drawing | `nothing.render` | A separate Nothing CLI, Metal and the required host fonts. Returns an ordered batch of PNG bytes. |
+| Assemble and deliver a film | [Printed example](../../../sdk/python/src/nothing/_example.py) | The script writes two timeline rows. Nothing reads the film and exports with FFmpeg. |
 | Try visibility and timed words | [`nothing.recipes`](../../../sdk/python/src/nothing/recipes.py) | Experimental. `during`, `Word`, `pages` and `cue` emit ordinary groups and spans or partition Python data. |
-| Edit an existing project | [`from n4 import Project`](../../../sdk/python/README.md) | Native CLI and POSIX locking. The editor stays independent of drawing construction. |
+| Edit an existing project | [`from nothing.editor import Project`](../../../sdk/python/README.md) | Native CLI and POSIX locking. The editor stays independent of drawing construction. |
 
 The [M3 reader](runtime.md) remains a private experiment outside the
 wheel. No native code loads on `import nothing`. The timing helpers share
@@ -71,8 +71,8 @@ This is one additional production and one revision.
 ## Upgrade and rollback
 
 The [earlier distribution](https://pypi.org/project/libnothing/0.0.1a1/)
-already owns the `n4` import. The original alpha built both modules into
-one wheel through a relative link to `n4-authoring`. Both archives
+already owns the earlier editor import. The original alpha built both modules into
+one wheel through a relative link to the checkout editor. Both archives
 contained ordinary files, including the earlier wheel's identical editor.
 The [current SDK](../../../sdk/README.md) uses `nothing.editor` instead.
 Keep each historical wheel and its matching callers in a separate environment.
@@ -86,7 +86,7 @@ untested and falls below the new minimum.
 
 ## Build and verify
 
-From `n4/`, use uv 0.9.26 and a fresh destination. Build the source
+From `runtime/`, use uv 0.9.26 and a fresh destination. Build the source
 archive first and let uv build the wheel from it in the same invocation.
 
 ```sh
@@ -104,8 +104,8 @@ src=libnothing-0.1.0a1
 "$py" -IB -m unittest discover -s "$src/examples" -p test_recipes.py
 ```
 
-For the native cases use an editor-enabled N4 CLI on Apple Silicon with
-Metal, Arial and FFmpeg. Set `N4_BIN` to its absolute path.
+For the native cases use an editor-enabled Nothing CLI on Apple Silicon with
+Metal, Arial and FFmpeg. Set `NOTHING_BIN` to its absolute path.
 
 ```sh
 SDL_AUDIODRIVER=dummy "$py" -IB -m unittest discover -s "$src/examples" -p test_native.py

@@ -10,8 +10,8 @@ Approval covers the five [listed formats](../../spec/still-images.md#resource-an
 
 | Review on 2026-12-14 | Result |
 | --- | --- |
-| Three scenes and their edits | All 140 expectations passed in preview and in each N4 mode tested on an Apple M2 Pro. N4 used headless CPU, CPU artwork on Metal and GPU artwork on Metal. |
-| Four complete frames, preview against strict N4 | Of 118,272 pixels, 117,414 matched exactly. Only the stretched postcard at frame 8 differed, by at most one 8-bit level per channel in 858 pixels. |
+| Three scenes and their edits | All 140 expectations passed in preview and in each Nothing mode tested on an Apple M2 Pro. Nothing used headless CPU, CPU artwork on Metal and GPU artwork on Metal. |
+| Four complete frames, preview against strict Nothing | Of 118,272 pixels, 117,414 matched exactly. Only the stretched postcard at frame 8 differed, by at most one 8-bit level per channel in 858 pixels. |
 | [Arcade](../../../runtime/docs/arcade-webp.md), 30 painted layers | Each reader matched its own earlier PNG output on all 96 frames. Lossless WebP matched that output on all 96 frames and saved 34.2% of texture bytes. Lossy WebP preserved alpha and changed RGB. |
 
 ## What to look for

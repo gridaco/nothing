@@ -4,13 +4,13 @@ A creator can park on a frame, save an external edit and see the affected portio
 
 ## The demo to record
 
-Copy Signal Atlas (`b95c2ded:n4/examples/signal-atlas/README.md`) into a working directory. Open it in the viewer and park at frame 42. In `survey.xml`, add `<rgb-grade gain="1 1 0.65"/>` to the image named **Synthetic bathymetry** and save. The preview changes under the parked playhead. The viewer briefly outlines the survey at both ends of the timeline. Its middle shot stays clear.
+Copy Signal Atlas (`39af076a:examples/signal-atlas/README.md`) into a working directory. Open it in the viewer and park at frame 42. In `survey.xml`, add `<rgb-grade gain="1 1 0.65"/>` to the image named **Synthetic bathymetry** and save. The preview changes under the parked playhead. The viewer briefly outlines the survey at both ends of the timeline. Its middle shot stays clear.
 
-In `composition.timeline`, change the reprise's touching camera boundaries from 12 to 13. Only film frame 140 changes view. Save again with only a whitespace edit. The viewer should preserve existing 2D thumbnails and show no change cue. Runnable regression (`b95c2ded:n4/web/editor-kit/test/selective-invalidation.mjs`)
+In `composition.timeline`, change the reprise's touching camera boundaries from 12 to 13. Only film frame 140 changes view. Save again with only a whitespace edit. The viewer should preserve existing 2D thumbnails and show no change cue. Runnable regression (`39af076a:web/editor-kit/test/selective-invalidation.mjs`)
 
 ## What the engine reports
 
-Blender’s Video Sequence Editor follows a changed strip to dependent effects and invalidates the final-image cache over the resulting film interval. It also has separate calls for source-image and thumbnail caches. N4 borrows the distinction between an edit’s effect on the timeline and the particular cached outputs that depend on it. Shared definitions in N4 can affect disjoint placements, so its revision contract preserves the gap between uses. [Blender VSE strip relations](https://github.com/blender/blender/blob/main/source/blender/sequencer/intern/strip_relations.cc)
+Blender’s Video Sequence Editor follows a changed strip to dependent effects and invalidates the final-image cache over the resulting film interval. It also has separate calls for source-image and thumbnail caches. Nothing borrows the distinction between an edit’s effect on the timeline and the particular cached outputs that depend on it. Shared definitions in Nothing can affect disjoint placements, so its revision contract preserves the gap between uses. [Blender VSE strip relations](https://github.com/blender/blender/blob/main/source/blender/sequencer/intern/strip_relations.cc)
 
 An accepted reopen reports the old and new revision and the potential damage to each output. The evaluator compares validated projects and the identities of the resources they read. Changing a shared picture can produce multiple disjoint film intervals. An audio range includes each project frame containing an affected sample. Uncertain dependencies expand the scope conservatively. The watcher signals a possible change earlier in this process. Root track visibility edits already use the same damage evaluator. [Session contract](../../../spec/editor-session.md)
 
@@ -31,7 +31,7 @@ Thumbnail reuse has its own evidence because a clip tile has a different input s
 ## Current proof and remaining work
 
 1. **Correct reload.** The headless session and viewer share the full-rebuild baseline. A revision switch carries the inspection snapshot and parked picture together. Rejected candidates retain the accepted revision and report a diagnostic. Use this baseline as the oracle when introducing partial invalidation. [Host contract](../../rfcs/0007-electron-host-kit.md)
-2. **Exercise selective reuse.** Run `just test-invalidation`. Signal Atlas changes a shared grade, mutes the reprise and rolls a camera cut. The test warms pictures, reopens the edited project and compares work counters, waveform peaks and pixel hashes with independent fresh opens. A malformed save keeps the prior revision available. A formatting edit produces empty damage for this film. Headless trial (`b95c2ded:n4/web/editor-kit/test/selective-invalidation.mjs`)
+2. **Exercise selective reuse.** Run `just test-invalidation`. Signal Atlas changes a shared grade, mutes the reprise and rolls a camera cut. The test warms pictures, reopens the edited project and compares work counters, waveform peaks and pixel hashes with independent fresh opens. A malformed save keeps the prior revision available. A formatting edit produces empty damage for this film. Headless trial (`39af076a:web/editor-kit/test/selective-invalidation.mjs`)
 3. **Show the changed placements.** The timeline consumes the occurrence intervals and thumbnail damage from the accepted revision. Node tests cover the ranges shown for each placement and cache reuse. Identifying the exact layer or property within an affected occurrence remains an editor milestone. [Timeline model](../../../web/editor-kit/test/timeline.test.ts) · [Thumbnail cache](../../../web/editor-kit/test/thumbnail-cache.test.ts)
 
 ## Headless regression fixtures
@@ -48,7 +48,7 @@ Compare the reloaded revision with a fresh open at matching quality. Check the c
 
 ## How film damage differs from browser damage
 
-Chromium distinguishes paint invalidation, raster invalidation and compositor damage. A layer move can expose old screen space and cover new space while its content texture remains reusable. DevTools paint flashing exposes actual repaints. Premiere’s render bars show preview readiness. N4's timeline cue identifies the portions of the film an accepted edit can affect. [Chromium compositor](https://chromium.googlesource.com/chromium/src/+/main/docs/how_cc_works.md) · [Chrome paint flashing](https://developer.chrome.com/docs/devtools/rendering/performance/) · [Premiere render bars](https://helpx.adobe.com/ie/premiere/desktop/render-and-export/render-sequences-for-playback/render-a-section-of-a-sequence.html)
+Chromium distinguishes paint invalidation, raster invalidation and compositor damage. A layer move can expose old screen space and cover new space while its content texture remains reusable. DevTools paint flashing exposes actual repaints. Premiere’s render bars show preview readiness. Nothing's timeline cue identifies the portions of the film an accepted edit can affect. [Chromium compositor](https://chromium.googlesource.com/chromium/src/+/main/docs/how_cc_works.md) · [Chrome paint flashing](https://developer.chrome.com/docs/devtools/rendering/performance/) · [Premiere render bars](https://helpx.adobe.com/ie/premiere/desktop/render-and-export/render-sequences-for-playback/render-a-section-of-a-sequence.html)
 
 | Film-specific concern | Consequence for damage |
 |---|---|

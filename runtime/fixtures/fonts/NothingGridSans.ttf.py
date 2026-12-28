@@ -1,4 +1,4 @@
-"""Rebuild N4 Grid Sans with fontTools. All stroke drawings below are original. CC0-1.0."""
+"""Rebuild Nothing Grid Sans with fontTools. All stroke drawings below are original. CC0-1.0."""
 from math import hypot
 from pathlib import Path
 
@@ -71,7 +71,7 @@ def contours(drawing, x_offset=0):
             polygons.append([(round(a),round(b)) for a,b in corners])
     return polygons
 
-def build(drawings, path, family="N4 Grid Sans", postscript="N4GridSans"):
+def build(drawings, path, family="Nothing Grid Sans", postscript="NothingGridSans"):
     outlines = {".notdef": contours("0802424808 0842"), "space": []}
     advances = {".notdef": 570, "space": 265}
     cmap = {32: "space"}
@@ -124,4 +124,4 @@ def build(drawings, path, family="N4 Grid Sans", postscript="N4GridSans"):
     font.save(path)
 
 if __name__ == "__main__":
-    build(DRAWINGS, Path(__file__).with_name("N4GridSans.generated.ttf"))
+    build(DRAWINGS, Path(__file__).with_name("NothingGridSans.generated.ttf"))

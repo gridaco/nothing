@@ -20,7 +20,7 @@ A title sits against the right edge of the canvas. A badge follows it. Then four
 | Blender | Object origin, parent with a hidden inverse matrix, and an ordered constraint stack with influence. | Any object. | A dependency graph. | Constraints are transforms. | Influence and targets are keyable. |
 | After Effects | Anchor point, position, scale, rotation, and a parent link. | One parent layer. | Matrix composition. | The same thing. | Every transform property keys. |
 | Grida layout draft | Proposed: anchors with flex and grid, in four levels. | Level 1 the parent. Level 4 any node. | Not specified. | Not specified. | Not specified. |
-| N4 `<text-anchor>` | A sibling's name and one of two measured points. The attached layer's `position` becomes an offset. | A sibling text with a fixed local layout. | Once per accepted revision. | The target may not have one. | The target may not animate. |
+| Nothing `<text-anchor>` | A sibling's name and one of two measured points. The attached layer's `position` becomes an offset. | A sibling text with a fixed local layout. | Once per accepted revision. | The target may not have one. | The target may not animate. |
 
 ## What each one teaches
 
@@ -46,7 +46,7 @@ A title sits against the right edge of the canvas. A badge follows it. Then four
 
 **The earlier Grida layout draft.** It argues for anchors as the base of a combined anchor, flex and grid model, names the Figma duplication ("the schema does not contain 'right is 10' but rather the current state x"), and stages sibling anchors as the last of four levels. It specifies no syntax, no resolution order and no rule for transforms. This proposal is a concrete answer to its levels 1, 2 and 4, and argues below that level 3 can wait. *Read:* [`docs/wg/feat-layout/index.md`](../../../docs/wg/feat-layout/index.md).
 
-**Earlier N4 authoring.** N4 already needed this once. `<text-anchor target="Major" point="last-line-right-baseline"/>` attaches a group to a measured point of a sibling text, and the group's `position` becomes an offset from it. The engine requires the target to have "a fixed local layout" and says to "place shared motion on its parent". Positions resolve once per revision and round to whole pixels. RFC 0012 separately records that "centring a text needs an alignment property of its own" and allows a pivot as a share of the box. *Read:* in the N4 repository (gridaco/n4), `engine/src/graphics/text_layout.rs`, `wg/rfcs/0012-authoring-model.md` and Kinetic Headline source (`b95c2ded:n4/examples/kinetic-headline/version.xml`).
+**Earlier native authoring.** Kinetic Headline needed a similar constraint. `<text-anchor target="Major" point="last-line-right-baseline"/>` attaches a group to a measured point of a sibling text, and the group's `position` becomes an offset from it. The engine requires the target to have "a fixed local layout" and says to "place shared motion on its parent". Positions resolve once per revision and round to whole pixels. RFC 0012 separately records that "centring a text needs an alignment property of its own" and allows a pivot as a share of the box. See the [earlier runtime tree](../../../archive/cutover.md), `39af076a:engine/src/graphics/text_layout.rs`, [RFC 0012](../../../runtime/wg/rfcs/0012-authoring-model.md) and the Kinetic Headline source (`39af076a:examples/kinetic-headline/version.xml`).
 
 ## What they agree on
 
@@ -71,16 +71,16 @@ An importer needs these. Each row is one statement elsewhere and the pin that sa
 | Qt: `anchors.left: t.right; anchors.leftMargin: 12` | `left="t.right 12"` |
 | Android: `layout_constraintStart_toEndOf="@id/t"` with `layout_marginStart="12dp"` | `left="t.right 12"` |
 | Android: opposing constraints on a view with its own size | `left="a.right" right="b.left"` |
-| N4: `<text-anchor target="t" point="last-line-right-baseline"/>` with `position="34 0"` | `left="t.right 34" baseline="t"`, for a one-line target |
+| Nothing: `<text-anchor target="t" point="last-line-right-baseline"/>` with `position="34 0"` | `left="t.right 34" baseline="t"`, for a one-line target |
 
-[Case 25](cases/25-figma-constraints.nothing) runs the five Figma rows against a frame whose width is keyed. [Case 19](cases/19-n4-numeral.nothing) runs the N4 row.
+[Case 25](cases/25-figma-constraints.nothing) runs the five Figma rows against a frame whose width is keyed. [Case 19](cases/19-kinetic-numeral.nothing) runs the Nothing row.
 
 ## Where they disagree, and what this proposal takes
 
 | Question | The precedents | Taken here |
 | --- | --- | --- |
 | Two opposing edges on something with its own size | CSS keeps the start edge. Android centers it. Qt, Figma, Unity and Godot resize it. | Resize when the size is omitted. Otherwise center. Both are stated in the source, so neither is a conflict. |
-| A reference that does not resolve | CSS treats the declaration as invalid. Qt warns. Android draws at the origin. N4 rejects the revision. | The pin is ignored and reported. Everything else resolves. |
+| A reference that does not resolve | CSS treats the declaration as invalid. Qt warns. Android draws at the origin. Nothing rejects the revision. | The pin is ignored and reported. Everything else resolves. |
 | A cycle | CSS cannot express one. Qt warns at run time. Android and Blender forbid or lag. | Every pin on the cycle is ignored, so the answer does not depend on which was read first. |
 | Paint order and layout order | CSS ties them for positioned siblings. The others do not. | Independent. A plate can precede the label it fits. |
 | A group that only groups | Figma constraints skip it. CSS skips ancestors that are not positioned, and makes a positioned one the containing block whatever its size. Rive groups "do not participate". | A group without a size is never the parent, pinned or not. The first design followed CSS here, and a pinned group with no size collapsed the children that were pinned to it. |

@@ -24,7 +24,7 @@ An independent coding agent on the same Mac predicted all six source
 frames for requests 0, 7, 0 before receiving the drawing. Its first
 import used the distribution name. Installed metadata led to `nothing`.
 Its timeline matched [both indexes](../../../sdk/python/experiments/swing_pair/cases.py)
-byte for byte. The agent used the public wheel and `n4 inspect`.
+byte for byte. The agent used the public wheel and `nothing inspect`.
 
 ```python
 from nothing.timeline import Timeline

@@ -83,7 +83,7 @@ The [maintained edit](../../../sdk/python/harness/test_route.py) reproduced
 all three westbound drawings byte for byte. The [picture comparison](../../../sdk/python/harness/pictures.py)
 sets the expected position independently at every frame, then seeks
 back. The outbound and three return drawings matched all 72 strict
-N4 samples. The harness keeps the three returns.
+Nothing samples. The harness keeps the three returns.
 
 ## Where the guidance helped
 
@@ -253,7 +253,7 @@ and retry to survive before changing all affected producers.
 | Job | Accepted today | Limit to make visible |
 | --- | --- | --- |
 | Author a drawing or supply point data | Lists and tuples, including ordinary replayable subclasses. Use list or tuple rows of the required arity. | No implicit stream reads. Preserve order and take values at the call. Scalar ease and color strings remain scalars. |
-| Request frames with `Source.request` or `render` | Ordered integer sequences, including `range`, `UserList`, `deque` and an integer array. | Reject text, binary views, unordered inputs and ordinary iterators. Validate the batch before sampling. Preserve duplicates. Rendering also checks the drawing and needs N4. |
+| Request frames with `Source.request` or `render` | Ordered integer sequences, including `range`, `UserList`, `deque` and an integer array. | Reject text, binary views, unordered inputs and ordinary iterators. Validate the batch before sampling. Preserve duplicates. Rendering also checks the drawing and needs Nothing. |
 | Build an exposure sheet or partition words | `Sheet` and `pages` deliberately accept ordered iterables. | An iterator can be consumed on error. A bad second duration left a third exposure unread. `pages` had already collected all words before reporting overlap at word two. Save the input first for retry. |
 
 A producer probe checked 19 argument positions spanning geometry, point
@@ -307,7 +307,7 @@ damaged = page.freeze()
 ```
 
 The original length is three, the encoded length two. The attachment
-to vertex 2 is stranded. N4 `check` succeeded. Strict rendering failed
+to vertex 2 is stranded. Nothing `check` succeeded. Strict rendering failed
 at frame 0 and standalone preview diagnosed the missing vertex. Retrying
 with the original three points failed because the live contour now has
 two. In a separate scene, passing a partially read two-key cursor to
@@ -361,7 +361,7 @@ code. Preserve the intentional iterable consumers.
 
 On dev21 the [survey](../../../sdk/python/experiments/inspect_surface.py),
 33 portable cases and 247 package tests passed on each CPython 3.11–3.15.
-The combined 3.13 run passed 61 Python cases, including N4 and standalone
+The combined 3.13 run passed 61 Python cases, including Nothing and standalone
 NCF preview on Apple silicon, plus two Rust tests. Only the
 representative caller, picture checks and signature survey stay in the
 development harness. The alternative stubs, larger matrices, rendered
@@ -381,7 +381,7 @@ never meant to install.
 | Operation | How to supply a reusable value | Recovery |
 | --- | --- | --- |
 | Draw, measure, animate or bind | Lists or tuples for batches and fixed rows. Copy a finite wrapper with `list(rows)`. For iterator pairs use `[(x, y) for x, y in rows]`. JS takes arrays and array pairs. | Keep a complete copy for retry. A bad value names its zero-based slot, for example `points[2].y`. An invalid last key reports the two addresses before any suggestion to overlap. |
-| Request samples or render | Ordered frame sequences including `range`, `UserList`, `deque` and integer arrays. | Validate indices before the first callback or process launch. Repeated indices and backward seeks stay in order. N4 still checks playback. |
+| Request samples or render | Ordered frame sequences including `range`, `UserList`, `deque` and integer arrays. | Validate indices before the first callback or process launch. Repeated indices and backward seeks stay in order. Nothing still checks playback. |
 | Exposures and words | Keep the ordered streams accepted by `Sheet` and `pages`. Each exposure row must itself be a pair. | Save a stream first if you will retry. Reading words can exhaust it before a later failure. Use reusable sequences for [extra entries](delivery-review.md#m13e-results) and [caption breaks](library-helpers.md#m13f-results). |
 
 The private [Python](../../../sdk/python/src/nothing/_batches.py) and

@@ -2,6 +2,9 @@
 # Build the pinned Cycles bundle for cycles-rs on Apple Silicon macOS.
 # Needs Xcode, Git, Git LFS, Ninja, CMake, and Python 3. Downloads about 2.6 GB.
 set -euo pipefail
+# An SDK directory on the host's link path can give the standalone bridge
+# an unresolvable dependency on a private copy of libc++.
+unset LIBRARY_PATH
 if [[ "$(uname -s)-$(uname -m)" != Darwin-arm64 ]]; then
   echo "Cycles provisioning requires macOS arm64" >&2
   exit 1
@@ -37,7 +40,7 @@ for patch in "$crate"/patches/*.patch; do
   git -C cycles apply --reverse --check "$patch" 2>/dev/null || git -C cycles apply "$patch"
 done
 cmake -S cycles -B cycles-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_INSTALL_PREFIX="$install" -DN4_BRIDGE_DIR="$crate/native" \
+  -DCMAKE_INSTALL_PREFIX="$install" -DCYCLES_RS_BRIDGE_DIR="$crate/native" \
   -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
   -DWITH_CYCLES_USD=OFF -DWITH_CYCLES_HYDRA_RENDER_DELEGATE=OFF -DWITH_CYCLES_ALEMBIC=OFF \
   -DWITH_CYCLES_OSL=OFF -DWITH_CYCLES_OPENVDB=OFF -DWITH_CYCLES_NANOVDB=OFF -DWITH_CYCLES_OPENSUBDIV=OFF
@@ -67,10 +70,13 @@ cmake -S tiff -B tiff-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_
   -Dtiff-tools=OFF -Dtiff-contrib=OFF -Dtiff-tests=OFF -Dtiff-docs=OFF -Dwebp=OFF -Dzstd=OFF -Dlzma=OFF -Djbig=OFF \
   -Dlerc=OFF -Dlibdeflate=OFF -Djpeg=OFF -Dold-jpeg=OFF -Djpeg12=OFF -Dzlib=ON -Dcxx=OFF
 cmake --build tiff-build --target install
+# A CMake prefix shared with OpenUSD can offer a dynamic JPEG target. Use
+# the bundle's static archive even when that package is discoverable.
 cmake -S oiio -B oiio-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$work/oiio-install" \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DCMAKE_CXX_STANDARD=20 -DCMAKE_FIND_FRAMEWORK=NEVER \
   -DCMAKE_IGNORE_PREFIX_PATH="/opt/homebrew;/usr/local" \
   -DCMAKE_PREFIX_PATH="$libraries/imath;$libraries/openexr;$libraries/opencolorio;$libraries/tbb;$libraries/fmt;$libraries/jpeg;$libraries/png;$libraries/zstd;$libraries/openjph" \
+  -DCMAKE_DISABLE_FIND_PACKAGE_libjpeg-turbo=ON \
   -DJPEG_LIBRARY="$libraries/jpeg/lib/libjpeg.a" -DJPEG_INCLUDE_DIR="$libraries/jpeg/include" -DTIFF_ROOT="$work/tiff-install" \
   -DBUILD_SHARED_LIBS=ON -DOIIO_BUILD_TOOLS=OFF -DOIIO_BUILD_TESTS=OFF -DBUILD_TESTING=OFF -DUSE_PYTHON=OFF -DUSE_QT=OFF \
   -DBUILD_DOCS=OFF -DINSTALL_DOCS=OFF -DSTOP_ON_WARNING=OFF \
@@ -88,7 +94,7 @@ chmod u+w "$oiio" "$oiio_util"
 install_name_tool -id @rpath/libOpenImageIO.dylib \
   -change @rpath/libOpenImageIO_Util.3.1.dylib @rpath/libOpenImageIO_Util.dylib "$oiio"
 install_name_tool -id @rpath/libOpenImageIO_Util.dylib "$oiio_util"
-codesign -f -s - "$bundle/libn4cycles.dylib" "$oiio" "$oiio_util"
+codesign -f -s - "$bundle/libcycles_rs.dylib" "$oiio" "$oiio_util"
 cp tiff/LICENSE.md "$bundle/license/libtiff-LICENSE.md"
 cp oiio/LICENSE.md "$bundle/license/OpenImageIO-LICENSE.md"
 if [ -f oiio-build/deps/Robinmap/LICENSE ]; then

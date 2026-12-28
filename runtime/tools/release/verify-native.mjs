@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { hash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { executableName, nativeExecutables, runtimeManifest, targets } from './targets.mjs';
+import { checkNativeFiles, executableName, runtimeManifest, targets } from './targets.mjs';
 
 const buildTargets = {
   'darwin-arm64': ['aarch64-apple-darwin', 'minimumMacOS'],
@@ -68,15 +68,9 @@ export function verifyNative(runtime, { packageDirectory, target, version, ffmpe
 
   const files = new Map();
   installedFiles(root, 'native', files);
+  checkNativeFiles(files.keys(), os);
   // The packager writes this descriptor after recording the binaries and libraries.
   files.delete('native/' + runtimeManifest);
-  for (const name of nativeExecutables) {
-    const path = 'native/' + executableName(name, os);
-    assert(files.has(path), `Missing native executable: ${path}`);
-  }
-  const retired = ['n4', 'n4-host', 'ffmpeg-n4-export'].map(name => executableName(name, os));
-  for (const name of [...retired, 'n4-runtime.json'])
-    assert(!files.has('native/' + name), `Unexpected retired runtime file: ${name}`);
   const closure = readMetadata(join(root, 'native-closure.json'));
   for (const { path, bytes, sha256, architecture } of closure) {
     const file = files.get(path);

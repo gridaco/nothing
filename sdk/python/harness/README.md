@@ -80,7 +80,7 @@ NCF_PREVIEW_BIN="$PWD/../ncf/target/release/ncf-preview" python -IB ../sdk/pytho
 ```
 
 The [portable workflow](../../../.github/workflows/check-libnothing-parity.yml)
-runs the default cases. The [Nothing workflow](../../../.github/workflows/n4-ci.yml)
+runs the default cases. The [Nothing workflow](../../../.github/workflows/runtime-ci.yml)
 adds the pictures on Metal. Run the numeric option locally when changing
 evaluation and the preview option when comparing readers. Combine the
 flags to run all three. These cases need no Blender install, supplied

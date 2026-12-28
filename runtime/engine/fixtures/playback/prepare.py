@@ -35,7 +35,7 @@ def prepare(dest):
             expr = f"0.15*sin(2*PI*{freq}*t)*lt(mod(t+{offset}\\,1)\\,0.04)"
             ffmpeg("-f", "lavfi", "-i", f"aevalsrc={expr}:s=48000:d=120", "-ac", "2",
                    "-c:a", "pcm_s16le", root / f"{name}.wav")
-        shutil.copyfile(Path(__file__).resolve().parents[3] / "fixtures/fonts/N4GridSans.generated.ttf", root / "font.ttf")
+        shutil.copyfile(Path(__file__).resolve().parents[3] / "fixtures/fonts/NothingGridSans.generated.ttf", root / "font.ttf")
         project = {"size": [1920, 1080], "fps": [30, 1],
                    "shots": [{"source": "long-gop.mp4", "source_in": 0, "duration": 3600}],
                    "title": {"text": "Native playback", "font": "font.ttf", "font_size": 56,

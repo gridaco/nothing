@@ -103,12 +103,12 @@ Four probes per sample bracket both edges.
 
 For each recipe the 3 × 3 grid has 25 samples and the 3 × 3 × 2 grid
 has 75. Repeating both after the edit gives 400 samples in total.
-The preview and N4 headless CPU each passed 1,600 probes. These counts
+The preview and Nothing headless CPU each passed 1,600 probes. These counts
 are separate from format conformance.
 
 The preview compared 17 portrait frames including a return across the
 cell interior. The two original encodings rendered identical PNGs there.
-N4 headless CPU compared 594 two-by-two pixel blocks across the face,
+Nothing headless CPU compared 594 two-by-two pixel blocks across the face,
 mouth and hair at each of frames 0–95 and again at 72. The two encodings
 and the host grin agreed with the reference throughout. The diagonal
 edit changed frames 9–23 and 69–95, the neutral edit changed 0–7 and

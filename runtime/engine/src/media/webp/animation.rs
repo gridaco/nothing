@@ -121,7 +121,7 @@ impl Animation {
     fn cursor(self: &Arc<Self>) -> Result<AnimationCursor> {
         // SAFETY: self.bytes is immutable and the cursor retains the Arc until deletion.
         let decoder = unsafe {
-            n4_webp_animation_open(
+            nothing_webp_animation_open(
                 self.bytes.as_ptr(),
                 self.bytes.len(),
                 self.size[0],
@@ -202,7 +202,7 @@ fn next_chunk<'a>(remaining: &mut &'a [u8]) -> Result<(&'a [u8], &'a [u8])> {
 }
 
 unsafe extern "C" {
-    fn n4_webp_animation_open(
+    fn nothing_webp_animation_open(
         bytes: *const u8,
         len: usize,
         w: u32,

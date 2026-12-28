@@ -112,7 +112,7 @@ def run(folder):
 def compare(folder, readers):
     from experiments.attachment import pictures
     orders = {"triangle": triangle.FRAMES, "map": map_case.FRAMES}
-    if set(readers) == {"preview", "n4"}:
+    if set(readers) == {"preview", "nothing"}:
         pictures.compare(folder, orders)
     results = {}
     for reader in readers:

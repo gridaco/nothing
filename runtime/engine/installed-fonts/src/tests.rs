@@ -39,9 +39,9 @@ mod here {
 
 #[cfg(target_os = "linux")]
 mod here {
-    pub const FAMILY: &str = "N4 Grid Sans";
+    pub const FAMILY: &str = "Nothing Grid Sans";
     pub const LACKING: char = 'ß';
-    pub const VARIABLE: &str = "N4 Axis Sans";
+    pub const VARIABLE: &str = "Nothing Axis Sans";
     pub const SECOND: &str = FAMILY;
 
     pub use crate::fontconfig::tests::Folder as Computer;

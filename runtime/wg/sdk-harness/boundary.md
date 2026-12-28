@@ -181,7 +181,7 @@ resolved the missing numerical read for one trimmed shot in a private
 probe. The original recommendation and measurements below predate it.
 
 **Start with standalone Python construction and optional native evaluation.**
-Try one long-lived N4 process for interactive use and one batch invocation
+Try one long-lived Nothing process for interactive use and one batch invocation
 for a known range. Keep that choice behind the same calls.
 
 | Operation | First implementation to try | Cost or limitation |

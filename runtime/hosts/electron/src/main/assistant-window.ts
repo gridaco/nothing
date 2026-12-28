@@ -48,7 +48,7 @@ export class AssistantWindow {
     } catch (error) {
       console.warn('Could not save the assistant preference.', error);
     }
-    if (!parent.isDestroyed()) parent.webContents.send('n4.viewer.assistantAgentChanged', agent);
+    if (!parent.isDestroyed()) parent.webContents.send('nothing.viewer.assistantAgentChanged', agent);
   }
 
   async open(parent: BrowserWindow, show = true) {

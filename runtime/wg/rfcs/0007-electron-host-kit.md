@@ -1,4 +1,4 @@
-# RFC 0007 — Embedding the N4 viewer in Electron
+# RFC 0007 — Embedding the Nothing viewer in Electron
 
 **Status** — Implemented as a development kit with a headless editor session. [Run and embed the kit](../../hosts/electron/README.md). The macOS harness presents Rust-owned preview and edit state. A parent application should be able to supply its own window, project picker and chrome, mount the same timeline and preview, and dispose of them when the document closes.
 

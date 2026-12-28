@@ -23,7 +23,7 @@ Give Python two independent jobs. It can **author NCF**, and it can
 provider. A renderer that supplies footage needs no NCF object model.
 Both jobs meet in a normal film. The [timeline](../../../timeline/spec/README.md)
 owns placements and tracks. [NCF](../../../ncf/DOCTRINE.md) owns the saved
-scene. [N4](../../spec/render-requests.md) evaluates accepted inputs.
+scene. [Nothing](../../spec/render-requests.md) evaluates accepted inputs.
 
 ### Choose a script-owned scene for creation
 
@@ -257,7 +257,7 @@ render and pin its bytes. Disable automatic recipe reuse for that job.
 **Distribute as `libnothing`. Author with `import nothing`.** A script can
 use a local alias such as `import nothing as nt`. The engine's name need
 not appear in a scene recipe. The [published alpha](https://pypi.org/project/libnothing/0.0.1a1/)
-uses `from n4 import Project`. The [first authoring SDK](../../../sdk/README.md)
+used the earlier editor import. The [first authoring SDK](../../../sdk/README.md)
 supersedes the proposed compatibility import. From dev22 use
 `from nothing.editor import Project` for the single native editing
 implementation. [Packaging work](https://github.com/gridaco/nothing/issues/199).
@@ -270,7 +270,7 @@ the CLI and uses POSIX locking.
 | --- | --- | --- |
 | All semantics in Python | A self-contained install for every operation | A second interpretation of timing, rig history, media, source patches and rendering would need permanent parity testing. Reject. |
 | Bind the whole engine | Fast repeated in-process calls and potential buffer sharing | Couples authoring to native builds, device lifetime and host Python compatibility. Requiring engine objects also constrains the construction graph. Defer. |
-| Python construction plus batched native operations | Author, compute, test recipes and emit a draft without an installed N4 engine. Reuse native behavior for checked operations. | Requires runtime discovery and capability checks. Accept this cost at validation, project edit, sampling and rendering boundaries. |
+| Python construction plus batched native operations | Author, compute, test recipes and emit a draft without an installed Nothing engine. Reuse native behavior for checked operations. | Requires runtime discovery and capability checks. Accept this cost at validation, project edit, sampling and rendering boundaries. |
 
 Use the [NCF type model](../../../ncf/spec/type-model.md) for structural
 names and authoring hints. Derive types, units, defaults, owner constraints
@@ -278,7 +278,7 @@ and keyability for both editor and Python tooling from shared descriptions.
 Retain the distinction between a declared default and its presence in a
 particular file. Hand-design the operations for composition and sampling.
 A draft can be produced offline. Only the
-native reader can attest to N4 acceptance. Missing or incompatible native
+native reader can attest to Nothing acceptance. Missing or incompatible native
 support must give an actionable error before changing project source or
 accepting a take. Offline drafts remain writable. Match capabilities
 such as the supported NCF features and batch operations before submitting

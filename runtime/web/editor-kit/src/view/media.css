@@ -2,7 +2,7 @@
  * The media browser: a picture for each entry, skimmed by moving over it.
  * A host sets the colours with the --nothing-media-* properties.
  */
-.n4-media {
+.nothing-media {
   --nothing-media-accent: #aad2f5;
   display: flex;
   flex-direction: column;
@@ -14,7 +14,7 @@
   user-select: none;
 }
 
-.n4-media-header {
+.nothing-media-header {
   display: flex;
   flex: none;
   align-items: center;
@@ -24,20 +24,20 @@
   font-weight: 600;
 }
 
-.n4-media-count {
+.nothing-media-count {
   color: var(--nothing-media-muted, #a1a1aa);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
 
-.n4-media-list {
+.nothing-media-list {
   flex: 1;
   min-height: 0;
   overflow: hidden auto;
   padding-bottom: 12px;
 }
 
-.n4-media-group {
+.nothing-media-group {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -51,14 +51,14 @@
   letter-spacing: 0.02em;
 }
 
-.n4-media-grid {
+.nothing-media-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
   gap: 12px 10px;
   padding: 2px 12px 8px;
 }
 
-.n4-media-item {
+.nothing-media-item {
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -67,11 +67,11 @@
   touch-action: none;
 }
 
-.n4-media[data-dragging] .n4-media-item {
+.nothing-media[data-dragging] .nothing-media-item {
   cursor: grabbing;
 }
 
-.n4-media-poster {
+.nothing-media-poster {
   position: relative;
   aspect-ratio: 16 / 9;
   overflow: hidden;
@@ -80,12 +80,12 @@
   box-shadow: inset 0 0 0 1px var(--nothing-media-outline, rgb(255 255 255 / 6%));
 }
 
-.n4-media-item:hover .n4-media-poster {
+.nothing-media-item:hover .nothing-media-poster {
   box-shadow: inset 0 0 0 1px var(--nothing-media-outline-hover, rgb(255 255 255 / 22%));
 }
 
 /* A clapper stripe identifies authored compositions at thumbnail size. */
-.n4-media-item[data-composite] .n4-media-poster::after {
+.nothing-media-item[data-composite] .nothing-media-poster::after {
   content: '';
   position: absolute;
   inset: 0 0 auto;
@@ -94,37 +94,37 @@
   pointer-events: none;
 }
 
-.n4-media-item:focus-visible,
-.n4-media-item[aria-selected="true"] .n4-media-poster {
+.nothing-media-item:focus-visible,
+.nothing-media-item[aria-selected="true"] .nothing-media-poster {
   outline: 1px solid var(--nothing-media-accent);
   outline-offset: 2px;
   border-radius: 5px;
 }
 
-.n4-media[data-dragging] .n4-media-item[data-source] .n4-media-poster {
+.nothing-media[data-dragging] .nothing-media-item[data-source] .nothing-media-poster {
   box-shadow: inset 0 0 0 1px var(--nothing-media-outline, rgb(255 255 255 / 6%));
 }
 
-.n4-media-picture {
+.nothing-media-picture {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
 
-.n4-media-item:not([data-picture="shown"]) .n4-media-picture {
+.nothing-media-item:not([data-picture="shown"]) .nothing-media-picture {
   visibility: hidden;
 }
 
 /* A sound has no picture. Its tile says what it is. */
-.n4-media-item[data-kind="sound"] .n4-media-poster {
+.nothing-media-item[data-kind="sound"] .nothing-media-poster {
   background:
     repeating-linear-gradient(90deg, transparent 0 3px, rgb(255 255 255 / 18%) 3px 4px) center / 100% 46% no-repeat,
     var(--nothing-media-sound, #2f6b3d);
 }
 
 /* Where the pointer is skimming, as a line over the picture. */
-.n4-media-skimmer {
+.nothing-media-skimmer {
   position: absolute;
   inset-block: 0;
   left: var(--nothing-media-skim, 0%);
@@ -134,11 +134,11 @@
   visibility: hidden;
 }
 
-.n4-media-item[data-skimming] .n4-media-skimmer {
+.nothing-media-item[data-skimming] .nothing-media-skimmer {
   visibility: visible;
 }
 
-.n4-media-length {
+.nothing-media-length {
   position: absolute;
   right: 4px;
   bottom: 4px;
@@ -150,13 +150,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-.n4-media-name {
+.nothing-media-name {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.n4-media-detail {
+.nothing-media-detail {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -165,17 +165,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-.n4-media-detail:empty {
+.nothing-media-detail:empty {
   display: none;
 }
 
-.n4-media-empty {
+.nothing-media-empty {
   padding: 12px;
   color: var(--nothing-media-muted, #a1a1aa);
 }
 
 /* The name of what is dragged, beside the pointer. */
-.n4-media-chip {
+.nothing-media-chip {
   position: fixed;
   z-index: 10;
   max-width: 220px;
@@ -192,13 +192,13 @@
   opacity: 0.75;
 }
 
-.n4-media-chip[data-over="true"] {
+.nothing-media-chip[data-over="true"] {
   border-color: var(--nothing-media-accent);
   opacity: 1;
 }
 
 /* Where a picture dragged over the preview would lie. */
-.n4-media-ghost {
+.nothing-media-ghost {
   position: absolute;
   z-index: 1;
   box-sizing: border-box;
@@ -208,7 +208,7 @@
 }
 
 /* A skimmed entry shown over the film's picture, fitted to the pane. */
-.n4-media-skim {
+.nothing-media-skim {
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -219,6 +219,6 @@
   pointer-events: none;
 }
 
-.n4-media-skim[hidden] {
+.nothing-media-skim[hidden] {
   display: none;
 }

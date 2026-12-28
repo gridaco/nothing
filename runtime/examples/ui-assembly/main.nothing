@@ -1,4 +1,4 @@
-<scene width="1920" height="1080" frame-rate="24" camera="strand-detail" meters-per-unit="0.001" background="#101012FF" xmlns:label="urn:n4:example-label">
+<scene width="1920" height="1080" frame-rate="24" camera="strand-detail" meters-per-unit="0.001" background="#101012FF" xmlns:label="urn:nothing:example-label">
   <animate attributeName="camera" fill="freeze">
     <key frame="0" value="strand-detail" ease="hold"/>
     <key frame="24" value="travel" ease="hold"/>

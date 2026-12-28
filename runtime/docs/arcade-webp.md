@@ -31,7 +31,7 @@ The reproduction steps exercise the current reader.
 ## Results
 
 The sizes cover only the 30 texture files. Times cover one sequential
-decode of all 30 layers into immutable N4 images. The measurements used
+decode of all 30 layers into immutable Nothing images. The measurements used
 an Apple M2 Pro on macOS 27.0, arm64, a release build with Skia GPU
 enabled and no optional spatial SDK. Each set was warmed once. Its place
 in the order rotated for 30 timed rounds. The 95th percentile is the
@@ -39,7 +39,7 @@ in the order rotated for 30 timed rounds. The 95th percentile is the
 Timing excludes file I/O, live cache hits, releasing the images, painting
 and export. The native engine reuses live textures across frames.
 
-| Textures | Bytes | Saved | Median decode | p95 decode | N4 exact frames | Preview exact frames |
+| Textures | Bytes | Saved | Median decode | p95 decode | Nothing exact frames | Preview exact frames |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | PNG | 1,556,432 | baseline | 14.18 ms | 14.66 ms | 96/96 | 96/96 |
 | Lossless WebP | 1,023,614 | 34.2% | 19.74 ms | 20.39 ms | 96/96 | 96/96 |
@@ -48,9 +48,9 @@ and export. The native engine reuses live textures across frames.
 Each comparison used the same reader, source and frame number. The PNG
 row compares to a render from before the implementation. The WebP rows
 compare to PNG on the new build. All 96 frames at 960 × 920 and 24 fps
-were compared as decoded RGBA8 at full size. N4 used strict Metal
+were compared as decoded RGBA8 at full size. Nothing used strict Metal
 composition. The standalone preview rendered the scene directly at the
-same 96 integer frames. Its triangle coverage differs from N4's.
+same 96 integer frames. Its triangle coverage differs from Nothing's.
 
 All source alpha planes and all rendered alpha channels matched. Lossless
 also preserved every source RGB channel, including under transparent pixels.
@@ -58,7 +58,7 @@ Lossy retained alpha at quality 100 and changed color in every frame.
 
 | Lossy RGB against PNG | Mean absolute channel error | p99 absolute error | Peak error | PSNR across 96 frames |
 | --- | ---: | ---: | ---: | ---: |
-| N4 | 1.061 | 8 | 107 | 41.19 dB |
+| Nothing | 1.061 | 8 | 107 | 41.19 dB |
 | Standalone preview | 1.022 | 8 | 107 | 41.56 dB |
 
 Errors are per encoded RGB channel on a 0–255 scale, including the

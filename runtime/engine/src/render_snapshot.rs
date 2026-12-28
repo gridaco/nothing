@@ -773,7 +773,10 @@ mod tests {
         let direct = SnapshotSource::Scene("artwork/label.nothing".into());
         let old_scene = SourceSnapshot::open(root, &direct)?;
         let old_film = SourceSnapshot::open(root, &SnapshotSource::Project)?;
-        fs::write(&font, include_bytes!("../../fixtures/fonts/N4GridSans.ttf"))?;
+        fs::write(
+            &font,
+            include_bytes!("../../fixtures/fonts/NothingGridSans.ttf"),
+        )?;
         let new_scene = SourceSnapshot::open(root, &direct)?;
         let old_picture = render(&old_scene, SampleTime::Frame(0), [32, 16])?;
         let old_composition = render(&old_film, SampleTime::Frame(0), [32, 16])?;

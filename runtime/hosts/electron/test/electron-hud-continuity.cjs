@@ -47,7 +47,7 @@ function holdTiles(matches) {
 function interceptHud(contents) {
   const register = contents.ipc.handle.bind(contents.ipc);
   contents.ipc.handle = (channel, handler) => {
-    if (channel !== 'n4.viewer.hud') return register(channel, handler);
+    if (channel !== 'nothing.viewer.hud') return register(channel, handler);
     register(channel, async (event, revision, frame, view) => {
       const hold = held?.matches(frame, view) ? held : undefined;
       const reply = await handler(event, revision, frame, view);

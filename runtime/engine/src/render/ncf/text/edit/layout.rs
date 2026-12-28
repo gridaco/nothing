@@ -318,7 +318,7 @@ mod tests {
     fn layout(text: &str, width: u32) -> Result<EditLayout> {
         let folder = tempfile::tempdir()?;
         let font = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../fixtures/fonts/N4GridSans.generated.ttf");
+            .join("../fixtures/fonts/NothingGridSans.generated.ttf");
         std::fs::copy(font, folder.path().join("grid.ttf"))?;
         std::fs::write(
             folder.path().join("ncf-fonts.json"),

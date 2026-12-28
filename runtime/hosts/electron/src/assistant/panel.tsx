@@ -133,7 +133,7 @@ function ComposerAction({ running, queuePaused, stopping }: { running: boolean; 
 
 function fileReferences(attachments: readonly Attachment[] | undefined) {
   return attachments?.flatMap(attachment => (attachment.content ?? []).flatMap(part =>
-    part.type === 'data' && part.name === 'n4-file-reference' ? [part.data as AssistantFileReference] : [])) ?? [];
+    part.type === 'data' && part.name === 'nothing-file-reference' ? [part.data as AssistantFileReference] : [])) ?? [];
 }
 
 function addFileReferences(composer: ThreadComposerRuntime, references: readonly AssistantFileReference[]) {
@@ -142,13 +142,13 @@ function addFileReferences(composer: ThreadComposerRuntime, references: readonly
     if (existing.has(reference.path)) continue;
     existing.add(reference.path);
     void composer.addAttachment({ id: reference.path, name: reference.name, type: 'file',
-      content: [{ type: 'data', name: 'n4-file-reference', data: reference }] });
+      content: [{ type: 'data', name: 'nothing-file-reference', data: reference }] });
   }
 }
 
 function errorText(failure: unknown) {
   const message = failure instanceof Error ? failure.message : String(failure);
-  return message.replace(/^Error invoking remote method 'n4\.assistant\.request': Error: /, '');
+  return message.replace(/^Error invoking remote method 'nothing\.assistant\.request': Error: /, '');
 }
 
 function ChatList({
@@ -629,10 +629,10 @@ function ChatThread({ bridge, availability, view, pendingReferences, onReference
                     if (part.type === 'data' && part.name === 'acp-tools') {
                       return <AssistantTools tools={part.data as Tool[]} />;
                     }
-                    if (part.type === 'data' && part.name === 'n4-editor-context') {
+                    if (part.type === 'data' && part.name === 'nothing-editor-context') {
                       return <EditorContextChip context={part.data as EditorCommentContext} />;
                     }
-                    if (part.type === 'data' && part.name === 'n4-file-reference') {
+                    if (part.type === 'data' && part.name === 'nothing-file-reference') {
                       return <FileReferenceChip reference={part.data as AssistantFileReference} />;
                     }
                     if (part.type === 'data' && part.name === 'acp-attachment') {

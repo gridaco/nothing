@@ -48,7 +48,7 @@ def wren_pictures(folder, reader):
 
     order = [*range(24), 94, 210, 218, 287, 18, 0]
     def frames(project, tag, numbers):
-        source = project if reader == "n4" else project / "wren.nothing"
+        source = project if reader == "nothing" else project / "wren.nothing"
         return render(reader, source, numbers, folder / f"{reader}-{tag}")[0]
 
     base = frames(RUNTIME / "examples/wren", "base", order)
@@ -78,7 +78,7 @@ def grid_pictures(folder, reader, subject, inputs):
             cmd.extend(["--set", f"{name}={value}"])
         with dest.open("xb") as out, dest.with_suffix(".log").open("wb") as log:
             subprocess.run(cmd, stdout=out, stderr=log, check=True)
-        if reader == "n4":
+        if reader == "nothing":
             result = json.loads(dest.with_suffix(".log").read_text().splitlines()[-1])
             assert not result["diagnostics"] and result["frame"] == 0
         return rgba(dest)
@@ -135,7 +135,5 @@ if __name__ == "__main__":
     parser.add_argument("--study", choices=studies)
     parser.add_argument("--pictures", nargs="+", choices=("preview", "nothing"), default=[])
     args = parser.parse_args()
-    # Keep existing report keys and evidence directory names.
-    readers = ["n4" if reader == "nothing" else reader for reader in args.pictures]
     for study in ([args.study] if args.study else studies):
-        run(args.out.resolve() / study, study, readers)
+        run(args.out.resolve() / study, study, args.pictures)

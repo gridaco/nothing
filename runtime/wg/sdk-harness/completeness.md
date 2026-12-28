@@ -28,7 +28,7 @@ rejected additions on owned and borrowed handles.
 overlapping plays and recovery after a second artist's change.
 [M10F](authoring-playback.md) traced saved edits through open and
 sampling in two readers. [M11](foundation.md) revisited all 110 headings
-and demonstrated coalescence in N4. See the [current register](domain-ledger.md#register).
+and demonstrated coalescence in Nothing. See the [current register](domain-ledger.md#register).
 
 | Review | Result | What it establishes |
 | --- | --- | --- |
@@ -59,20 +59,20 @@ each export and receiver name to a [review or control](../../../sdk/python/harne
 
 | Entry | Declared names | Revision or boundary to keep visible |
 | --- | --- | --- |
-| [nothing](../../../sdk/python/README.md#keep-a-working-drawing-and-hand-off-a-revision) | `Scene`, `Drawing`, `Source`, `render` | Keep live handles across a freeze. A snapshot owns NCF bytes and linked paths. The callback gets exact local seconds once per requested entry. Rendering calls N4 for a frozen standalone drawing. |
+| [nothing](../../../sdk/python/README.md#keep-a-working-drawing-and-hand-off-a-revision) | `Scene`, `Drawing`, `Source`, `render` | Keep live handles across a freeze. A snapshot owns NCF bytes and linked paths. The callback gets exact local seconds once per requested entry. Rendering calls Nothing for a frozen standalone drawing. |
 | [animation](../../../sdk/python/README.md#land-on-an-exact-cue-experimental) | `seconds`, `Spline` | Keep seconds between frames. Revise one contribution, then release to the underlying value. |
 | [paint](graphics.md) | `solid`, `image`, `linear`, `radial`, `sweep`, `diamond`, `gradient`, `Paint`, `Fill` | Revise stops, stack order, stroke trim and brush settings. Check diamond and compound alignment at playback separately. |
 | [timing](film-animation.md#timing-trial) | `beat`, `wait`, `parallel`, `sequence` | Calculate local starts and finishes against a deadline. The caller authors the tracks. |
 | [exposure](film-animation.md#traditional-animation-and-exposures) | `Sheet` | Select a cel or clip its hold. A cel can still be a moving drawing. |
 | [recipes](../../../sdk/python/README.md#try-the-experimental-recipes) | `during`, `Word`, `pages`, `cue`, `vertex_progress` | One visibility interval, supplied word times and breaks, or distances along one open polyline. Rebuild after changing inputs. |
-| [typography](inspection.md#will-the-label-fit) | `measure` | N4 selects a face and shapes a line. Use `advance`, `draw` or `follow`. Reshape after a rename. |
+| [typography](inspection.md#will-the-label-fit) | `measure` | Nothing selects a face and shapes a line. Use `advance`, `draw` or `follow`. Reshape after a rename. |
 | [edit](../../../sdk/python/README.md#layer-editable-shots-experimental) | `Shot`, `Composition`, `controls` | Layer equal-rate drawings, borrow handles for a dissolve, mask a stack or reuse matte art. Read one drawing's declared controls. |
 | [timeline](project-time.md) | `Timeline` | Build rows, enable tracks, mark cues, revise windows, insert a gap, extract an independent edit or replace every direct use of a path. |
-| [delivery](delivery.md) | `inspect`, `deliver` | Ask N4 for checked placements and dependencies. Stage a fresh folder and verify its receipt after moving. Acceptance stays with the owner. |
+| [delivery](delivery.md) | `inspect`, `deliver` | Ask Nothing for checked placements and dependencies. Stage a fresh folder and verify its receipt after moving. Acceptance stays with the owner. |
 
 Also review the [installed starter and help](discovery.md), errors, type
 annotations and return values. The [existing editor](../../../sdk/python/README.md)
-shipped under `from n4 import Project` in this comparison. The
+shipped under the former import name in this comparison. The
 [current layout](../../../sdk/README.md) uses `nothing.editor` from dev22.
 It opens projects, validates and writes supported source edits with
 conflict checks. Its checkout-only attachment experiment and
@@ -85,9 +85,9 @@ the [JS editor kit](../../web/editor-kit/README.md) supply no additional
 | --- | --- | --- |
 | [P01–P02](../ring-1.md#p01) | Shapes, paths, Booleans, fills, strokes, brushes, filters, spans, transforms, views, held and interpolated keys, actions and plays. [Rig handles](rigging.md) cover morphs, drives, poses, meshes, warps, skins, constraints, springs and corrections. | A live handle selects its own contribution. A loaded reader determines solved motion, layout and playback. The saved document has no Python object identity. |
 | [P03–P04](../ring-1.md#p03) | Bounds, vertices, contours and keyed locators can survive a freeze. Omit both scene dimensions to inherit the viewport or give two positive finite values. | Standalone rendering requires a viewport. A capture preserves animation and external references. Copying its bytes cannot pin the referenced files. |
-| [P05–P07](../ring-1.md#p05) | Ordered callback requests, exact parent-to-source mapping, flattened occurrence paths and source windows through N4. | No automatic callback execution on open. A complete inverse lookup needs the right revision and all paths. Visibility depends on evaluation. |
+| [P05–P07](../ring-1.md#p05) | Ordered callback requests, exact parent-to-source mapping, flattened occurrence paths and source windows through Nothing. | No automatic callback execution on open. A complete inverse lookup needs the right revision and all paths. Visibility depends on evaluation. |
 | [P08–P09](../ring-1.md#p08) | Explicit rendering and narrow native text measurement. | General evaluated properties, posed geometry and simulation history have no installed authoring query. A PNG cannot report the angle of a hidden joint. |
-| [P10–P11](../ring-1.md#p10) | Local masks, mesh clips, compositing and gain tracks, plus project sound rows. | The renderer determines isolation and coverage. The mixer determines sample alignment and routing. N4 currently requires static gain for NCF sequences carrying sound. |
+| [P10–P11](../ring-1.md#p10) | Local masks, mesh clips, compositing and gain tracks, plus project sound rows. | The renderer determines isolation and coverage. The mixer determines sample alignment and routing. Nothing currently requires static gain for NCF sequences carrying sound. |
 | [P12](../ring-1.md#p12) | Keep a fresh draft, an earlier snapshot and a replacement file set. Use the separate saved editor for an existing scene. | A proposal against received bytes, the right to accept it and a live editor undo step have different owners. |
 
 [Control discovery](inspection.md#what-can-this-bird-do) asks what an
@@ -139,7 +139,7 @@ operation or forcing the owners to behave alike.
 | Duration | Add disabled A2 [0,72) to the recut above. The last written row ends at 24. The film lasts 72. | The dev20 guide incorrectly used the last row. [Dev21](authoring-playback.md#fix-the-answer-at-the-point-of-use) uses the greatest exclusive end across all rows, including disabled tracks. |
 | Discovery | Pass `collections.UserList([(0, 0), (6, 30)])` to `polyline` or a group's `x.linear`. Both annotations say `Sequence`. Both calls reject the wrapper. The second asks for at least two keys. An ordinary list works. | The type hints and repair message need to agree with the accepted inputs. No evidence yet for widening the accepted types. |
 | Failure during composition | On a scene without fps, `during(scene, start=1)` and `cue(line, "!", start=1, active="red", idle="white")` reject before mutation. Creating the group or span first and then adding a hold fails after inserting it. The exclamation mark survives. | The helpers use [internal validation](compatibility.md#why-the-recipes-stay-experimental). Test whether an outside library can protect a caller's draft with documented calls. The individual calls succeeded or refused as specified. |
-| Clipping | Freeze a circle with `backdrop_blur(1)` clipped by a named painted mesh. N4 rejects it directly and through a pass-through group. A clipped group with `blend_mode="normal"` around the blurred circle passes the reader. | [N4's check](../../format/src/ncf/rig.rs) is narrower than the writer. Isolation changes what the blur sees. Reader acceptance alone cannot establish an equivalent repair. |
+| Clipping | Freeze a circle with `backdrop_blur(1)` clipped by a named painted mesh. Nothing rejects it directly and through a pass-through group. A clipped group with `blend_mode="normal"` around the blurred circle passes the reader. | [Nothing's check](../../format/src/ncf/rig.rs) is narrower than the writer. Isolation changes what the blur sees. Reader acceptance alone cannot establish an equivalent repair. |
 | Source lookup | [Mist Cuts](domain-ledger.md#d09) yielded 17 placements and five uses of the drawing. Only four windows contain source 36. An unknown name produced an empty tuple. | A list of uses cannot distinguish a missing definition from an unused one. A checked open requires its dependencies. Keep the offline job visible. |
 | Type measurement | The project-bound line exposes advance and can position visible runs. The CLI also returned cluster starts including spaces. | A third party can place separated pieces through Python. Reading all raw starts before placement still requires the native answer. |
 
@@ -202,7 +202,7 @@ choice about responsibility.
 | Cancel a replacement, range render | One operator canceled a job. Range accounting per admitted request is partial. A synchronous PNG batch has a different contract. |
 | Ripple trim | No demonstration of moving **only selected** downstream rows. Native ripple already moves all starts at or beyond the old end. Compare with explicit scheduling in M10A. |
 | Match cut | No demonstration of the director's judgment. [Footage inspection](../research/video-editor/source-footage-inspection.md) can supply evidence for it. |
-| Backdrop refraction, coalescence | Both were undemonstrated at M9. [M11](foundation.md#when-two-windows-touch) joined two glass rims in N4. Refraction still requires renderer access to the backdrop. |
+| Backdrop refraction, coalescence | Both were undemonstrated at M9. [M11](foundation.md#when-two-windows-touch) joined two glass rims in Nothing. Refraction still requires renderer access to the backdrop. |
 
 The last three rows account for all four missing demonstrations.
 [Production-only terms](inventory.md) also need an owner. Lower thirds,
@@ -275,7 +275,7 @@ of the domain decisions.
 Use the [M8 wheel and optimized CLI](artist-handoff.md#release-scope)
 as the baseline. All 32 files under its two import packages matched
 the local package sources. This file count happens to equal the export
-count. From N4, with that wheel installed and the [reference tool](../../../sdk/python/parity/README.md)
+count. From Nothing, with that wheel installed and the [reference tool](../../../sdk/python/parity/README.md)
 prepared, run the following.
 
 ```sh
@@ -284,7 +284,7 @@ python -IB ../sdk/python/experiments/inspect_surface.py
 python -IB -m unittest discover -s ../sdk/python/tests
 python -IB -m unittest discover -s ../sdk/python/experiments/station
 export PATH="$PWD/target/release:$PATH"
-export N4_BIN="$PWD/target/release/n4"
+export NOTHING_BIN="$PWD/target/release/nothing"
 python -IB -m unittest discover -s ../sdk/python/examples
 python -IB -m unittest discover -s ../sdk/python/parity
 PYTHONPATH="$PWD/../sdk/python" python -B -m unittest discover -s ../sdk/python/experiments/rig

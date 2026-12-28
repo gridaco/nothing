@@ -157,7 +157,7 @@ def reply(*pieces):
 class MeasureTests(TestCase):
     def test_one_query_preserves_exact_utf8_and_both_placements_reuse_it(self):
         response = reply((" ", 2), ("e\u0301", 8), (" ", 2), ("fi", 6), (" ", 2))
-        cli = Path("/custom path/n4")
+        cli = Path("/custom path/other-cli")
         scene = n.Scene(160, 90)
         with patch("subprocess.run", return_value=response) as run:
             line = measure(" e\u0301 fi ", font="Test Face", size=12.5, executable=cli)

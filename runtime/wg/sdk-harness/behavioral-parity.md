@@ -148,7 +148,7 @@ uses an empty group whose render alone cannot expose this error.
 
 ## What blocks a claim
 
-1. Pin the N4 SDK release line, NCF profile and revision, reader build,
+1. Pin the Nothing SDK release line, NCF profile and revision, reader build,
    case revision and claimed host targets. Track Python, JS runtime and
    TypeScript declarations separately. Record binding or core versions
    if present. Keep [the existing version policy](compatibility.md).

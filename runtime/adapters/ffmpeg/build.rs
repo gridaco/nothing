@@ -34,7 +34,7 @@ pub(super) fn compile() {
     }
     compiler
         .file("../adapters/ffmpeg/video_decoder.c")
-        .compile("n4_video");
+        .compile("nothing_video");
     for library in ["avfilter", "avcodec", "avformat", "avutil"] {
         println!("cargo:rustc-link-lib={library}");
     }

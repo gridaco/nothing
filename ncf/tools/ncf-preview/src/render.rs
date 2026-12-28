@@ -390,7 +390,7 @@ impl RasterSpace {
 
     /// Backdrop blur clamps at the scene edge. A source filter inside the
     /// scene or above its placement can move offscreen paint into view.
-    /// Match N4's draw_reference scale and per-axis limit for a full surface.
+    /// Match Nothing's draw_reference scale and per-axis limit for a full surface.
     fn full_scene(self, (w, h): (f64, f64)) -> Self {
         const MAX_SURFACE_DIMENSION: f64 = 8192.;
         let [a, b, c, d, _, _] = self.from_viewport.as_coeffs();

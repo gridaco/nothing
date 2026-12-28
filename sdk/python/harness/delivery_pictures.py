@@ -184,7 +184,7 @@ class Handoff(unittest.TestCase):
         )
         old.verify(accepted, executable=CLI)
 
-        assets["display/type/face"] = FONTS / "N4GridSans.ttf"
+        assets["display/type/face"] = FONTS / "NothingGridSans.ttf"
         new = deliver(staged, files, assets=assets, also=covers, executable=CLI)
         new.verify(staged, executable=CLI)
         with self.assertRaisesRegex(ValueError, "display/type/face"):

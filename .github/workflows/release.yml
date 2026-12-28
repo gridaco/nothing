@@ -265,8 +265,8 @@ jobs:
     timeout-minutes: 165
     environment: release
     concurrency:
-      # Share the publication lock with runs from older release revisions.
-      group: n4-npm-publish
+      # Serialize npm uploads across all Nothing release tags.
+      group: nothing-npm-publish
       cancel-in-progress: false
     permissions:
       contents: read

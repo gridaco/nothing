@@ -37,7 +37,7 @@ stay fixed.
 **M14C · [Gap closure](../../../sdk/parity/semantics.md#regression-results) · dev31.**
 The nine-stop ramp renders on Metal. Diamond keys, clipped glass, WAV
 gain tracks and both writer fixes passed. Compound stroke alignment
-remains an N4 trial.
+remains a Nothing trial.
 
 **M14B · [Semantic audit](../../../sdk/parity/semantics.md) · dev30.**
 The [M14A matrix](../../../sdk/parity/capabilities.md) sets each writer's
@@ -320,7 +320,7 @@ to compare ordinary frame arithmetic with experimental `nothing.timing`.
 · [Stage 5 trial](trial-01.md) · [Run the examples](../../../sdk/python/examples/README.md)
 
 **M4B · [Versioning and compatibility](compatibility.md).** The private
-SDK follows N4. Python 3.11+ gets both imports. The earlier editor
+SDK follows Nothing. Python 3.11+ gets both imports. The earlier editor
 remains available on Python 3.9 and 3.10.
 
 **M4A · [First internal alpha](alpha.md).** Run `python -m nothing` for

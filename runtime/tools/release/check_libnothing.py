@@ -16,7 +16,7 @@ from zipfile import BadZipFile, ZipFile
 RUNTIME = Path(__file__).resolve().parents[2]
 SDK = RUNTIME.parent / "sdk/python"
 NUMBER = r"(?:0|[1-9][0-9]*)"
-TAG = re.compile(rf"(?:n4-)?v({NUMBER}\.{NUMBER})\.({NUMBER})(?:-(alpha|beta|rc)\.({NUMBER}))?")
+TAG = re.compile(rf"v({NUMBER}\.{NUMBER})\.({NUMBER})(?:-(alpha|beta|rc)\.({NUMBER}))?")
 PHASE = {"alpha": "a", "beta": "b", "rc": "rc"}
 PRIVATE = "Private :: Do Not Upload"
 

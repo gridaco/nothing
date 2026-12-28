@@ -279,7 +279,7 @@ recut.append(b, start=64, frames=48)  # source in-point in source frames
 
 At project 88 the second placement reads local 80. It must still show
 “East Harbor.” with no highlight. Request 104, 12, 104 in that order.
-The repeated picture should agree. The N4 control tests this directly.
+The repeated picture should agree. The Nothing control tests this directly.
 Trimming one use leaves the drawing and other uses untouched. Changing
 a received file after handoff is a separate [revision problem](../rig-trial.md).
 
@@ -373,7 +373,7 @@ assert a.tobytes() == c.tobytes() != b.tobytes()
 The two samples at 104 agreed. The request for 144 failed at the source
 boundary as intended. This provides Python-side pictures. It neither
 translates JAnim objects to editable NCF nor registers a live source
-in N4. A Blender image sequence could use the same local clock with
+in Nothing. A Blender image sequence could use the same local clock with
 its own frame reader. A renderer with state may replay or cache work
 internally. The host cannot safely guess that any Python function is
 pure or that a frame number alone identifies a reusable result.
@@ -405,7 +405,7 @@ file format nor a permanent promotion for these recipes.
 
 [JAnim 5.0.3 and Motion Canvas 3.17.2](../../research/video-editor/direction/index.md#reproduce-the-examples)
 each rendered two 144-frame takes. The [NCF control](reference.py)
-emitted text, animated groups, span paint and a timeline directly. N4
+emitted text, animated groups, span paint and a timeline directly. Nothing
 rendered the timeline in strict mode on Metal with Arial. No proposed
 Python helpers produced those frames.
 
@@ -418,7 +418,7 @@ title region as an opacity estimate on this flat background.
 | --- | ---: | ---: | ---: |
 | JAnim | 0.494 px | 0.475 px | 0.0026 |
 | Motion Canvas | 0.414 px | 0.475 px | 0.0040 |
-| N4 reading NCF | 0.462 px | 0.475 px | 0.0026 |
+| Nothing reading NCF | 0.462 px | 0.475 px | 0.0026 |
 
 All samples passed the checks for page presence and whether any word
 was highlighted. Motion Canvas also exposed the exact text and four
@@ -428,12 +428,12 @@ and stroke envelopes differ. The tests compare behavior across systems
 and pixel equality only on repeats within one system.
 
 Each corrected joined animation agreed with all 288 individual samples
-in its own renderer. For N4, 11 repeated or out-of-order frames and
+in its own renderer. For Nothing, 11 repeated or out-of-order frames and
 20 samples from two trimmed projects matched the original PNGs. The
 tests cover one rate and one machine. They establish no latency,
 cross-platform determinism or interactive editor export guarantee.
 
-### Reproduce from the N4 workspace
+### Reproduce from the Nothing workspace
 
 Use a new output directory, a release build of the CLI, Arial and a Python
 environment with Pillow. The JAnim adapter also needs the upstream example
@@ -442,15 +442,15 @@ on the import path, JAnim 5.0.3 and a functioning graphics context.
 ```sh
 study=wg/sdk-harness/direction
 root=target/station-replay
-n4=target/release/n4
+nothing=target/release/nothing
 python3 "$study/reference.py" "$root"
-"$n4" check "$root"
+"$nothing" check "$root"
 order=$(python3 -c 'print(",".join(map(str, range(288))))')
-"$n4" render "$root" --strict --out "$root/frames" \
+"$nothing" render "$root" --strict --out "$root/frames" \
     --frames "$order,143,144,145,191,192,80,224,60,204,143,144"
 for take in base revised
 do
-    "$n4" render "$root/$take/recut" --strict --out "$root/$take/check" \
+    "$nothing" render "$root/$take/recut" --strict --out "$root/$take/check" \
         --frames 104,12,104,72,88,70,96,119,0,104
 done
 python3 "$study/compare.py" "$root"

@@ -21,7 +21,7 @@ const MAX_OBJECT_PASS_ID: u32 = 1 << 24;
 ///
 /// Callers can include this in the identity of persisted pictures. Revise it whenever
 /// the bridge or the pinned Cycles build changes how equivalent inputs are rendered.
-pub const REVISION: &str = "cycles 5.3.0, n4 bridge 2";
+pub const REVISION: &str = "cycles 5.3.0, cycles-rs bridge 3";
 
 /// Whether this build links a provisioned native bundle.
 pub const fn available() -> bool {
@@ -191,7 +191,7 @@ impl std::error::Error for Cancelled {}
 /// A mutable render session owned and used on a single thread. Use [Monitor] on
 /// another thread to observe progress or cancel a render.
 pub struct Session {
-    raw: NonNull<sys::N4Cycles>,
+    raw: NonNull<sys::CyclesHandle>,
     owner: u64,
     snapshots: bool,
     shared: Arc<Shared>,
@@ -203,7 +203,7 @@ struct Shared {
 }
 
 struct Control {
-    session: Option<NonNull<sys::N4Cycles>>,
+    session: Option<NonNull<sys::CyclesHandle>>,
     rendering: bool,
 }
 
@@ -231,7 +231,7 @@ impl Monitor {
         let control = self.0.control.lock().unwrap();
         if let Some(raw) = control.session.filter(|_| control.rendering) {
             // The mutex is held across the query so the session cannot be destroyed.
-            unsafe { sys::n4c_progress(raw.as_ptr()) }
+            unsafe { sys::cycles_rs_progress(raw.as_ptr()) }
         } else {
             0.
         }
@@ -273,7 +273,7 @@ unsafe extern "C" fn stop_requested(flags: *mut c_void) -> i32 {
 
 fn last_error() -> String {
     // The native error is thread-local and valid until the calling thread's next failure.
-    unsafe { CStr::from_ptr(sys::n4c_last_error()) }
+    unsafe { CStr::from_ptr(sys::cycles_rs_last_error()) }
         .to_string_lossy()
         .into_owned()
 }
@@ -338,9 +338,10 @@ impl Session {
             })
             .ok()
             .context("session ID space is exhausted")?;
-        let raw =
-            NonNull::new(unsafe { sys::n4c_create(name.as_ptr(), threads, i32::from(snapshots)) })
-                .with_context(last_error)?;
+        let raw = NonNull::new(unsafe {
+            sys::cycles_rs_create(name.as_ptr(), threads, i32::from(snapshots))
+        })
+        .with_context(last_error)?;
         Ok(Self {
             raw,
             owner,
@@ -373,7 +374,7 @@ impl Session {
 
     /// Native device description.
     pub fn device(&self) -> String {
-        unsafe { CStr::from_ptr(sys::n4c_device_description(self.raw.as_ptr())) }
+        unsafe { CStr::from_ptr(sys::cycles_rs_device_description(self.raw.as_ptr())) }
             .to_string_lossy()
             .into_owned()
     }
@@ -383,7 +384,7 @@ impl Session {
         let ([width, height], count) = rgba_size(size)?;
         ensure!(rgba.len() == count, "image byte count");
         let index = unsafe {
-            sys::n4c_image_create(
+            sys::cycles_rs_image_create(
                 self.raw.as_ptr(),
                 width,
                 height,
@@ -400,11 +401,11 @@ impl Session {
         ensure!(rgba.len() == count, "image byte count");
         let index = self.index(image.0)?;
         check_status(unsafe {
-            sys::n4c_image_update(self.raw.as_ptr(), index, width, height, rgba.as_ptr())
+            sys::cycles_rs_image_update(self.raw.as_ptr(), index, width, height, rgba.as_ptr())
         })
     }
 
-    fn material_description(&self, material: &Material) -> Result<sys::N4Material> {
+    fn material_description(&self, material: &Material) -> Result<sys::BridgeMaterial> {
         let image_id = |image: Option<ImageId>| match image {
             Some(image) => self.index(image.0),
             None => Ok(-1),
@@ -422,7 +423,7 @@ impl Session {
                 (self.index(image.0)?, 2, scale, glow)
             }
         };
-        Ok(sys::N4Material {
+        Ok(sys::BridgeMaterial {
             base_color: material.base_color,
             metallic: material.metallic,
             roughness: material.roughness,
@@ -446,7 +447,7 @@ impl Session {
     /// Create a material. All bound images must belong to this session.
     pub fn material(&mut self, material: &Material) -> Result<MaterialId> {
         let desc = self.material_description(material)?;
-        let index = unsafe { sys::n4c_material_create(self.raw.as_ptr(), &desc) };
+        let index = unsafe { sys::cycles_rs_material_create(self.raw.as_ptr(), &desc) };
         Ok(MaterialId(self.created_handle(index)?))
     }
 
@@ -454,7 +455,7 @@ impl Session {
     pub fn update_material(&mut self, id: MaterialId, material: &Material) -> Result<()> {
         let index = self.index(id.0)?;
         let desc = self.material_description(material)?;
-        check_status(unsafe { sys::n4c_material_update(self.raw.as_ptr(), index, &desc) })
+        check_status(unsafe { sys::cycles_rs_material_update(self.raw.as_ptr(), index, &desc) })
     }
 
     pub fn monitor(&self) -> Monitor {
@@ -525,7 +526,7 @@ impl Session {
         // Nested fixed-size arrays have flat element layout and all native indexing was
         // checked above. The bridge copies the borrowed data before returning.
         let index = unsafe {
-            sys::n4c_object_create(
+            sys::cycles_rs_object_create(
                 self.raw.as_ptr(),
                 name.as_ptr(),
                 vertices as i32,
@@ -546,14 +547,16 @@ impl Session {
     /// Set the row-major 3x4 object-to-world matrix.
     pub fn transform(&mut self, object: ObjectId, rows: &[f32; 12]) -> Result<()> {
         let index = self.index(object.0)?;
-        check_status(unsafe { sys::n4c_object_transform(self.raw.as_ptr(), index, rows.as_ptr()) })
+        check_status(unsafe {
+            sys::cycles_rs_object_transform(self.raw.as_ptr(), index, rows.as_ptr())
+        })
     }
 
     /// Change visibility to camera rays.
     pub fn camera_visible(&mut self, object: ObjectId, visible: bool) -> Result<()> {
         let index = self.index(object.0)?;
         check_status(unsafe {
-            sys::n4c_object_camera_visible(self.raw.as_ptr(), index, i32::from(visible))
+            sys::cycles_rs_object_camera_visible(self.raw.as_ptr(), index, i32::from(visible))
         })
     }
 
@@ -569,7 +572,7 @@ impl Session {
     ) -> Result<LightId> {
         check_rect(edge_u, edge_v)?;
         let index = unsafe {
-            sys::n4c_light_rect(
+            sys::cycles_rs_light_rect(
                 self.raw.as_ptr(),
                 center.as_ptr(),
                 edge_u.as_ptr(),
@@ -597,7 +600,7 @@ impl Session {
         check_rect(edge_u, edge_v)?;
         let index = self.index(light.handle)?;
         check_status(unsafe {
-            sys::n4c_light_rect_update(
+            sys::cycles_rs_light_rect_update(
                 self.raw.as_ptr(),
                 index,
                 center.as_ptr(),
@@ -625,7 +628,7 @@ impl Session {
             "expected a finite, nonzero light direction"
         );
         let index = unsafe {
-            sys::n4c_light_distant(
+            sys::cycles_rs_light_distant(
                 self.raw.as_ptr(),
                 direction.as_ptr(),
                 irradiance.as_ptr(),
@@ -641,7 +644,7 @@ impl Session {
     /// Set scene-linear environment radiance and whether camera rays see its background.
     pub fn background(&mut self, radiance: [f32; 3], transparent_film: bool) {
         unsafe {
-            sys::n4c_background(
+            sys::cycles_rs_background(
                 self.raw.as_ptr(),
                 radiance.as_ptr(),
                 i32::from(transparent_film),
@@ -670,7 +673,7 @@ impl Session {
             "camera near clip must be within 0 and 1,000 meters"
         );
         unsafe {
-            sys::n4c_camera(
+            sys::cycles_rs_camera(
                 self.raw.as_ptr(),
                 position.as_ptr(),
                 right.as_ptr(),
@@ -759,7 +762,7 @@ impl Session {
             monitor: &active.0.stop,
             caller: outputs.stop,
         };
-        let request = sys::N4Render {
+        let request = sys::BridgeRender {
             width,
             height,
             samples,
@@ -775,7 +778,7 @@ impl Session {
             stop_user: ptr::from_ref(&stop).cast_mut().cast(),
         };
         let raw = self.raw.as_ptr();
-        let mut timing = sys::N4Timing::default();
+        let mut timing = sys::BridgeTiming::default();
         let status = if let Some(callback) = preview {
             let mut preview = PreviewCallback {
                 callback,
@@ -783,7 +786,7 @@ impl Session {
             };
             // The bridge calls back synchronously on this thread without retaining the pointer.
             let status = unsafe {
-                sys::n4c_render_progressive(
+                sys::cycles_rs_render_progressive(
                     raw,
                     &request,
                     &mut timing,
@@ -796,7 +799,7 @@ impl Session {
             }
             status
         } else {
-            unsafe { sys::n4c_render(raw, &request, &mut timing) }
+            unsafe { sys::cycles_rs_render(raw, &request, &mut timing) }
         };
         check_status(status)?;
         if timing.cancelled != 0 {
@@ -804,19 +807,21 @@ impl Session {
         }
         let pixel_count = rgba_count / 4;
         let mut color = vec![0.; rgba_count];
-        check_status(unsafe { sys::n4c_read_color(raw, color.as_mut_ptr(), rgba_count as i64) })?;
+        check_status(unsafe {
+            sys::cycles_rs_read_color(raw, color.as_mut_ptr(), rgba_count as i64)
+        })?;
         let mut masks = Vec::with_capacity(ids.len());
         for i in 0..mask_count {
             let mut mask = vec![0.; pixel_count];
             check_status(unsafe {
-                sys::n4c_read_mask(raw, i, mask.as_mut_ptr(), pixel_count as i64)
+                sys::cycles_rs_read_mask(raw, i, mask.as_mut_ptr(), pixel_count as i64)
             })?;
             masks.push(mask);
         }
         let depth = if outputs.depth {
             let mut depth = vec![0.; pixel_count];
             check_status(unsafe {
-                sys::n4c_read_depth(raw, depth.as_mut_ptr(), pixel_count as i64)
+                sys::cycles_rs_read_depth(raw, depth.as_mut_ptr(), pixel_count as i64)
             })?;
             Some(depth)
         } else {
@@ -827,7 +832,12 @@ impl Session {
             for layer in 0..3 {
                 let mut pairs = vec![0.; rgba_count];
                 check_status(unsafe {
-                    sys::n4c_read_cryptomatte(raw, layer, pairs.as_mut_ptr(), rgba_count as i64)
+                    sys::cycles_rs_read_cryptomatte(
+                        raw,
+                        layer,
+                        pairs.as_mut_ptr(),
+                        rgba_count as i64,
+                    )
                 })?;
                 cryptomatte.push(pairs);
             }
@@ -849,7 +859,7 @@ impl Session {
 
     /// Peak native device memory across this session, in bytes.
     pub fn peak_device_memory(&self) -> u64 {
-        unsafe { sys::n4c_peak_memory(self.raw.as_ptr()) as u64 }
+        unsafe { sys::cycles_rs_peak_memory(self.raw.as_ptr()) as u64 }
     }
 }
 
@@ -872,6 +882,6 @@ impl Drop for Session {
     fn drop(&mut self) {
         // Once the pointer is withdrawn, new monitor calls cannot reach the session.
         self.shared.control.lock().unwrap().session = None;
-        unsafe { sys::n4c_destroy(self.raw.as_ptr()) }
+        unsafe { sys::cycles_rs_destroy(self.raw.as_ptr()) }
     }
 }

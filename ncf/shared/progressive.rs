@@ -58,7 +58,7 @@ impl Window {
 
     /// The mesh footprint for a PNG only needs the two straight cuts.
     /// The texture carries the actual bristle limits.
-    #[allow(dead_code)] // Only N4 builds a separate mesh footprint.
+    #[allow(dead_code)] // Only Nothing builds a separate mesh footprint.
     pub fn without_tip(mut self) -> Self {
         // Preserve both slices for the inverse fit.
         self.use_tip = false;

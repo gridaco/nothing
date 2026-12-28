@@ -1,6 +1,6 @@
 # Design precedents for the timeline, media sources and effects
 
-The syntax measurements describe exploratory documents. Signal Atlas (`b95c2ded:n4/examples/signal-atlas/composition.timeline`) shows the row grammar accepted by the contributor build.
+The syntax measurements describe exploratory documents. Signal Atlas (`39af076a:examples/signal-atlas/composition.timeline`) shows the row grammar accepted by the contributor build.
 
 Design direction for review, November 24, 2026. The canonical artifact is an editable text production document. The desktop editor, CLI and SDK read the same document. An author can search it, edit a trim with ordinary text tools and reopen the result. Code supplies new source and effect behavior when a declaration needs an implementation. The public syntax remains provisional.
 
@@ -25,13 +25,13 @@ The OTIO `Track`, `Stack`, `Clip`, `Gap`, `Transition`, `Marker`, media-referenc
 
 ### An asymmetric dissolve as a reference case
 
-OTIO 0.18.1's track implementation computes a child's start by adding the durations of preceding non-overlapping children. For a transition it subtracts its incoming offset from that cut position. Its handle calculation uses different offsets for the tail of the outgoing clip and the head of the incoming clip. This is a compact check on the meanings of three N4 times. [OTIO track implementation](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/v0.18.1/src/opentimelineio/track.cpp#L47-L85) · [Handle calculation](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/v0.18.1/src/opentimelineio/track.cpp#L139-L154) · [OTIO time ranges](https://opentimelineio.readthedocs.io/en/v0.18.1/tutorials/time-ranges.html)
+OTIO 0.18.1's track implementation computes a child's start by adding the durations of preceding non-overlapping children. For a transition it subtracts its incoming offset from that cut position. Its handle calculation uses different offsets for the tail of the outgoing clip and the head of the incoming clip. This is a compact check on the meanings of three Nothing times. [OTIO track implementation](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/v0.18.1/src/opentimelineio/track.cpp#L47-L85) · [Handle calculation](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/v0.18.1/src/opentimelineio/track.cpp#L139-L154) · [OTIO time ranges](https://opentimelineio.readthedocs.io/en/v0.18.1/tutorials/time-ranges.html)
 
 At 24 fps, trim A to source frames [110,120) and B to [210,218). The cut lies at inner frame 10. A dissolve with an in-offset of 2 and out-offset of 3 occupies [8,13). At frame 8 it needs A118 and B208. At frame 10 it needs A120 and B210. At frame 13 only B213 contributes. An instance of the inner section [4,16) beginning at episode frame 100 places the same dissolve at [104,109). Changing the spelling or organization of the fixture should leave these requests intact.
 
 **Upstream check, November 24, 2026.** Ran this case with the upstream OTIO 0.18.1 Python wheel in an isolated temporary directory. Using a 100-frame gap followed by the trimmed inner track, `transition.range_in_parent()` gave [8,13) and `inner.transformed_time_range(range, outer)` gave [104,109). The clips' `visible_range()` results were A [110,123) and B [208,218). At the inner cut, `inner.transformed_time()` mapped frame 10 to A120 and B210. At inner frame 13, A123 is already outside A's visible range. These values supply an independent expected result for a native evaluator test.
 
-N4 needs a native comparison against the asymmetric case, real-file interchange, variable-frame-rate decode accuracy and NLE round trips before claiming compatibility.
+Nothing needs a native comparison against the asymmetric case, real-file interchange, variable-frame-rate decode accuracy and NLE round trips before claiming compatibility.
 
 ## MLT for the media runtime
 
@@ -63,7 +63,7 @@ Study OpenFX's optional capabilities, concurrency rules, sequence-render lifecyc
 
 ## Moving clips in Final Cut Pro and Blender
 
-Checked November 29, 2026 against Apple's Final Cut Pro User Guide and Blender's 5.2 manual and sequencer source. N4's V1 forbids gaps, which makes it Final Cut's primary storyline. Blender has no base track.
+Checked November 29, 2026 against Apple's Final Cut Pro User Guide and Blender's 5.2 manual and sequencer source. Nothing's V1 forbids gaps, which makes it Final Cut's primary storyline. Blender has no base track.
 
 | Question | Final Cut Pro | Blender sequencer |
 | --- | --- | --- |
@@ -71,7 +71,7 @@ Checked November 29, 2026 against Apple's Final Cut Pro User Guide and Blender's
 | What rides along | Connected clips move with the primary clip they are attached to when it is moved, trimmed or deleted. Holding the grave accent key leaves them at their exact time. | Nothing. Connect Strips selects strips together and is not consulted when moving. A meta strip moves its children as one strip. |
 | Content of a moved clip | Moves with the clip. | Moves with the strip. Slip Strip Contents is a separate tool. |
 
-N4 mirrors the primary storyline for V1: [a drag reorders the shots](../../../spec/editor-session.md#history-and-writeback). Root V2 and A1 rows stay in film time, which is Final Cut with the connection overridden and Blender's default. Final Cut's connection is explicit and can be moved to another clip. Deriving it from where an overlay starts would attach a music bed to the first shot, and an overlay that leads its shot by a few frames to the shot before. A connection therefore needs its own spelling in the master before riders can travel. [Arrange clips](https://support.apple.com/guide/final-cut-pro/arrange-clips-in-the-timeline-verc147f195/mac) · [Connect clips](https://support.apple.com/guide/final-cut-pro/connect-clips-ver7a77ef9e/mac) · [Blender strip editing](https://docs.blender.org/manual/en/5.2/video_editing/edit/montage/editing.html) · [Blender strip transform source](https://projects.blender.org/blender/blender/src/branch/blender-v5.2-release/source/blender/sequencer/intern/strip_transform.cc)
+Nothing mirrors the primary storyline for V1: [a drag reorders the shots](../../../spec/editor-session.md#history-and-writeback). Root V2 and A1 rows stay in film time, which is Final Cut with the connection overridden and Blender's default. Final Cut's connection is explicit and can be moved to another clip. Deriving it from where an overlay starts would attach a music bed to the first shot, and an overlay that leads its shot by a few frames to the shot before. A connection therefore needs its own spelling in the master before riders can travel. [Arrange clips](https://support.apple.com/guide/final-cut-pro/arrange-clips-in-the-timeline-verc147f195/mac) · [Connect clips](https://support.apple.com/guide/final-cut-pro/connect-clips-ver7a77ef9e/mac) · [Blender strip editing](https://docs.blender.org/manual/en/5.2/video_editing/edit/montage/editing.html) · [Blender strip transform source](https://projects.blender.org/blender/blender/src/branch/blender-v5.2-release/source/blender/sequencer/intern/strip_transform.cc)
 
 ## Where a clip's in-point lives
 
@@ -94,9 +94,9 @@ Checked November 30, 2026 against the primary documents of fourteen formats and 
 | Editor data models | After Effects | `startTime` and `inPoint` on the layer |
 | | Blender | handle offset and content trim on the strip |
 
-The definition declares its own extent and at most a zero point: OTIO's `available_range`, the asset's `start` in Final Cut Pro XML, AAF's slot `Origin`. A nested timeline is trimmed the same way, at its use: `source_range` on a nested OTIO track, `start` on a `ref-clip`, `st` on a Lottie precomposition layer. The use's value is counted in the definition's own time, as an integer at a declared rational rate. The mapping is an offset plus a scale, so speed belongs to the use as well. The formats differ on whether position in the parent is stored (Final Cut Pro XML, EDL) or follows from order and gaps (OTIO, AAF, IMF, MLT). N4 stores it.
+The definition declares its own extent and at most a zero point: OTIO's `available_range`, the asset's `start` in Final Cut Pro XML, AAF's slot `Origin`. A nested timeline is trimmed the same way, at its use: `source_range` on a nested OTIO track, `start` on a `ref-clip`, `st` on a Lottie precomposition layer. The use's value is counted in the definition's own time, as an integer at a declared rational rate. The mapping is an offset plus a scale, so speed belongs to the use as well. The formats differ on whether position in the parent is stored (Final Cut Pro XML, EDL) or follows from order and gaps (OTIO, AAF, IMF, MLT). Nothing stores it.
 
-N4 therefore takes an `in <frames>` on the master row and keeps a footage or sound detail's own starting point as the zero point beneath it. [Timeline in-point](../../../../timeline/spec/README.md#in-point) The ISO field names come from a secondary source because that specification is not public. How Final Cut Pro and After Effects combine a use's start with the definition's is read from their examples. [OTIO time ranges](https://opentimelineio.readthedocs.io/en/latest/tutorials/time-ranges.html) · [FCPXML timing attributes](https://developer.apple.com/documentation/professional-video-applications/timing-attributes) · [AAF object specification](https://static.amwa.tv/ms-01-aaf-object-spec.pdf) · [IMF composition playlist](https://pub.smpte.org/doc/st2067-3/20160518-pub/st2067-3-2016.pdf) · [QuickTime edit list](https://developer.apple.com/documentation/quicktime-file-format/edit_list_atom) · [MLT XML](https://www.mltframework.org/docs/mltxml/) · [OpenUSD time and layer offsets](https://openusd.org/release/user_guides/time_and_animated_values.html) · [Lottie layers](https://lottie.github.io/lottie-spec/latest/specs/layers/)
+Nothing therefore takes an `in <frames>` on the master row and keeps a footage or sound detail's own starting point as the zero point beneath it. [Timeline in-point](../../../../timeline/spec/README.md#in-point) The ISO field names come from a secondary source because that specification is not public. How Final Cut Pro and After Effects combine a use's start with the definition's is read from their examples. [OTIO time ranges](https://opentimelineio.readthedocs.io/en/latest/tutorials/time-ranges.html) · [FCPXML timing attributes](https://developer.apple.com/documentation/professional-video-applications/timing-attributes) · [AAF object specification](https://static.amwa.tv/ms-01-aaf-object-spec.pdf) · [IMF composition playlist](https://pub.smpte.org/doc/st2067-3/20160518-pub/st2067-3-2016.pdf) · [QuickTime edit list](https://developer.apple.com/documentation/quicktime-file-format/edit_list_atom) · [MLT XML](https://www.mltframework.org/docs/mltxml/) · [OpenUSD time and layer offsets](https://openusd.org/release/user_guides/time_and_animated_values.html) · [Lottie layers](https://lottie.github.io/lottie-spec/latest/specs/layers/)
 
 ## Evidence that would change a compatibility claim
 
@@ -120,11 +120,11 @@ The first reader allowed one overlay lane and one sound lane, required V1 to cov
 | A gap on a track | Yes, shown black or silent | Yes | Yes | An explicit gap clip | OTIO `Gap`, FCPXML `gap`, AAF filler, MLT `blank` |
 | A drop onto an occupied span | Overwrites, or pushes later clips with a modifier | "Shuffle" moves the strip to free space. "Overwrite" and "Expand" are options | Refused in normal mode | The storyline inserts and ripples. A connected clip moves to another lane | Not a format question |
 
-What N4 takes from this:
+What Nothing takes from this:
 
 - **Tracks.** `V2` and up are overlays and `A1` and up are sound. A higher video track paints over a lower one.
-- **Track switches.** Premiere and Resolve give every track a switch, an eye for video and a mute for sound. The state is saved with the project and a track that is off is left out of the export. N4 writes it as `track V3 off` in the index. Final Cut Pro has no tracks and disables single clips instead. A solo in those tools is for monitoring.
-- **Gaps.** A stretch no V1 row covers is black. N4 rows carry explicit intervals, so a gap needs no row of its own. The sequential formats need a gap item because they derive each position from the order.
+- **Track switches.** Premiere and Resolve give every track a switch, an eye for video and a mute for sound. The state is saved with the project and a track that is off is left out of the export. Nothing writes it as `track V3 off` in the index. Final Cut Pro has no tracks and disables single clips instead. A solo in those tools is for monitoring.
+- **Gaps.** A stretch no V1 row covers is black. Nothing rows carry explicit intervals, so a gap needs no row of its own. The sequential formats need a gap item because they derive each position from the order.
 - **Length.** A composition is as long as its longest track, as a sequence is in a track editor.
 - **A slide onto a taken span lands on the nearest free track of its kind.** This is Final Cut Pro's behavior for connected clips and close to Blender's default. It never destroys a clip, which the overwrite of Premiere and Resolve does.
 - **A reordered shot leaves the gaps in their place in the order**, as a gap clip stays in Final Cut Pro's storyline.
@@ -152,10 +152,10 @@ Editors differ in which one the pointer tool does. Two manuals could be read on 
 
 So there are two schools. Track editors trim by default and make a ripple the deliberate act. Magnetic editors ripple by default and make a gap the deliberate act. Roll is easy to reach where it is the centre of the cut.
 
-N4 has all three in the engine and lets the host choose. The request names its mode. The kit holds the choice as an editing model, and ships one for each school. Its harness uses the magnetic one, because V1 already closes up when shots are reordered.
+Nothing has all three in the engine and lets the host choose. The request names its mode. The kit holds the choice as an editing model, and ships one for each school. Its harness uses the magnetic one, because V1 already closes up when shots are reordered.
 
-A ripple has to say what happens to clips on other tracks. Final Cut Pro's guide answers for connected clips: they are "connected to the primary storyline at their first frame", and when storyline clips are rippled, clips connected to them are "moved or deleted along with" them. N4 has no stored connection, so it reads the same rule from the rows: an overlay or a sound belongs to the shot under its first frame. One that starts on a later shot moves with the film. One that starts on the trimmed shot stays with its picture. One that would run into a row that stayed lands on a free track, as a connected clip takes another lane.
+A ripple has to say what happens to clips on other tracks. Final Cut Pro's guide answers for connected clips: they are "connected to the primary storyline at their first frame", and when storyline clips are rippled, clips connected to them are "moved or deleted along with" them. Nothing has no stored connection, so it reads the same rule from the rows: an overlay or a sound belongs to the shot under its first frame. One that starts on a later shot moves with the film. One that starts on the trimmed shot stays with its picture. One that would run into a row that stayed lands on a free track, as a connected clip takes another lane.
 
-What Premiere and Resolve do with a clip on another track that spans a rippled edge could not be read and is not mirrored. Final Cut Pro's grave accent key, which holds connected clips in place during an edit, is not built: N4's ripple always carries them, and its reorder never does.
+What Premiere and Resolve do with a clip on another track that spans a rippled edge could not be read and is not mirrored. Final Cut Pro's grave accent key, which holds connected clips in place during an edit, is not built: Nothing's ripple always carries them, and its reorder never does.
 
 [Extend or shorten clips](https://support.apple.com/guide/final-cut-pro/extend-or-shorten-clips-ver9847ec25/mac) · [Connect clips](https://support.apple.com/guide/final-cut-pro/connect-clips-ver7a77ef9e/mac) · [Make roll edits](https://support.apple.com/guide/final-cut-pro/make-roll-edits-ver1632d9ae/mac) · [Kdenlive editing](https://docs.kdenlive.org/en/cutting_and_assembling/editing.html)

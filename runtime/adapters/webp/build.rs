@@ -25,6 +25,6 @@ pub(super) fn compile() {
     }
     compiler
         .file("../adapters/webp/webp_animation.c")
-        .compile("n4_webp");
+        .compile("nothing_webp");
     println!("cargo:rustc-link-lib={demux_library}");
 }

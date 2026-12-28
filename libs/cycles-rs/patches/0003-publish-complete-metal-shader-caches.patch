@@ -1,0 +1,46 @@
+diff --git a/src/device/metal/kernel.mm b/src/device/metal/kernel.mm
+--- a/src/device/metal/kernel.mm
++++ b/src/device/metal/kernel.mm
+@@ -140,7 +140,7 @@
+
+ const int MAX_POSSIBLE_GPUS_ON_SYSTEM = 8;
+ using DeviceShaderCache = std::pair<id<MTLDevice>, unique_ptr<ShaderCache>>;
+-int g_shaderCacheCount = 0;
++std::atomic_int g_shaderCacheCount = 0;
+ DeviceShaderCache g_shaderCache[MAX_POSSIBLE_GPUS_ON_SYSTEM];
+
+ /* Next UID for associating a MetalDispatchPipeline with an originating MetalKernelPipeline. */
+@@ -148,19 +148,27 @@
+
+ ShaderCache *get_shader_cache(id<MTLDevice> mtlDevice)
+ {
+-  for (int i = 0; i < g_shaderCacheCount; i++) {
+-    if (g_shaderCache[i].first == mtlDevice) {
+-      return g_shaderCache[i].second.get();
++  /* Independent sessions can reach their first Metal render together.
++   * Publish only fully constructed entries. Readers of an existing device
++   * never need the registration lock. */
++  int index = 0;
++  for (; index < g_shaderCacheCount; index++) {
++    if (g_shaderCache[index].first == mtlDevice) {
++      return g_shaderCache[index].second.get();
+     }
+   }
+
+   static thread_mutex g_shaderCacheCountMutex;
+-  g_shaderCacheCountMutex.lock();
+-  int index = g_shaderCacheCount++;
+-  g_shaderCacheCountMutex.unlock();
++  thread_scoped_lock lock(g_shaderCacheCountMutex);
++  for (; index < g_shaderCacheCount; index++) {
++    if (g_shaderCache[index].first == mtlDevice) {
++      return g_shaderCache[index].second.get();
++    }
++  }
+
+   assert(index < MAX_POSSIBLE_GPUS_ON_SYSTEM);
+   g_shaderCache[index].first = mtlDevice;
+   g_shaderCache[index].second = make_unique<ShaderCache>(mtlDevice);
++  g_shaderCacheCount++;
+   return g_shaderCache[index].second.get();
+ }

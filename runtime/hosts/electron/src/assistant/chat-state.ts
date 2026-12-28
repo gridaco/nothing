@@ -4,8 +4,8 @@ export type AssistantChatTool = Extract<AssistantEvent, { type: 'tool' }> & { in
 export type AssistantChatPart = { type: 'text'; text: string } | { type: 'reasoning'; text: string }
   | { type: 'data'; name: 'acp-tools'; data: AssistantChatTool[] }
   | { type: 'data'; name: 'acp-attachment'; data: { name: string; uri?: string } }
-  | { type: 'data'; name: 'n4-file-reference'; data: AssistantFileReference }
-  | { type: 'data'; name: 'n4-editor-context'; data: EditorCommentContext };
+  | { type: 'data'; name: 'nothing-file-reference'; data: AssistantFileReference }
+  | { type: 'data'; name: 'nothing-editor-context'; data: EditorCommentContext; uri?: string };
 
 export interface AssistantChatMessage {
   id: string;

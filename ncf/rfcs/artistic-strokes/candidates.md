@@ -1,6 +1,6 @@
 # Candidate representations
 
-Five ways to write a brushed stroke were weighed. Three are spellings of one model and were rendered through small adapters in N4. Two are different models and change the picture. [Decision record](README.md) · [Brush strokes](../../spec/brush-strokes.md)
+Five ways to write a brushed stroke were weighed. Three are spellings of one model and were rendered through small adapters in Nothing. Two are different models and change the picture. [Decision record](README.md) · [Brush strokes](../../spec/brush-strokes.md)
 
 | | Where the brush lives | Status |
 | --- | --- | --- |
@@ -79,7 +79,7 @@ The scene is the ensō write-on. The route, the trim keys and the paint are the 
 
 ## What rendering showed
 
-The three spellings are one model, so they draw one picture. That was checked and it held. `tools/respell.py` writes the scene and ten edits of it in each spelling, 33 scene files in all. N4 rendered each at frames 12, 24 and 40, and the retimed scene at 12 and 24. All 64 pairs of frames against spelling B are identical byte for byte. The comparison ran with the first adapters during the study, and again with the ratified reader and the adapters in [tools/trial-spellings.patch](tools/trial-spellings.patch).
+The three spellings are one model, so they draw one picture. That was checked and it held. `tools/respell.py` writes the scene and ten edits of it in each spelling, 33 scene files in all. Nothing rendered each at frames 12, 24 and 40, and the retimed scene at 12 and 24. All 64 pairs of frames against spelling B are identical byte for byte. The comparison ran with the first adapters during the study, and again with the ratified reader and the adapters in [the archived trial patch](#running-the-comparison-again).
 
 ![Eleven scenes at frame 24: the write-on and ten edits of it](pictures/edits.webp)
 
@@ -122,7 +122,7 @@ Seven of the ten edits cost the same everywhere, because they touch the route, t
 
 Three of these rows carry the decision. The first two were observed in the reader.
 
-**A reader names `stroke` in five places.** N4 draws strokes, picks them under the pointer, grows bounds and chooses a single-draw shortcut by that name. The first adapter for spelling A missed the shortcut. Spelling A then went through a different compositing path and came out one level in 255 away from B until every place learned the two new names. A format rule has the same exposure: the stroke order, trim, bounds and attachment rules would each have to say which of three elements they mean.
+**A reader names `stroke` in five places.** Nothing draws strokes, picks them under the pointer, grows bounds and chooses a single-draw shortcut by that name. The first adapter for spelling A missed the shortcut. Spelling A then went through a different compositing path and came out one level in 255 away from B until every place learned the two new names. A format rule has the same exposure: the stroke order, trim, bounds and attachment rules would each have to say which of three elements they mean.
 
 **Attributes outside the vocabulary are host metadata.** The [Level 1 contract](../../spec/README.md#source-and-names) lets any element carry them and gives them no effect. A reader without brushes therefore accepts spelling C and draws the stroke plain. Both ratified readers were given the C scene and did exactly that, with no report: the picture is the scene's picture with the brush attributes deleted, byte for byte. Both refuse the A scene at `art-stroke`. A missing feature should be reported, and an element is how this format gets a report.
 
@@ -140,17 +140,25 @@ B costs two tokens more than either of the others over the ten edits. Against C 
 
 ## Running the comparison again
 
-This recipe records the pre-move layout. The trial patch entered the
-repository at `33ced22a160084243be3616e0ab55d0282981ef1` and addresses
-paths under `n4/`.
+The patch and reader are pinned together at the study revision. Use a
+detached worktree with the native dependencies of that revision. Run
+these commands from the repository root. The last step reverses the patch
+in the study worktree.
 
 ```sh
-git apply ncf/rfcs/artistic-strokes/tools/trial-spellings.patch
-(cd n4 && just host-native)
-python3 -I ncf/rfcs/artistic-strokes/tools/respell.py edits ncf/rfcs/artistic-strokes/enso-brush.nothing --out /tmp/spellings
-cp -R ncf/rfcs/artistic-strokes/assets /tmp/spellings/assets
-n4/target/debug/n4 render /tmp/spellings/scatter.A.nothing --frames 12,24,40 --out /tmp/spellings/out-scatter-A
-git apply -R ncf/rfcs/artistic-strokes/tools/trial-spellings.patch
+study=$(mktemp -d)
+git worktree add --detach "$study/source" 33ced22a160084243be3616e0ab55d0282981ef1
+cd "$study/source"
+work=$(dirname "$(dirname "$(git ls-files '*/engine/Cargo.toml')")")
+trial=ncf/rfcs/artistic-strokes
+git apply --check "$trial/tools/trial-spellings.patch"
+git apply "$trial/tools/trial-spellings.patch"
+(cd "$work" && just host-native)
+python3 -I "$trial/tools/respell.py" edits "$trial/enso-brush.nothing" --out "$study/spellings"
+cp -R "$trial/assets" "$study/spellings/assets"
+cli=$(sed -n 's/^default-run = "\(.*\)"/\1/p' "$work/engine/Cargo.toml")
+"$work/target/debug/$cli" render "$study/spellings/scatter.A.nothing" --frames 12,24,40 --out "$study/out-scatter-A"
+git apply -R "$trial/tools/trial-spellings.patch"
 ```
 
-The patch adds the study rows as a second vocabulary table inside N4, so the ratified inventory is not touched. It teaches the reader spellings A and C and changes nothing about how a brush is drawn. It was cut against the reader as ratified and may need refreshing after later changes to those files. `respell.py spell <scene> A` prints one scene in a chosen spelling.
+The patch adds the study rows as a second vocabulary table inside Nothing, so the ratified inventory is not touched. It teaches the reader spellings A and C and changes nothing about how a brush is drawn. It was cut against the reader as ratified and may need refreshing after later changes to those files. `respell.py spell <scene> A` prints one scene in a chosen spelling.

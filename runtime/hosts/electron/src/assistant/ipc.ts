@@ -56,8 +56,8 @@ function appendUpdate(turn: ActiveTurn, event: Extract<AssistantEvent, { type: '
 
 function userMessage({ id, text, comment, attachments }: PendingPrompt): AssistantChatMessage {
   const content: AssistantChatPart[] = text ? [{ type: 'text', text }] : [];
-  if (comment) content.push({ type: 'data', name: 'n4-editor-context', data: comment.context });
-  for (const data of attachments) content.push({ type: 'data', name: 'n4-file-reference', data });
+  if (comment) content.push({ type: 'data', name: 'nothing-editor-context', data: comment.context });
+  for (const data of attachments) content.push({ type: 'data', name: 'nothing-file-reference', data });
   return { id, role: 'user', content };
 }
 
@@ -83,7 +83,7 @@ export function bindAssistant(contents: WebContents, rendererURL: string, direct
 
   function send(event: AssistantRendererEvent) {
     if (!closed && !contents.isDestroyed() && contents.getURL() === rendererURL)
-      contents.send('n4.assistant.event', event);
+      contents.send('nothing.assistant.event', event);
   }
 
   function save() {
@@ -349,7 +349,7 @@ export function bindAssistant(contents: WebContents, rendererURL: string, direct
   contents.on('did-navigate', () => releaseConnections(true));
   contents.on('render-process-gone', () => releaseConnections(true));
   contents.once('destroyed', () => releaseConnections());
-  contents.ipc.handle('n4.assistant.request', async (event, request: AssistantRequest) => {
+  contents.ipc.handle('nothing.assistant.request', async (event, request: AssistantRequest) => {
     if (closed || !event.senderFrame || event.senderFrame !== contents.mainFrame || event.senderFrame.url !== rendererURL)
       throw new Error('Unknown assistant launcher');
     if (loadError) throw loadError;

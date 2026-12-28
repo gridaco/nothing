@@ -1,5 +1,5 @@
 <scene width="960" height="540" frame-rate="24" background="#EEEBDEFF"
-       xmlns:label="urn:n4:example-label" label:name="Contour survey">
+       xmlns:label="urn:nothing:example-label" label:name="Contour survey">
   <group translate-x="354" translate-y="80" label:name="Survey plate">
     <mask type="geometry">
       <shape><rect anchor-u="0" anchor-v="0" width="568" height="380" corner-radius="16"/></shape>

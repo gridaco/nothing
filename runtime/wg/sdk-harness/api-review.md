@@ -56,7 +56,7 @@ Keep `import nothing as n` from `libnothing`. Keep four root entries.
   the **whole** batch against the exact half-open span before calling
   it in order, including repeats. At 24 fps for one second, `[0, 24]`
   failed before sampling. User code owns its effects after a valid request.
-- `n.render` asks N4 for standalone pictures. Use the real entry for
+- `n.render` asks Nothing for standalone pictures. Use the real entry for
   a project font, reference or timeline claim. Keep
   [editing received files](../../../sdk/python/README.md) under `from nothing.editor import Project` as of dev22.
 
@@ -102,7 +102,7 @@ isolated a pass-through group and changed the frost behind it.
 
 The [brush switch](../../../sdk/python/harness/graphics_limits.py) releases
 a width profile at frame 6 and switches from stretch to scatter there.
-Both readers matched static references. Switching at 5 passed `n4 check`
+Both readers matched static references. Switching at 5 passed `nothing check`
 but failed only at 5. Repairing the switch restored the drawing and a
 reversed taper left the marks alone. Require spacing for scatter. Keep
 the two tracks independent. A valid suffixless SVG brush worked where
@@ -117,7 +117,7 @@ end at 1 then 1.25 at frame 6. With an open base the writer refused
 that last end at insertion and replacement. A marker could take the
 same along track. With a closed base the writer saved both holds.
 
-`n4 check` opened the saved drawing. Strict N4 and standalone preview
+`nothing check` opened the saved drawing. Strict Nothing and standalone preview
 refused frame 5 on the future 1.25 key while the sampled path was open.
 Frames 6 and 7 matched the closed control. Seeking back failed again.
 Reversing the shape switch moved the failure to the open samples.
@@ -269,7 +269,7 @@ aliases and documentation require separate review.
 Keep private dev21 installed separately with its matching callers and
 controls. The local comparison wheel has SHA-256
 `9003281ef93939113ea7eaccadef6df8d5cc67d5ea4f9852b7d6eb3d6810755e`.
-Use the [N4 version policy](../../RELEASING.md#libnothing-and-the-n4-version)
+Use the [Nothing version policy](../../RELEASING.md#libnothing-and-the-runtime-version)
 for the next private build. Compare earlier calls unchanged first,
 then the migrated calls, old files, exact addresses, refusals, retries
 and pictures. Reinstall the saved wheel **and restore its caller and
@@ -280,7 +280,7 @@ On dev21 the [portable suite](../../../sdk/python/harness/README.md)
 passed 36 cases, 247 package tests and the survey per CPython 3.11–3.15.
 On 3.13 the combined harness passed 73 Python cases including the portable
 set, plus two Rust motion tests. Separately, 67 parity, 88 example and
-27 editor tests passed. Counts overlap. Strict N4 checks ran on Apple
+27 editor tests passed. Counts overlap. Strict Nothing checks ran on Apple
 silicon. Standalone NCF preview used independent references. The
 [nine-stop Metal crash](authoring-playback.md#the-nine-stop-ramp)
 remains open. Only the previewer rendered the nine-stop control here.

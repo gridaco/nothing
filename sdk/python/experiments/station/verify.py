@@ -181,7 +181,7 @@ def verify(project, cli, out, control):
             cli, recut, [(0, 72, 0, "station.nothing"), (72, 120, 64, "station.nothing")]
         )
         render(cli, recut, out / take / "check", TRIMS)
-    images = compare.check_n4(out)
+    images = compare.check_nothing(out)
     metrics = compare.measure(images)
     assert metrics["frames"] == 288
     assert max(metrics["marker_px"], metrics["badge_px"]) < 1, metrics

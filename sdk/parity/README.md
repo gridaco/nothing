@@ -85,7 +85,7 @@ writer's delivery. An excluded trial field earns no credit on either side.
 
 To include reader acceptance, follow the [native setup](../README.md#build-the-native-runtime-for-sdk-checks)
 in this checkout. The
-[macOS workflow](../../.github/workflows/n4-ci.yml) runs this check with its debug CLI.
+[macOS workflow](../../.github/workflows/runtime-ci.yml) runs this check with its debug CLI.
 
 ```sh
 python -IB sdk/parity/matrix.py --nothing "$NOTHING_BIN" --rows

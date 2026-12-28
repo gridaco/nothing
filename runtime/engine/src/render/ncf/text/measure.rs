@@ -190,7 +190,7 @@ mod tests {
     #[test]
     fn pieces_reproduce_native_glyphs_at_the_same_positions() -> Result<()> {
         let aileron = project("../fixtures/fonts/Aileron-Black.otf")?;
-        let grid = project("../fixtures/fonts/N4GridSans.ttf")?;
+        let grid = project("../fixtures/fonts/NothingGridSans.ttf")?;
         let label = vec![
             "D", "o", "u", "b", "l", "e", " ", "C", "h", "e", "r", "r", "y", " ",
         ];
@@ -309,7 +309,7 @@ mod tests {
             "{error}"
         );
 
-        let grid = project("../fixtures/fonts/N4GridSans.ttf")?;
+        let grid = project("../fixtures/fonts/NothingGridSans.ttf")?;
         let entry = grid.path().join("master.nothing");
         for copy in ["", "\n", "A\tB", "a\u{200d}b", "אב", "ø"] {
             assert!(

@@ -377,7 +377,7 @@ impl Engine {
         let directory = match std::env::var_os("NOTHING_FINAL_STORE") {
             Some(directory) => PathBuf::from(directory),
             None => PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?)
-                .join("Library/Caches/n4/final"),
+                .join("Library/Caches/Nothing/final"),
         };
         let gigabytes = match std::env::var("NOTHING_FINAL_STORE_GB") {
             Ok(value) => value

@@ -46,4 +46,4 @@ COPYFILE_DISABLE=1 tar -czf /tmp/nothing-usd-reader-macos-arm64.tar.gz -C /tmp n
 
 The verifier relocates the reader, checks links and signatures, denies access to development paths, file writes and network, and verifies import counts for composed USDA, USDC and textured USDZ. The [local receipt](verification/macos-arm64.json) records a same-machine run.
 
-On another Apple Silicon Mac, unpack the archive and run `./nothing-usd-reader/check-reader.sh` with the system shell and utilities. The [two-runner workflow](../../../.github/workflows/n4-usd-reader-macos.yml) automates a fresh-host check and compares the recorder display import with the producing runner.
+On another Apple Silicon Mac, unpack the archive and run `./nothing-usd-reader/check-reader.sh` with the system shell and utilities. The [two-runner workflow](../../../.github/workflows/runtime-usd-reader-macos.yml) automates a fresh-host check and compares the recorder display import with the producing runner.

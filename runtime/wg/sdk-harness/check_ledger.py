@@ -47,10 +47,10 @@ def check_evidence(cell, term):
         )
     status, name, section = link.groups()
     path = (LEDGER.parent / name).resolve()
-    n4 = LEDGER.resolve().parents[2]
+    runtime = LEDGER.resolve().parents[2]
     if (
         Path(name).is_absolute()
-        or not (path.is_relative_to(n4) or path.is_relative_to(n4.parent / "sdk"))
+        or not (path.is_relative_to(runtime) or path.is_relative_to(runtime.parent / "sdk"))
         or not path.is_file()
     ):
         raise ValueError(f"{term} has missing or out-of-scope evidence {name}")

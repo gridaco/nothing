@@ -34,14 +34,14 @@ it twice at 24 fps. Only the right copy received direction.
 | Clear remaining delay | None | The empty performance disappears. Original bytes and pictures return. |
 
 A missing value, duplicate key instant or negative delay left the
-held take intact. N4 accepted the two different control kinds under
+held take intact. Nothing accepted the two different control kinds under
 one name. It rejected duplicate assignments of either kind in files
 that bypassed the writers. These are [saved performance rules](../../../ncf/spec/performances.md#saved-performances).
 Clearing an assignment lets the source decide again. It cannot be
 implemented by writing its current default.
 
 **Picture check.** Each language delivered six byte-identical counterparts.
-N4 rendered all 48 frames of each state, starting cold at 8 and revisiting
+Nothing rendered all 48 frames of each state, starting cold at 8 and revisiting
 it after playback. All 300 cross-language pairs matched in decoded RGBA.
 Another 200 requests used four references built from the original bird
 with open eyes or explicit eye tracks. This checked the expected outcome
@@ -89,7 +89,7 @@ and guarded cat take have structural evidence only.
 
 **Replay after the reader fix.** We installed the private dev19 wheel
 and rebuilt the TypeScript spike from the archived kit. All 122 files
-matched their respective original hashes. The rebuilt N4 CLI on Apple
+matched their respective original hashes. The rebuilt Nothing CLI on Apple
 silicon rendered every request again. All 1,033 pairs matched
 across languages. All 2,267 PNGs, including 201 reference requests,
 matched the previous renders byte for byte.
@@ -99,14 +99,14 @@ matched the previous renders byte for byte.
 **The original reader rejected a valid file.** The first key is at frame 12
 in a 24 fps source. A second key at 1/2s − 10⁻³⁰s, exactly 1/2s, or
 1/2s + 10⁻³⁰s should respectively reverse, coincide or advance. Both
-writers kept all three rational addresses on raw links. N4 rejected
+writers kept all three rational addresses on raw links. Nothing rejected
 all three as non-increasing. Only the first two refusals were correct.
 
 **Fixed in the [shared evaluator](../../../ncf/shared/motion/src/sample/parameter.rs).**
 All three instants round to the same floating-point second. The reader
 now keeps both keys and queries rational through ordering and interval
 selection. Only the local interpolation fraction converts to floating
-point. N4 accepts the later key from both unchanged writers and rejects
+point. Nothing accepts the later key from both unchanged writers and rejects
 the other two. This extends B5 beyond its three original rates. V1
 continues to check direct animation keys separately.
 
@@ -119,7 +119,7 @@ from the original 18 cases.
 minus and plus 10⁻³⁰s. At frames 11, 12 and 13, the [host bar](../../../ncf/conformance/parameters/01-host.expect)
 centers on x = 55, 75 and 95. The [second placement](../../../ncf/conformance/performances/02-pair.expect)
 moves to y = 0, 4 and 8. The first placement stays independent.
-Both readers passed all 1,929 motion expectations. N4 also repeated
+Both readers passed all 1,929 motion expectations. Nothing also repeated
 the midpoint exactly after seeking in both directions. A [Rust regression](../../../ncf/shared/motion/tests/evaluation.rs#L62)
 samples halfway between 12f and the later key itself, so rounding just
 the query would also fail.

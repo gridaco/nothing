@@ -127,7 +127,7 @@ mod tests {
         )?;
         fs::write(
             folder.path().join("print.nothing"),
-            r#"<scene width="64" height="36"><sequence href="numbered.mkv" begin="0s" dur="0.3s" source-start="0s"/></scene>"#,
+            r#"<scene width="64" height="36" frame-rate="30"><sequence href="numbered.mkv" begin="0s" dur="0.3s" source-start="0s"/></scene>"#,
         )?;
         let still = |value: f32| value.try_into().map(AnimatedScalar::Value);
         let film = |fps| -> Result<Project> {

@@ -9,7 +9,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const project = mkdtempSync(join(tmpdir(), 'nothing-keyed-move-'));
 const index = 'composition fps 24/1 size 320x240\n[0,36) V1 card.nothing\n';
 const artwork = join(project, 'card.nothing');
-const source = `<scene width='320' height='240' frame-rate='24' background='#FFFFFFFF' xmlns:host='urn:n4:fixture'>
+const source = `<scene width='320' height='240' frame-rate='24' background='#FFFFFFFF' xmlns:host='urn:nothing:fixture'>
   <!-- Keep the units and unrelated authored bytes. -->
   <shape translate-x='20' translate-y='30' host:label='Keyed card'>
     <rect anchor-u='0' anchor-v='0' offset-x='128' offset-y='6' width='72' height='56'/>
@@ -34,7 +34,7 @@ let holdPicture;
 function interceptPicture(contents) {
   const register = contents.ipc.handle.bind(contents.ipc);
   contents.ipc.handle = (channel, handler) => {
-    if (channel !== 'n4.viewer.editorPreview') return register(channel, handler);
+    if (channel !== 'nothing.viewer.editorPreview') return register(channel, handler);
     register(channel, async (event, ...args) => {
       const picture = await handler(event, ...args);
       if (holdPicture && picture) {

@@ -584,15 +584,15 @@ async function checkFractionalSpatialTarget() {
   copyFileSync(join(root, 'fixtures/usd/enamels.usda'), join(directory, 'enamels.usda'));
   const project = join(directory, 'main.nothing');
   const changeViewport = (width, height) => writeFileSync(project,
-    `<scene xmlns:n4="https://nothing.graphics/ns/n4-spatial-trial"
+    `<scene xmlns:spatial="https://nothing.graphics/ns/spatial-trial"
             width="${width}" height="${height}" frame-rate="24" meters-per-unit="1" camera="close">
       <camera id="close" projection="perspective" focal-length-mm="57" sensor-width-mm="36"
               position-x="3.35" position-y="-3.55" position-z="4.9" rotate-x="29.44" rotate-y="34.36"/>
-      <n4:studio samples="1">
-        <n4:mesh href="enamels.usda" prim="/Swatch"/>
-        <n4:rect-light center="-3.3 -5.4 3.1" aim="0 -0.2 0" size="4 2"
+      <spatial:studio samples="1">
+        <spatial:mesh href="enamels.usda" prim="/Swatch"/>
+        <spatial:rect-light center="-3.3 -5.4 3.1" aim="0 -0.2 0" size="4 2"
                        intensity="12" color="#FFEDDDFF"/>
-      </n4:studio>
+      </spatial:studio>
     </scene>`);
   changeViewport(95.5, 63.5);
   let session;
@@ -1051,7 +1051,7 @@ try {
     await exchange({op: 'pause', generation: generation + 1});
     assert.deepEqual(await levels(), [0, 0]);
   });
-  await withAudioHost(temp, 'n4-test-unavailable', async (exchange, revision) => {
+  await withAudioHost(temp, 'nothing-test-unavailable', async (exchange, revision) => {
     const [audition, picture] = await exchange(
       {op: 'audition', frame: 12, sequence: 1, revision},
       {op: 'seek', frame: 12, generation: 1, previewOnly: true},

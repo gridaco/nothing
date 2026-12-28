@@ -3,7 +3,7 @@
   "model": "Apple M4 Pro",
   "macos": "26.6"
  },
- "n4_sha256": "4cc3a0ec22065969e31c3a5af4cab8c5a72af514b7ff950d4c66a2708e9978a5",
+ "executable_sha256": "4cc3a0ec22065969e31c3a5af4cab8c5a72af514b7ff950d4c66a2708e9978a5",
  "size": [
   1920,
   1080

@@ -1,4 +1,4 @@
-# RFC 0005 — N4 video engine and v1 implementation plan
+# RFC 0005 — Nothing video engine and v1 implementation plan
 
 **Status** — Release proposal. The [alpha contracts](../../spec/README.md) describe the implementation available to contributors.
 
@@ -6,14 +6,14 @@ The proposed product is a desktop video editor for product creators and independ
 
 ## Recommended repository boundary
 
-N4 incubates in its own repository as part of [nothing](https://github.com/gridaco/nothing). The prototype began under `spikes/`. See the [repository topology](../topology.md) for the promoted layout. For the implemented alpha, start with the [current contracts](../../spec/README.md).
+Nothing incubates in its own repository as part of [nothing](https://github.com/gridaco/nothing). The prototype began under `spikes/`. See the [repository topology](../topology.md) for the promoted layout. For the implemented alpha, start with the [current contracts](../../spec/README.md).
 
 ```text
-n4/
+runtime/
   docs/                           # current contracts, regressions and performance
   spikes/
     Cargo.toml, Cargo.lock        # Rust workspace and shared dependency versions
-    engine/                       # n4-engine
+    engine/                       # nothing-engine
       src/project/, src/plan.rs   # authored document, validation and frame evaluation
       src/editor/, src/host/      # edit state, selection, playback and host commands
       src/media.rs, src/media/    # timestamp indexes and decoding

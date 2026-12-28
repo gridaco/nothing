@@ -81,7 +81,7 @@ class Delivery(unittest.TestCase):
         face.unlink()
         with self.assertRaisesRegex(RuntimeError, "ncf-fonts.json"):
             label()
-        face.write_bytes((fonts / "N4GridSans.ttf").read_bytes())
+        face.write_bytes((fonts / "NothingGridSans.ttf").read_bytes())
         display = label()
         self.assertAlmostEqual(spot.advance, 301.938, places=3)
         self.assertAlmostEqual(display.advance, 291.270, places=3)

@@ -51,7 +51,7 @@ can pair it with `runtime / native Play / first-usable`. The same trial with
 Keep raw runs and [campaign handoffs](campaigns.md) private. Only selected,
 reviewed summaries of redistributable workloads belong under
 `baselines/<project>/`. Preserve the original evidence. The
-[historical example](baselines/n4/viewer-idle-historical.toml) matches
+[historical example](baselines/runtime/viewer-idle-historical.toml) matches
 the hardware description in [the original table](../runtime/docs/performance/scheduling.md#measure-render-request-contention).
 Its device and revisions remain unverified. Exclude such records from
 regression thresholds and matched comparisons.

@@ -63,14 +63,14 @@ async function withHost(staged, check, replay) {
       ...process.env,
       PATH: wrapperBin + delimiter + process.env.PATH,
       SDL_AUDIODRIVER: 'dummy',
-      N4_OPENING_PROBE_GATE: gate,
-      N4_OPENING_PROBE_BLOCKED: blocked,
-      N4_OPENING_REAL_FFPROBE: realFfprobe,
-      N4_OPENING_SCAN_LOG: scanLog,
-      N4_OPENING_SCAN_CAPTURE: replay?.capture ?? '',
-      N4_OPENING_SCAN_PREFIX: replay?.prefix ?? '',
-      N4_OPENING_SCAN_TAIL: replay?.tail ?? '',
-      N4_OPENING_SCAN_GATED: replay?.gated ? 'yes' : '',
+      NOTHING_OPENING_PROBE_GATE: gate,
+      NOTHING_OPENING_PROBE_BLOCKED: blocked,
+      NOTHING_OPENING_REAL_FFPROBE: realFfprobe,
+      NOTHING_OPENING_SCAN_LOG: scanLog,
+      NOTHING_OPENING_SCAN_CAPTURE: replay?.capture ?? '',
+      NOTHING_OPENING_SCAN_PREFIX: replay?.prefix ?? '',
+      NOTHING_OPENING_SCAN_TAIL: replay?.tail ?? '',
+      NOTHING_OPENING_SCAN_GATED: replay?.gated ? 'yes' : '',
     },
     timeout: 20_000,
     killSignal: 'SIGKILL',
@@ -305,27 +305,27 @@ emit() {
     printf '%s\n' "$line"
   done < "$1"
 }
-if [ -n "$N4_OPENING_SCAN_CAPTURE" ] && [ "$scan" = "yes" ] && [ "${"$"}{last##*/}" = "active.mp4" ]; then
-  "$N4_OPENING_REAL_FFPROBE" "$@" > "$N4_OPENING_SCAN_CAPTURE" || exit $?
-  emit "$N4_OPENING_SCAN_CAPTURE"
+if [ -n "$NOTHING_OPENING_SCAN_CAPTURE" ] && [ "$scan" = "yes" ] && [ "${"$"}{last##*/}" = "active.mp4" ]; then
+  "$NOTHING_OPENING_REAL_FFPROBE" "$@" > "$NOTHING_OPENING_SCAN_CAPTURE" || exit $?
+  emit "$NOTHING_OPENING_SCAN_CAPTURE"
   exit 0
 fi
-if [ -n "$N4_OPENING_SCAN_PREFIX" ] && [ "$scan" = "yes" ] && [ "${"$"}{last##*/}" = "active.mp4" ]; then
-  printf 'start %s\n' "$$" >> "$N4_OPENING_SCAN_LOG"
-  emit "$N4_OPENING_SCAN_PREFIX"
-  if [ "$N4_OPENING_SCAN_GATED" = "yes" ]; then
-    printf '%s\n' "$$" > "$N4_OPENING_PROBE_BLOCKED"
-    read -r release < "$N4_OPENING_PROBE_GATE"
+if [ -n "$NOTHING_OPENING_SCAN_PREFIX" ] && [ "$scan" = "yes" ] && [ "${"$"}{last##*/}" = "active.mp4" ]; then
+  printf 'start %s\n' "$$" >> "$NOTHING_OPENING_SCAN_LOG"
+  emit "$NOTHING_OPENING_SCAN_PREFIX"
+  if [ "$NOTHING_OPENING_SCAN_GATED" = "yes" ]; then
+    printf '%s\n' "$$" > "$NOTHING_OPENING_PROBE_BLOCKED"
+    read -r release < "$NOTHING_OPENING_PROBE_GATE"
   fi
-  emit "$N4_OPENING_SCAN_TAIL"
-  printf 'end %s\n' "$$" >> "$N4_OPENING_SCAN_LOG"
+  emit "$NOTHING_OPENING_SCAN_TAIL"
+  printf 'end %s\n' "$$" >> "$NOTHING_OPENING_SCAN_LOG"
   exit 0
 fi
-if [ -p "$N4_OPENING_PROBE_GATE" ] && [ "$scan" = "yes" ] && [ "${"$"}{last##*/}" = "late.mp4" ]; then
-  printf '%s\n' "$$" > "$N4_OPENING_PROBE_BLOCKED"
-  read -r release < "$N4_OPENING_PROBE_GATE"
+if [ -p "$NOTHING_OPENING_PROBE_GATE" ] && [ "$scan" = "yes" ] && [ "${"$"}{last##*/}" = "late.mp4" ]; then
+  printf '%s\n' "$$" > "$NOTHING_OPENING_PROBE_BLOCKED"
+  read -r release < "$NOTHING_OPENING_PROBE_GATE"
 fi
-exec "$N4_OPENING_REAL_FFPROBE" "$@"
+exec "$NOTHING_OPENING_REAL_FFPROBE" "$@"
 `, { mode: 0o755 });
 
   writeFileSync(join(project, 'composition.timeline'),

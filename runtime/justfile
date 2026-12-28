@@ -81,7 +81,7 @@ electron-editor-test: host-build
     @pnpm exec electron hosts/electron/test/electron-project-init.cjs
     @pnpm exec electron hosts/electron/test/electron-home-previews.cjs
     @pnpm exec electron hosts/electron/test/electron-skim.cjs
-    @N4_TEST_DENSITY=2 pnpm exec electron hosts/electron/test/electron-skim.cjs
+    @NOTHING_TEST_DENSITY=2 pnpm exec electron hosts/electron/test/electron-skim.cjs
     @pnpm exec electron hosts/electron/test/electron-ncf.cjs
     @node web/editor-kit/test/parent-consumer.mjs
     @pnpm exec electron hosts/electron/test/electron-boxed-resize.cjs

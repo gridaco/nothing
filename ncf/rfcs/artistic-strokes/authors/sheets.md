@@ -4,7 +4,7 @@ Each sheet is an author's whole reply to [the page](brief.md), unedited. Scenes 
 
 ![Six authors' scenes: the stretched write-on at frames 9 and 18, then the scattered version at frames 9 and 18](../pictures/authors.webp)
 
-Rows from the top: A small, A mid-size, B small, B mid-size, C small, C mid-size. The pictures were drawn during the study by N4 with the adapters for all three spellings.
+Rows from the top: A small, A mid-size, B small, B mid-size, C small, C mid-size. The pictures were drawn during the study by Nothing with the adapters for all three spellings.
 
 ## Spelling A, small model
 

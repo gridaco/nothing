@@ -1,4 +1,4 @@
-"""Generate N4's original CC0 WebP controls and independent PNG witnesses."""
+"""Generate Nothing's original CC0 WebP controls and independent PNG witnesses."""
 
 from io import BytesIO
 import struct
@@ -35,7 +35,7 @@ def linear_rgb_profile():
         return b"XYZ " + bytes(4) + struct.pack(">3i", *(round(v * 65536) for v in values))
 
     white = (0.9642, 1.0, 0.8249)
-    label = b"N4 linear RGB\0"
+    label = b"Nothing linear RGB\0"
     tags = {
         b"desc": b"desc" + bytes(4) + struct.pack(">I", len(label)) + label + bytes(78),
         b"cprt": b"text" + bytes(4) + b"CC0 1.0\0",

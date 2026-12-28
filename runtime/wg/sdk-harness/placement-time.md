@@ -169,7 +169,7 @@ insertion checks without inserting or reordering a layer. Keep
 nonnegative coordinates and positive durations. A successful map says
 nothing about opacity, mute, a missing movie or audio sample alignment.
 At start `2**32 - 1` for one frame, the row and checked placement refuse
-the end. Dev21 can freeze a scene sequence there. N4 refuses the
+the end. Dev21 can freeze a scene sequence there. Nothing refuses the
 standalone duration. One frame earlier all three admit the window.
 Preserve the distinction between a field, a document and a playable
 entry. Use [native checks](authoring-playback.md) on the actual cut.
@@ -187,7 +187,7 @@ looks identical at every 24 fps sample. Nest the scene at 48 fps.
 | 19 frames | Off | On | On | **On** | Off | On |
 
 The [same comparison](../../../sdk/python/harness/test_windows.py) passed
-in strict N4 and standalone NCF preview. At 24000/1001 fps another crop
+in strict Nothing and standalone NCF preview. At 24000/1001 fps another crop
 from 1/10 s for 21 frames to frame 6 needed exactly 1161/1600 s. Rounding
 to 18 frames passed all 18 retained frame checks and failed at the
 excluded end, 7807/8000 s.
@@ -246,7 +246,7 @@ placement from head 40 to 46. Both change one sequence in `main.nothing`
 and preserve all eight sibling files. Both advance the wave. Only
 the slip also advances the blink and twitch from 82 to 76.
 
-| Strict N4 sample | 39 | 40 | 51 | 82 | 95 | 96 |
+| Strict Nothing sample | 39 | 40 | 51 | 82 | 95 | 96 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Wave delay compared with original | Same | Same | Changed | Same | Same | Same |
 | Whole source slipped | Same | Changed | Changed | Changed | Changed | Same |
@@ -352,7 +352,7 @@ each receiver and retain the return from 32 to 40. Use the five valid
 states in the return trip plus the original, without the marker or fade.
 Compare every frame 0–39, then 24, 6, 27, 0, 32, 14 and 6 against the
 standalone source on a timeline and a common empty picture for gaps.
-All 846 strict N4 samples matched on Apple silicon. The first 42 source
+All 846 strict Nothing samples matched on Apple silicon. The first 42 source
 frames were distinct. Larger drafts, captures and comparison scripts
 stay local. These results test dev21 routes and the requested outcomes.
 
@@ -406,7 +406,7 @@ without rebuilding the owners. A [Lucky Cats](#what-stays-with-the-film)
 slip on the retained Miso handle matched a fresh assembly, altered
 the blink at 82 and reversed cleanly. The action edit left that frame
 untouched. Repeating the fractional crop at 24000/1001 kept the
-exclusive end at `7807/8000s`. N4 still rejects the overlong standalone
+exclusive end at `7807/8000s`. Nothing still rejects the overlong standalone
 sequence at the top of its frame grid.
 
 **Installed packages.** On each CPython 3.11–3.15, 264 package tests,

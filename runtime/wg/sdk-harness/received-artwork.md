@@ -23,7 +23,7 @@ the saved button moved 80 units left while the cursor stayed over white.
 Regeneration gave a purple button under the tip. We reproduced both
 pictures, then reduced the scene to its button and pointer. The same
 cursor keys approach, pause at 96 and leave after 100. Each saved edit
-changes only one attribute through the installed `n4.Project` writer.
+changes only one attribute through the installed `nothing.editor.Project` writer.
 
 | Relationship saved before handoff | Tip x after moving center 916 → 836 | After widening 210 → 290 at the same center |
 | --- | ---: | ---: |
@@ -172,7 +172,7 @@ The repaired shadow kept the other artist's route correction and note.
 Moving the column from ¼ to ⅓ then changed only the remap. The ticket
 kept the lift key moved from 10 to 7. Rebinding after a further redraw
 gave (−24, 8). Maximum contact error was zero over 21 frames and 25
-independent control pairs after each repair. Each reader, N4 and
+independent control pairs after each repair. Each reader, Nothing and
 `ncf-preview`, matched its own reference at both grid stops and on the
 ticket at 0, 7, 10, 15, 20, 10, 0. Restoring the entire older file
 gave the wrong picture in each case.

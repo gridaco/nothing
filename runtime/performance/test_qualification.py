@@ -9,11 +9,23 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from build_pair import artifacts, player_target, save, sha
+from build_pair import artifacts, engine_names, player_target, probe_entry, save, sha, workspace_in
 from frames import compare, read_frames
 from native import FLAGS, activity, eligible, play
 from playback import score
 from qualify import attempt, history, input_id, read_plan, sequence, status
+
+
+def manifest(command):
+    return (f'[package]\nname = "{command}-engine"\ndefault-run = "{command}"\n'
+            f'[[bin]]\nname = "{command}"\n[[bin]]\nname = "{command}-player"\n')
+
+
+def workspaces(pair):
+    for name, command in [("A/archive", "former"), ("B/runtime", "nothing")]:
+        engine = pair / name / "engine"
+        engine.mkdir(parents=True)
+        (engine / "Cargo.toml").write_text(manifest(command))
 
 
 def receipt():
@@ -129,14 +141,14 @@ class Playback(unittest.TestCase):
                 refresh=60, output=2, physical_hz=48000)
 
     def test_only_the_measured_players_own_audio_decode_is_internal(self):
-        snapshot = "11 10 80 /bin/ffmpeg\n10 9 50 /bin/n4-player"
+        snapshot = "11 10 80 /bin/ffmpeg\n10 9 50 /bin/nothing-player"
         self.assertEqual(activity(snapshot, 9), (10, 0, 1))
         self.assertEqual(activity(snapshot, None), (None, 2, 0))
         self.assertEqual(activity(snapshot + "\n12 99 0 /bin/ffmpeg", 9), (10, 1, 1))
         self.assertEqual(activity(snapshot + "\n13 10 40 /bin/rustc", 9), (10, 1, 1))
-        current = snapshot.replace("n4-player", "nothing-player")
-        self.assertEqual(activity(current, 9), (10, 0, 1))
-        self.assertEqual(activity(current + "\n13 99 30 /bin/nothing-host", 9), (10, 1, 1))
+        self.assertEqual(activity(snapshot + "\n13 99 30 /bin/nothing-host", 9), (10, 1, 1))
+        self.assertEqual(activity(snapshot + "\n13 99 30 /bin/former-player", 9,
+                                  {"nothing", "former"}), (10, 1, 1))
 
     def test_conditions(self):
         base = self.base
@@ -157,8 +169,7 @@ class Playback(unittest.TestCase):
         child.returncode = 0
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for workspace in (root / "A/n4", root / "B/runtime"):
-                workspace.mkdir(parents=True)
+            workspaces(root)
 
             def simulate(args, **kwargs):
                 save(Path(args[-1]), receipt())
@@ -170,7 +181,7 @@ class Playback(unittest.TestCase):
             self.assertEqual([Path(c.args[0][2]).parent.name for c in launch.call_args_list],
                              list("BAAB"))
             self.assertEqual([c.kwargs["cwd"].name for c in launch.call_args_list],
-                             ["runtime", "n4", "n4", "runtime"])
+                             ["runtime", "archive", "archive", "runtime"])
             self.assertTrue(all(r["parked_eof"] and r["starved"] == 24 for r in scores))
 
     @patch("native.observe")
@@ -184,6 +195,7 @@ class Playback(unittest.TestCase):
             child.wait.side_effect = subprocess.TimeoutExpired("player", 1)
             with tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
+                workspaces(root)
                 with self.assertRaisesRegex(ValueError, "window"):
                     play(root, root / "conditions", root, root / "input", "ABBA", "ac", 60)
 
@@ -193,6 +205,7 @@ class Playback(unittest.TestCase):
         observe.return_value = {**self.base, "competing_jobs": 1}
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
+            workspaces(root)
             with self.assertRaises(ValueError):
                 play(root, root / "conditions", root, root / "input", "ABBA", "ac", 60)
         launch.assert_not_called()
@@ -247,7 +260,7 @@ class Evidence(unittest.TestCase):
         for tag, _ in sequence(read_plan(self.root), "ABBA"):
             path = raw / (tag + ".json")
             save(path, receipt())
-            save(path.with_suffix(".argv"), ["/usr/bin/time", "-l", f"/pair/{tag[1]}/n4-player",
+            save(path.with_suffix(".argv"), ["/usr/bin/time", "-l", f"/pair/{tag[1]}/nothing-player",
                                             "/input", *FLAGS, "--report", str(path)])
             for suffix in (".err", ".jsonl"):
                 path.with_suffix(suffix).touch()
@@ -298,10 +311,10 @@ class Evidence(unittest.TestCase):
     def test_cargo_selects_reported_executable(self):
         workspace = self.root.resolve()
         target = workspace / "target"
-        stale = target / "release/n4-player"
+        stale = target / "release/nothing-player"
         stale.parent.mkdir(parents=True)
         stale.write_bytes(b"unused")
-        for player in ("n4-player", "nothing-player"):
+        for player in ("former-player", "nothing-player"):
             with self.subTest(player=player):
                 messages = []
                 for name, kind in ((player, "bin"), ("verify_frames", "example")):
@@ -311,7 +324,7 @@ class Evidence(unittest.TestCase):
                     messages.append(json.dumps(dict(reason="compiler-artifact",
                         target=dict(name=name, kind=[kind]), executable=str(path),
                         manifest_path=str(workspace / "engine/Cargo.toml"))))
-                selected = artifacts(messages, target, workspace, player)["n4-player"]
+                selected = artifacts(messages, target, workspace, player)["nothing-player"]
                 self.assertEqual(selected.name, player)
                 self.assertEqual(selected.read_bytes(), b"current")
                 for bad in (messages[1:], messages * 2):
@@ -319,18 +332,21 @@ class Evidence(unittest.TestCase):
                         artifacts(bad, target, workspace, player)
 
     def test_player_target_comes_from_each_archived_manifest(self):
-        manifest = self.root / "engine/Cargo.toml"
-        manifest.parent.mkdir()
-        legacy = '[[bin]]\nname = "n4-player"\n'
-        canonical = '[[bin]]\nname = "nothing-player"\n'
-        for contents, expected in ((legacy, 'n4-player'), (canonical, 'nothing-player'),
-                                   (legacy + canonical, 'nothing-player')):
-            with self.subTest(expected=expected):
-                manifest.write_text(contents)
-                self.assertEqual(player_target(self.root), expected)
-        manifest.write_text('[[bin]]\nname = "nothing"\n')
+        workspaces(self.root)
+        self.assertEqual(engine_names(self.root), {"former", "nothing"})
+        workspace = workspace_in(self.root / "A")
+        self.assertEqual(player_target(workspace), "former-player")
+        self.assertIn(b"use former_engine as ", probe_entry(workspace))
+        cargo = workspace / "engine/Cargo.toml"
+        cargo.write_text(manifest("nothing") + '[lib]\nname = "explicit_crate"\n')
+        self.assertIn(b"use explicit_crate as ", probe_entry(workspace))
+        cargo.write_text(manifest("nothing").replace("nothing-player", "other-player"))
         with self.assertRaisesRegex(ValueError, "Native player target not found"):
-            player_target(self.root)
+            player_target(workspace)
+        (workspace.parent / "extra/engine").mkdir(parents=True)
+        (workspace.parent / "extra/engine/Cargo.toml").touch()
+        with self.assertRaisesRegex(ValueError, "one native workspace"):
+            workspace_in(workspace.parent)
 
     def test_frozen_input(self):
         project = self.root / "input"

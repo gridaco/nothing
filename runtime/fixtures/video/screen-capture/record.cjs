@@ -13,18 +13,18 @@ async function record(directory, seconds) {
     const page = await context.newPage();
     // Serve exactly two repository files from an intercepted origin, fully offline.
     // A shared origin lets Chromium load the original fixture font with ordinary web rules.
-    await page.route('https://n4.invalid/**', async (route) => {
+    await page.route('https://nothing.invalid/**', async (route) => {
       const files = {
         '/capture/app.html': [path.join(__dirname, 'app.html'), 'text/html; charset=utf-8'],
-        '/fonts/N4GridSans.ttf': [path.join(__dirname, '../../fonts/N4GridSans.generated.ttf'), 'font/ttf'],
+        '/fonts/NothingGridSans.ttf': [path.join(__dirname, '../../fonts/NothingGridSans.generated.ttf'), 'font/ttf'],
       };
       const file = files[new URL(route.request().url()).pathname];
       if (!file) return route.abort();
       return route.fulfill({path: file[0], contentType: file[1]});
     });
-    await page.goto('https://n4.invalid/capture/app.html');
+    await page.goto('https://nothing.invalid/capture/app.html');
     const hasFont = await page.evaluate(async () =>
-      (await document.fonts.load('16px N4Grid')).some(face => face.status === 'loaded')
+      (await document.fonts.load('16px NothingGrid')).some(face => face.status === 'loaded')
     );
     if (!hasFont) throw new Error('the fixture font did not load');
     const cdp = await context.newCDPSession(page);

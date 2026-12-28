@@ -5,7 +5,7 @@ import type { TimelineChange } from '../client/types.ts';
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, role?: string) {
   const node = document.createElement(tag);
-  node.className = 'n4-timeline-' + className;
+  node.className = 'nothing-timeline-' + className;
   if (role) node.dataset.role = role;
   return node;
 }

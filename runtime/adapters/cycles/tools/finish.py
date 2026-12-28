@@ -1,6 +1,6 @@
 """Shared finish and image utilities for the spike. Scene-linear float in, 8-bit sRGB out.
 
-The curve is N4's film.wgsl: exposure, identity below 0.7, a continuous shoulder above."""
+The curve is Nothing's film.wgsl: exposure, identity below 0.7, a continuous shoulder above."""
 import json, sys
 from pathlib import Path
 import numpy as np
@@ -12,7 +12,7 @@ def load(path, size):
     return a.reshape(size[1], size[0], -1)
 
 
-def n4_film(rgba, exposure_ev=0.0):
+def film(rgba, exposure_ev=0.0):
     a = np.clip(rgba[..., 3:4], 0, 1) if rgba.shape[-1] == 4 else 1.0
     c = np.maximum(rgba[..., :3] / np.maximum(a, 1e-7), 0) * (2.0 ** exposure_ev)
     excess = np.maximum(c - 0.7, 0)
@@ -25,7 +25,7 @@ def srgb(c):
 
 
 def finish8(rgba, exposure_ev=0.0):
-    return np.round(srgb(n4_film(rgba, exposure_ev)) * 255).astype(np.uint8)
+    return np.round(srgb(film(rgba, exposure_ev)) * 255).astype(np.uint8)
 
 
 if __name__ == "__main__":

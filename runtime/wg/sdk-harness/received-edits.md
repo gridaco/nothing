@@ -18,7 +18,7 @@ over standard input, paired replies by ID, handled change notifications
 separately and checked for refusals. No editor window, SDK extension or
 authoring script was involved.
 
-1. Open the copy with `n4 editor` in its default autosave mode. Inspect
+1. Open the copy with `nothing editor` in its default autosave mode. Inspect
    the placements. Both uses resolve to `route.nothing`. Through the
    second use, set the polyline's third point from `308,211` to
    `308,164`. Check the file, a clean draft and an available undo.
@@ -43,7 +43,7 @@ integration test or a request from a production artist.
 
 ## Two drafts of one file
 
-Repeat from the original in `n4 editor --manual-save`. Move the bend
+Repeat from the original in `nothing editor --manual-save`. Move the bend
 in A, leave it unsaved, then open B on the same directory. In B change
 only the paint. Read the arrow origin from `layerGeometry` in each
 session. The coordinates below are the translation in `localToComposition`,

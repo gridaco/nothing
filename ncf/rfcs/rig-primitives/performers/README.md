@@ -30,7 +30,7 @@ the underlying drawing nor any of its keys changes.
 - Resolve a parameter ID against the immediate source. Require a bounded
   keyed morph. Reject duplicate, missing and spring-written controls,
   nonfinite values and unordered times. Check even a control currently
-  replaced by a host. The placement identifies the error. N4 opens
+  replaced by a host. The placement identifies the error. Nothing opens
   references on load. The preview resolves them when active.
 - Sample the source's own clock and authored frame rate, including history
   before the in-point. A global host assignment wins for that ID, followed
@@ -70,7 +70,7 @@ relative references. A collision with an existing child stops the batch
 before writing. A second pass leaves the files unchanged. Review the
 diff and render the shot to check the referenced parameters and delays.
 
-With the preview and N4 format reader at `8bfb682c`, the migrated pair
+With the preview and Nothing format reader at `8bfb682c`, the migrated pair
 failed at `<performance>` under `<sequence>`. The diagnostic identifies
 the unsupported element before either reader can use fallback motion.
 
@@ -98,7 +98,7 @@ assignments and nine structural errors. It also verifies both bounds and
 that `cue=-2@0f,2@2f` gives zero at frame 1 before clamping.
 On the full portrait the standalone preview reproduced each
 independent control render pixel for pixel. Compared to the original,
-9,693 pixels changed for the blink and 4,703 for gaze. N4's CPU painter
+9,693 pixels changed for the blink and 4,703 for gaze. Nothing's CPU painter
 matched 84 two-by-two probe blocks per half against its own independent
 renders. Changing one bun's horizontal origin from 132 to 148 moved it on
 both copies. An ordinary two-part pose, earrings or bare ears, removed
@@ -118,7 +118,7 @@ Both copies blink at 38. At 68 the left copy winks and the right copy
 looks over. Two probes per copy saw both buns switch from violet to
 coral between 47 and 48. At 68 each half matched its standalone preview
 pixel for pixel with `--set wink=1` or `--set look=-1` respectively.
-Of 280 N4 CPU blocks per copy, the left matched exactly and the right
+Of 280 Nothing CPU blocks per copy, the left matched exactly and the right
 differed by at most one channel level. Against the undirected source,
 the sampled wink changed only one eye and gaze changed both.
 
@@ -137,7 +137,7 @@ python3 -B rfcs/rig-primitives/performers/trial.py --review --out target/ratific
 [acting study](../acting/). At frame 206 one shot samples 206 and the
 other 200. This also changes frame 26 into 20 for the second foot plant.
 An in-point alone cannot delay just an arm while the rest of a scene keeps
-its timing. Across those two frames N4 matched all 266 sampled
+its timing. Across those two frames Nothing matched all 266 sampled
 blocks per half against the corresponding separate renders.
 
 Each preview comparison uses one half of a 1440 × 1080 pair and a
@@ -196,6 +196,6 @@ and creates overlays prefixed with `old-`. Files prefixed with
 
 To repeat the compatibility check, pass `--old-preview PATH` and
 `--old-validator PATH`. The latter takes one path and returns the result
-of `n4_format::ncf::NcfDocument::open(path)?.validate()`. The check
+of `nothing_format::ncf::NcfDocument::open(path)?.validate()`. The check
 requires both readers to accept the old attributes and reject the new
 child. The migration checks also run without archived binaries.

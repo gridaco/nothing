@@ -74,7 +74,7 @@ begins at frame 16.
   instants even at zero transform influence. The [interruption case](../../conformance/performances/04-interruption.expect)
   places the upper track first in the file to exercise this rule.
 - Report an invalid declaration at the action or play, and a missing
-  action or a segment that overflows at the track. N4 includes the last
+  action or a segment that overflows at the track. Nothing includes the last
   referenced play end when inferring project length. The [project test](../../../runtime/engine/tests/rig_drafts.rs)
   reads frame 14 of a 15-frame project. Edit play times and local keys
   in their own elements. The unscoped scalar editor refuses action tracks.
@@ -170,7 +170,7 @@ The [four cases](../../conformance/README.md#performances) contribute
 
 This initial measurement preceded the [ratification run](review/README.md#native-playback).
 
-The [N4 probe](../../../runtime/docs/performance.md#measure-a-rig) measured
+The [Nothing probe](../../../runtime/docs/performance.md#measure-a-rig) measured
 completed RGBA, including readback, on an Apple M2 Pro, macOS 27.0,
 using release GPU Skia and Metal. These are local observations on the
 trial branch based on `8bfb682c`. They exclude encoding and presentation.

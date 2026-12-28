@@ -534,8 +534,8 @@ fn a_movie_preview_reuses_one_picture_index_and_ignores_embedded_audio() -> Resu
     use serde_json::json;
     use std::{env, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
-    const ROOT: &str = "N4_MEDIA_PREVIEW_TEST_ROOT";
-    const ORIGINAL_PATH: &str = "N4_MEDIA_PREVIEW_TEST_ORIGINAL_PATH";
+    const ROOT: &str = "NOTHING_MEDIA_PREVIEW_TEST_ROOT";
+    const ORIGINAL_PATH: &str = "NOTHING_MEDIA_PREVIEW_TEST_ORIGINAL_PATH";
     const TEST: &str = "a_movie_preview_reuses_one_picture_index_and_ignores_embedded_audio";
     const COLORS: [[u8; 3]; 3] = [[255, 0, 0], [0, 255, 0], [0, 0, 255]];
 
@@ -716,8 +716,8 @@ fn a_movie_preview_reuses_one_picture_index_and_ignores_embedded_audio() -> Resu
             &script,
             r#"#!/bin/sh
 tool=${0##*/}
-printf '%s %s\n' "$tool" "$*" >> "$N4_MEDIA_PREVIEW_TEST_ROOT/commands"
-PATH="$N4_MEDIA_PREVIEW_TEST_ORIGINAL_PATH"
+printf '%s %s\n' "$tool" "$*" >> "$NOTHING_MEDIA_PREVIEW_TEST_ROOT/commands"
+PATH="$NOTHING_MEDIA_PREVIEW_TEST_ORIGINAL_PATH"
 export PATH
 exec "$tool" "$@"
 "#,

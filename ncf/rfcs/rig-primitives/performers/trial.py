@@ -95,7 +95,7 @@ def controls(folder):
     sample(HERE / "nested.nothing", 0, dict.fromkeys(start, WHITE))
     sample(HERE / "nested.nothing", 1, start)
     sample(HERE / "nested.nothing", 3, dict.fromkeys(start, WHITE))
-    # N4's standalone point probe also walks each source edge.
+    # Nothing's standalone point probe also walks each source edge.
     addrs = ["1/source/0/1", "2/source/0/1"]
     results = native(pair, [2, 0, 1, 2], list(start), shapes=addrs)
     assert results[0] == results[3]
@@ -300,7 +300,7 @@ def offsets():
             controls = native(source, [f], points)[0]["pixels"]
             assert painted[side * len(points) : (side + 1) * len(points)] == controls
             print(
-                f"Frame {frame}, source {f}. N4 matched {len(points)} blocks. "
+                f"Frame {frame}, source {f}. Nothing matched {len(points)} blocks. "
                 f"SVG embedded exactly. Preview has {residuals(crop(pair, side), separate)}."
             )
             if args.old_preview:
@@ -334,7 +334,7 @@ def arcade(folder):
         standalone = native(source, [68], points, [value])[0]["pixels"]
         assert measured[side * count : (side + 1) * count] == standalone
         print(
-            f"{value} differs from the original at {diff} pixels. N4 matched {count} probe blocks."
+            f"{value} differs from the original at {diff} pixels. Nothing matched {count} probe blocks."
         )
     # Copy the one shared source and its textures before changing a painted bun.
     shutil.copytree(HERE.parent / "art", folder / "art")
@@ -405,7 +405,7 @@ def review_pair():
         changed = [x for (x, _), a, b in zip(eyes, neutral, measured) if a != b]
         assert changed and max(changed) > 480
         assert (min(changed) > 480) == (side == 0)
-        print(f"Frame 68, {control}. Preview matches. {len(eyes)} N4 eye blocks, peak {peak}.")
+        print(f"Frame 68, {control}. Preview matches. {len(eyes)} Nothing eye blocks, peak {peak}.")
 
 
 if __name__ == "__main__":
@@ -413,7 +413,7 @@ if __name__ == "__main__":
     parser.add_argument("--preview", type=Path, default=NCF / "target/release/ncf-preview")
     parser.add_argument("--old-preview", type=Path, help="Optional pre-trial preview binary")
     parser.add_argument(
-        "--old-validator", type=Path, help="Optional pre-trial N4 validator taking a scene path"
+        "--old-validator", type=Path, help="Optional pre-trial Nothing validator taking a scene path"
     )
     parser.add_argument(
         "--native", type=Path, default=NCF.parent / "runtime/target/debug/examples/rig_cases"

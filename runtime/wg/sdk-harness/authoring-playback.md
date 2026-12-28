@@ -14,7 +14,7 @@ rechecks the ramp, diamond, clipped glass, gain and alignment cases.
 The table below records the original reader results.
 
 **Original native blocker.** A [nine-stop ramp](#the-nine-stop-ramp) passed
-`n4 check` and crashed N4 with the Skia GPU painter on Metal. The same
+`nothing check` and crashed Nothing with the Skia GPU painter on Metal. The same
 drawing rendered with the CPU painter and the standalone previewer.
 The M10F SDK trial changed a diagnostic and documentation.
 
@@ -22,7 +22,7 @@ The M10F SDK trial changed a diagnostic and documentation.
 
 These are observed results on one Mac. Read the format column as the
 applicable rule, independent of how much a particular reader implements.
-Preview means the standalone NCF picture tool. N4 opens with `check`
+Preview means the standalone NCF picture tool. Nothing opens with `check`
 and samples with `render --strict`. Compare each painter with controls
 drawn in that painter.
 
@@ -30,14 +30,14 @@ drawn in that painter.
 | --- | --- | --- | --- | --- |
 | Supply two keys in a `UserList` | Call fails. Original target stays usable. | No new track | No handoff | Convert to a list and reuse the property. |
 | Define a wave with no play | Call succeeds. Freeze names the missing play. | Incomplete draft | No handoff | `wave.play(start=0)` completes the same draft. |
-| Clip blurred glass directly or through a pass-through parent | Both succeed | [Mesh coverage](../../../ncf/spec/clips.md#coverage) over a [backdrop](../../../ncf/spec/filters.md#backdrop-blur) | N4 refuses the `<clip>` at open | Preview produces the intended frost. N4 returns no frame. |
+| Clip blurred glass directly or through a pass-through parent | Both succeed | [Mesh coverage](../../../ncf/spec/clips.md#coverage) over a [backdrop](../../../ncf/spec/filters.md#backdrop-blur) | Nothing refuses the `<clip>` at open | Preview produces the intended frost. Nothing returns no frame. |
 | Isolate the glass in a normal group | Both succeed | New paint scope | Both accept | Both match clear glass. A local mask restores the intended picture here. |
-| Move a marker one frame early | Both succeed | [Test the active vertex against the current contour](../../../ncf/spec/attached-drawables.md#what-is-reported) | N4 opens | Both refuse frame 11. Frames 10 and 12 work. |
-| Put sound under an animated gain | Both succeed | [Gain at parent time](../../../ncf/spec/sequences.md#audio-sampling-and-mixing) | N4 rejects a track on an active audio path at open | Static gain mixes correctly. Preview refuses an active WAV reference. |
-| Switch to diamond for one frame | Both succeed | [Defined gradient](../../../ncf/spec/graphics.md#paint) | N4 opens | Both refuse the second gradient at frame 2. |
-| Align a stroke inside or outside | Both succeed | [Simple closed contour defined, compound rule open](../../../ncf/spec/graphics.md#paint) | N4 opens | Both refuse the compound sample. N4 draws both simple cases. Preview draws only inside. |
-| Insert one redundant gold stop | Both succeed | Same ramp on the plateau | N4 opens | Preview and the N4 CPU painter match their controls. The GPU painter crashes. |
-| Put a longer disabled track first | Timeline authoring succeeds | [Greatest exclusive end](../../../timeline/spec/README.md#rows) across all rows | N4 inspects 72 frames | Frame 71 exists. Frame 72 is out of range. |
+| Move a marker one frame early | Both succeed | [Test the active vertex against the current contour](../../../ncf/spec/attached-drawables.md#what-is-reported) | Nothing opens | Both refuse frame 11. Frames 10 and 12 work. |
+| Put sound under an animated gain | Both succeed | [Gain at parent time](../../../ncf/spec/sequences.md#audio-sampling-and-mixing) | Nothing rejects a track on an active audio path at open | Static gain mixes correctly. Preview refuses an active WAV reference. |
+| Switch to diamond for one frame | Both succeed | [Defined gradient](../../../ncf/spec/graphics.md#paint) | Nothing opens | Both refuse the second gradient at frame 2. |
+| Align a stroke inside or outside | Both succeed | [Simple closed contour defined, compound rule open](../../../ncf/spec/graphics.md#paint) | Nothing opens | Both refuse the compound sample. Nothing draws both simple cases. Preview draws only inside. |
+| Insert one redundant gold stop | Both succeed | Same ramp on the plateau | Nothing opens | Preview and the Nothing CPU painter match their controls. The GPU painter crashes. |
+| Put a longer disabled track first | Timeline authoring succeeds | [Greatest exclusive end](../../../timeline/spec/README.md#rows) across all rows | Nothing inspects 72 frames | Frame 71 exists. Frame 72 is out of range. |
 
 ## Fix the answer at the point of use
 
@@ -74,7 +74,7 @@ property documentation. The clock calculation stays unchanged.
 The [window](../../../sdk/python/harness/glass.py) covers part of a moving
 stripe. Its named mesh has an opaque texture and zero display opacity.
 A separate lamp moves on frame 3. The proposed fix was a normal group
-around the blurred circle. This avoided [N4's clip refusal](../../format/src/ncf/rig.rs)
+around the blurred circle. This avoided [Nothing's clip refusal](../../format/src/ncf/rig.rs)
 but isolated the circle from the stripe. The result matched removing
 the effect at every requested frame.
 
@@ -97,7 +97,7 @@ comparison. Keep the local construction with the drawing.
 The [route](../../../sdk/python/parity/test_pictures.py) gains a third
 point at 12. Move the marker to vertex 2 at 11. The reader opens, and
 testing just frames 10 and 12 misses the error. Both readers locate
-the attached `<group>` on line 15. N4 reports the failed frame. The
+the attached `<group>` on line 15. Nothing reports the failed frame. The
 preview command exits unsuccessfully even though the message describes
 the nearest endpoint. `marker.set_key(frame=11, value=1)` restores the
 approved snapshot and the sequence 12, 11, 12. Check against circles
@@ -118,35 +118,36 @@ The original [bee trial](rigging.md#limits) led to a reconstruction
 with two ellipses. The left ramp has eight stops. On the right, every
 color from 0.875 to 1 is gold. Adding gold at 0.9375 preserves the
 function. Standalone preview produced identical pictures for seven,
-eight and nine stops. N4's GPU painter produced identical pictures for
+eight and nine stops. Nothing's GPU painter produced identical pictures for
 seven and eight. Its CPU painter matched all three variants with one
 another. The two halves and 128 independently calculated RGBA values
-across the ramp also matched on preview nine, N4 CPU nine and N4 GPU
+across the ramp also matched on preview nine, Nothing CPU nine and Nothing GPU
 eight.
 
-With nine on the GPU painter, N4 release on Apple silicon logged a shader validation error
+With nine on the GPU painter, Nothing release on Apple silicon logged a shader validation error
 about a storage pointer passed to a function, followed by Skia dropping
 the draw. The isolated process exited on SIGSEGV (−11) at frame 0.
 There was no usable receipt or paint location. The log identifies the
 sequence of events. [M14C](../../../sdk/parity/semantics.md#start-with-the-crash)
 identifies the affected shader path and verifies its replacement.
 
-To preserve the original drawing on the older build, use the CPU painter.
-It still uses the Metal adapter for composition. Run from `n4/` with the
-installed wheel and `N4_BIN` set. The input SHA-256
-is `02369e8fd500617a64402e4ac63ec5bda198e9c2fef45b92d7e21a1b93983cdd`.
+The older build used the CPU painter with the Metal compositor as a
+control. The [original instructions](../../../archive/cutover.md) include
+the retired painter switch. The input SHA-256 was
+`02369e8fd500617a64402e4ac63ec5bda198e9c2fef45b92d7e21a1b93983cdd`.
+To check the repaired engine from `runtime/`, use the installed wheel and
+set `NOTHING_BIN` to the CLI.
 
 ```sh
 work=$(mktemp -d)
 (cd ../sdk/python/harness && python -B -c 'from graphics_limits import stripes
 import sys
 sys.stdout.buffer.write(stripes(9))') > "$work/bee.nothing"
-"$N4_BIN" check "$work/bee.nothing"
-N4_SKIA_GPU=0 "$N4_BIN" render "$work/bee.nothing" --strict --frames 0 --out "$work/cpu"
+"$NOTHING_BIN" check "$work/bee.nothing"
+"$NOTHING_BIN" render "$work/bee.nothing" --strict --frames 0 --out "$work/frames"
 ```
 
-On the repaired build repeat with `N4_SKIA_GPU=1` and a fresh output
-directory. Keep each strict frame-zero request in its own process.
+Keep each strict frame-zero request in its own process.
 The [regression](../../../sdk/python/harness/graphics_limits.py) checks the picture.
 Omitting this one redundant stop is lossless here. A general stop cap
 or automatic stop removal would change valid artwork.
@@ -156,7 +157,7 @@ or automatic stop removal would change valid artwork.
 A child with pictures only worked under a parent gain track. Replacing
 the child with one containing a WAV at [2,6) changed the result without
 changing the parent bytes. In 17 variations, freezing and raw
-`NcfDocument::validate` succeeded. N4 opened nine and refused eight.
+`NcfDocument::validate` succeeded. Nothing opened nine and refused eight.
 Even requesting frame 1 failed at open when gain was animated on the
 active audio path. The diagnostic traces the reference and the
 offending `<animate>` in its owning file.
@@ -222,7 +223,7 @@ dev20 and pending. No release or reader changes follow from this trial.
 - CPython 3.11–3.15, fresh offline installations of dev21. Each passed
   247 SDK tests, 25 default consumer cases, three distribution tests,
   40 recipe tests and 15 portable parity tests.
-- CPython 3.13 with N4 Metal passed all 67 parity tests and 45 native
+- CPython 3.13 with Nothing Metal passed all 67 parity tests and 45 native
   examples. Combined `--pictures --preview --motion` passed 46 harness
   tests plus the Rust comparison. Counts overlap. The standalone
   previewer was rebuilt locally. No artist session was simulated.

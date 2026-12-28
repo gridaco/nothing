@@ -25,7 +25,7 @@ x = 372, preserving the original 72-unit offset. Neither heel rotation
 nor vertical position transfers to the shadow. Both single-edit versions
 matched the two-edit preview PNG at frames 21, 24, 26, 34 and 42. The
 mistake changed the three interior samples. At frame 26 both versions
-matched the reference on all 294 N4 CPU probe blocks. Of those, 167
+matched the reference on all 294 Nothing CPU probe blocks. Of those, 167
 detected the misplaced shadow. An authored translation can already be
 shared with a morph in this shot. The [ankle case](../../../../conformance/performances/03-helpers.expect)
 checks the additional need to follow a solved joint.

@@ -1,6 +1,6 @@
 /* Private C interface to a long-lived Cycles session.
  * Written against Cycles v5.3.0. The Cycles C++ API carries no stability promise. */
-#include "n4_cycles.h"
+#include "bridge.h"
 
 #include "device/device.h"
 /* shader.h must precede background.h, or Background::set_shader binds to the bool overload. */
@@ -99,7 +99,7 @@ class MemoryLoader : public ImageLoader {
 
   string name() const override
   {
-    return "n4_image_" + std::to_string(id) + "_" + std::to_string(data.revision);
+    return "cycles_rs_image_" + std::to_string(id) + "_" + std::to_string(data.revision);
   }
 
   bool equals(const ImageLoader &other) const override
@@ -160,7 +160,7 @@ class CaptureDriver : public OutputDriver {
     out->masks.assign(mask_count, std::vector<float>());
     std::vector<float> one(size_t(w) * h);
     for (int i = 0; i < mask_count; i++) {
-      if (tile.get_pass_pixels("n4_mask_" + std::to_string(i), 1, one.data())) {
+      if (tile.get_pass_pixels("cycles_rs_mask_" + std::to_string(i), 1, one.data())) {
         flip(out->masks[i], one, w, h, 1);
       }
     }
@@ -203,7 +203,7 @@ class CaptureDriver : public OutputDriver {
 
 struct MaterialState {
   Shader *shader = nullptr;
-  N4Material desc;
+  BridgeMaterial desc;
 };
 
 }  // namespace
@@ -211,7 +211,7 @@ struct MaterialState {
 /* Session::cancel also cancels the device, and a Metal device retired that way never compiles
  * a kernel again: the next scene change that needs one would wait forever. This stops the path
  * tracer alone. */
-struct N4Session : public Session {
+struct BridgeSession : public Session {
   using Session::Session;
   bool wait_for_preview_tick()
   {
@@ -231,8 +231,8 @@ struct N4Session : public Session {
   }
 };
 
-struct N4Cycles {
-  std::unique_ptr<N4Session> session;
+struct CyclesHandle {
+  std::unique_ptr<BridgeSession> session;
   SessionParams params;
   std::string device_description;
   std::vector<ImageData> images;
@@ -244,7 +244,7 @@ struct N4Cycles {
   bool passes_dirty = true;
   int last_denoise = -1;
   int last_outputs = -1;
-  /* Set by n4c_cancel, or reported by the caller's own test, for the render in flight. */
+  /* Set by cycles_rs_cancel, or reported by the caller's own test, for the render in flight. */
   std::atomic<bool> cancel{false};
   std::atomic<bool> tracing{false};
   std::atomic<int32_t (*)(void *)> stop{nullptr};
@@ -257,7 +257,7 @@ struct N4Cycles {
 };
 
 /* No exception may leave an entry point: the caller is not C++. */
-#define N4C_GUARD(failure, ...) \
+#define CYCLES_RS_GUARD(failure, ...) \
   try { \
     __VA_ARGS__ \
   } \
@@ -284,7 +284,7 @@ static Transform tfm_from_rows(const float *m)
   return make_transform(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11]);
 }
 
-static ImageHandle make_handle(N4Cycles *s, int id)
+static ImageHandle make_handle(CyclesHandle *s, int id)
 {
   ImageParams params;
   params.interpolation = INTERPOLATION_LINEAR;
@@ -295,7 +295,7 @@ static ImageHandle make_handle(N4Cycles *s, int id)
       make_unique<MemoryLoader>(id, s->images[id]), params, false);
 }
 
-static ImageTextureNode *texture(N4Cycles *s, ShaderGraph *graph, int id)
+static ImageTextureNode *texture(CyclesHandle *s, ShaderGraph *graph, int id)
 {
   ImageTextureNode *node = graph->create_node<ImageTextureNode>();
   node->handle = make_handle(s, id);
@@ -317,9 +317,9 @@ static ShaderOutput *channel(ShaderGraph *graph, ImageTextureNode *tex, int ch)
 
 /* Build the surface graph for one material. Every graph also writes one coverage AOV per
  * requested mask, so visible masks are filtered exactly like the beauty. */
-static void build_graph(N4Cycles *s, MaterialState &m)
+static void build_graph(CyclesHandle *s, MaterialState &m)
 {
-  const N4Material &d = m.desc;
+  const BridgeMaterial &d = m.desc;
   unique_ptr<ShaderGraph> graph = make_unique<ShaderGraph>();
   ShaderGraph *g = graph.get();
 
@@ -394,7 +394,7 @@ static void build_graph(N4Cycles *s, MaterialState &m)
       cmp->set_value3(0.5f);
       g->connect(info->output("Object Index"), cmp->input("Value1"));
       OutputAOVNode *aov = g->create_node<OutputAOVNode>();
-      aov->set_name(ustring("n4_mask_" + std::to_string(i)));
+      aov->set_name(ustring("cycles_rs_mask_" + std::to_string(i)));
       g->connect(cmp->output("Value"), aov->input("Value"));
     }
   }
@@ -405,12 +405,12 @@ static void build_graph(N4Cycles *s, MaterialState &m)
 
 extern "C" {
 
-const char *n4c_last_error(void)
+const char *cycles_rs_last_error(void)
 {
   return g_error.c_str();
 }
 
-N4Cycles *n4c_create(const char *device, int32_t threads, int32_t snapshots)
+CyclesHandle *cycles_rs_create(const char *device, int32_t threads, int32_t snapshots)
 {
   static std::once_flag once;
   std::call_once(once, [] {
@@ -419,7 +419,7 @@ N4Cycles *n4c_create(const char *device, int32_t threads, int32_t snapshots)
      * relative to the executable. Point it at the directory holding this library instead. */
     Dl_info info;
     std::string dir;
-    if (dladdr((void *)&n4c_last_error, &info) && info.dli_fname) {
+    if (dladdr((void *)&cycles_rs_last_error, &info) && info.dli_fname) {
       dir = path_dirname(info.dli_fname);
     }
     if (const char *env = getenv("CYCLES_RS_RESOURCES")) {
@@ -428,7 +428,7 @@ N4Cycles *n4c_create(const char *device, int32_t threads, int32_t snapshots)
     path_init(dir, "");
   });
   try {
-    auto s = std::make_unique<N4Cycles>();
+    auto s = std::make_unique<CyclesHandle>();
     const DeviceType type = Device::type_from_string(device);
     bool found = false;
     for (const DeviceInfo &info : Device::available_devices(DEVICE_MASK(type))) {
@@ -454,8 +454,8 @@ N4Cycles *n4c_create(const char *device, int32_t threads, int32_t snapshots)
     s->params.samples = 1;
     SceneParams scene_params;
     scene_params.shadingsystem = SHADINGSYSTEM_SVM;
-    s->session = make_unique<N4Session>(s->params, scene_params);
-    N4Cycles *raw = s.get();
+    s->session = make_unique<BridgeSession>(s->params, scene_params);
+    CyclesHandle *raw = s.get();
     s->session->progress.set_cancel_callback([raw] {
       if (raw->stop_requested()) {
         raw->session->progress.set_cancel("Cancelled");
@@ -469,7 +469,7 @@ N4Cycles *n4c_create(const char *device, int32_t threads, int32_t snapshots)
   }
 }
 
-void n4c_destroy(N4Cycles *s)
+void cycles_rs_destroy(CyclesHandle *s)
 {
   if (s) {
     s->session->cancel(true);
@@ -477,18 +477,18 @@ void n4c_destroy(N4Cycles *s)
   }
 }
 
-const char *n4c_device_description(N4Cycles *s)
+const char *cycles_rs_device_description(CyclesHandle *s)
 {
   return s->device_description.c_str();
 }
 
-int32_t n4c_image_create(N4Cycles *s, int32_t width, int32_t height, int32_t srgb, const uint8_t *rgba)
+int32_t cycles_rs_image_create(CyclesHandle *s, int32_t width, int32_t height, int32_t srgb, const uint8_t *rgba)
 {
   if (width <= 0 || height <= 0) {
     g_error = "an image needs a size";
     return -1;
   }
-  N4C_GUARD(-1, {
+  CYCLES_RS_GUARD(-1, {
   ImageData d;
   d.width = width;
   d.height = height;
@@ -499,12 +499,12 @@ int32_t n4c_image_create(N4Cycles *s, int32_t width, int32_t height, int32_t srg
   })
 }
 
-int32_t n4c_image_update(N4Cycles *s, int32_t image, int32_t width, int32_t height, const uint8_t *rgba)
+int32_t cycles_rs_image_update(CyclesHandle *s, int32_t image, int32_t width, int32_t height, const uint8_t *rgba)
 {
   if (!known(s->images, image, "image") || width <= 0 || height <= 0) {
     return -1;
   }
-  N4C_GUARD(-1, {
+  CYCLES_RS_GUARD(-1, {
   const thread_scoped_lock lock(s->session->scene->mutex);
   ImageData &d = s->images[image];
   d.width = width;
@@ -512,7 +512,7 @@ int32_t n4c_image_update(N4Cycles *s, int32_t image, int32_t width, int32_t heig
   d.revision++;
   d.pixels = std::make_shared<std::vector<uint8_t>>(rgba, rgba + size_t(width) * height * 4);
   for (MaterialState &m : s->materials) {
-    const N4Material &x = m.desc;
+    const BridgeMaterial &x = m.desc;
     if (x.base_image == image || x.normal_image == image || x.roughness_image == image ||
         x.metallic_image == image || x.artwork_image == image)
     {
@@ -523,9 +523,9 @@ int32_t n4c_image_update(N4Cycles *s, int32_t image, int32_t width, int32_t heig
   })
 }
 
-int32_t n4c_material_create(N4Cycles *s, const N4Material *m)
+int32_t cycles_rs_material_create(CyclesHandle *s, const BridgeMaterial *m)
 {
-  N4C_GUARD(-1, {
+  CYCLES_RS_GUARD(-1, {
   const thread_scoped_lock lock(s->session->scene->mutex);
   MaterialState state;
   state.shader = s->session->scene->create_node<Shader>();
@@ -536,12 +536,12 @@ int32_t n4c_material_create(N4Cycles *s, const N4Material *m)
   })
 }
 
-int32_t n4c_material_update(N4Cycles *s, int32_t material, const N4Material *m)
+int32_t cycles_rs_material_update(CyclesHandle *s, int32_t material, const BridgeMaterial *m)
 {
   if (!known(s->materials, material, "material")) {
     return -1;
   }
-  N4C_GUARD(-1, {
+  CYCLES_RS_GUARD(-1, {
   const thread_scoped_lock lock(s->session->scene->mutex);
   s->materials[material].desc = *m;
   build_graph(s, s->materials[material]);
@@ -549,12 +549,12 @@ int32_t n4c_material_update(N4Cycles *s, int32_t material, const N4Material *m)
   })
 }
 
-int32_t n4c_object_create(N4Cycles *s, const char *name, int32_t vertex_count, const float *positions,
+int32_t cycles_rs_object_create(CyclesHandle *s, const char *name, int32_t vertex_count, const float *positions,
                           const float *normals, const float *uvs, int32_t triangle_count,
                           const uint32_t *indices, const uint32_t *tri_material,
                           int32_t material_count, const int32_t *materials, int32_t pass_id)
 {
-  N4C_GUARD(-1, {
+  CYCLES_RS_GUARD(-1, {
   Scene *scene = s->session->scene.get();
   const thread_scoped_lock lock(scene->mutex);
   Mesh *mesh = scene->create_node<Mesh>();
@@ -602,7 +602,7 @@ int32_t n4c_object_create(N4Cycles *s, const char *name, int32_t vertex_count, c
   object->set_geometry(mesh);
   object->set_tfm(transform_identity());
   object->set_pass_id(pass_id);
-  object->set_asset_name(ustring("n4_asset_" + std::to_string(pass_id)));
+  object->set_asset_name(ustring("cycles_rs_asset_" + std::to_string(pass_id)));
   object->set_visibility(PATH_RAY_VISIBILITY_ALL);
   object->tag_update(scene);
   s->objects.push_back(object);
@@ -610,12 +610,12 @@ int32_t n4c_object_create(N4Cycles *s, const char *name, int32_t vertex_count, c
   })
 }
 
-int32_t n4c_object_transform(N4Cycles *s, int32_t object, const float *m)
+int32_t cycles_rs_object_transform(CyclesHandle *s, int32_t object, const float *m)
 {
   if (!known(s->objects, object, "object")) {
     return -1;
   }
-  N4C_GUARD(-1, {
+  CYCLES_RS_GUARD(-1, {
   Scene *scene = s->session->scene.get();
   const thread_scoped_lock lock(scene->mutex);
   Object *o = s->objects[object];
@@ -625,12 +625,12 @@ int32_t n4c_object_transform(N4Cycles *s, int32_t object, const float *m)
   })
 }
 
-int32_t n4c_object_camera_visible(N4Cycles *s, int32_t object, int32_t visible)
+int32_t cycles_rs_object_camera_visible(CyclesHandle *s, int32_t object, int32_t visible)
 {
   if (!known(s->objects, object, "object")) {
     return -1;
   }
-  N4C_GUARD(-1, {
+  CYCLES_RS_GUARD(-1, {
   Scene *scene = s->session->scene.get();
   const thread_scoped_lock lock(scene->mutex);
   Object *o = s->objects[object];
@@ -657,10 +657,10 @@ static void place_rect(Object *object, AreaLight *light, const float *c, const f
   light->set_strength(make_float3(radiance[0], radiance[1], radiance[2]) * M_PI_F);
 }
 
-int32_t n4c_light_rect(N4Cycles *s, const float *center, const float *edge_u, const float *edge_v,
+int32_t cycles_rs_light_rect(CyclesHandle *s, const float *center, const float *edge_u, const float *edge_v,
                        const float *radiance, int32_t camera_visible)
 {
-  N4C_GUARD(-1, {
+  CYCLES_RS_GUARD(-1, {
   Scene *scene = s->session->scene.get();
   const thread_scoped_lock lock(scene->mutex);
   Object *object = scene->create_node<Object>();
@@ -689,13 +689,13 @@ int32_t n4c_light_rect(N4Cycles *s, const float *center, const float *edge_u, co
   })
 }
 
-int32_t n4c_light_rect_update(N4Cycles *s, int32_t light, const float *center, const float *edge_u,
+int32_t cycles_rs_light_rect_update(CyclesHandle *s, int32_t light, const float *center, const float *edge_u,
                               const float *edge_v, const float *radiance)
 {
   if (!known(s->lights, light, "light")) {
     return -1;
   }
-  N4C_GUARD(-1, {
+  CYCLES_RS_GUARD(-1, {
   Scene *scene = s->session->scene.get();
   const thread_scoped_lock lock(scene->mutex);
   Object *object = s->lights[light];
@@ -707,9 +707,9 @@ int32_t n4c_light_rect_update(N4Cycles *s, int32_t light, const float *center, c
   })
 }
 
-int32_t n4c_light_distant(N4Cycles *s, const float *direction, const float *irradiance, float angle_degrees)
+int32_t cycles_rs_light_distant(CyclesHandle *s, const float *direction, const float *irradiance, float angle_degrees)
 {
-  N4C_GUARD(-1, {
+  CYCLES_RS_GUARD(-1, {
   Scene *scene = s->session->scene.get();
   const thread_scoped_lock lock(scene->mutex);
   Object *object = scene->create_node<Object>();
@@ -744,7 +744,7 @@ int32_t n4c_light_distant(N4Cycles *s, const float *direction, const float *irra
   })
 }
 
-void n4c_background(N4Cycles *s, const float *radiance, int32_t transparent_film)
+void cycles_rs_background(CyclesHandle *s, const float *radiance, int32_t transparent_film)
 {
   Scene *scene = s->session->scene.get();
   const thread_scoped_lock lock(scene->mutex);
@@ -760,7 +760,7 @@ void n4c_background(N4Cycles *s, const float *radiance, int32_t transparent_film
   scene->background->tag_update(scene);
 }
 
-void n4c_camera(N4Cycles *s, const float *p, const float *r, const float *u, const float *f,
+void cycles_rs_camera(CyclesHandle *s, const float *p, const float *r, const float *u, const float *f,
                 float fov_y_degrees, float near_clip)
 {
   Scene *scene = s->session->scene.get();
@@ -776,12 +776,12 @@ void n4c_camera(N4Cycles *s, const float *p, const float *r, const float *u, con
   cam->need_device_update = true;
 }
 
-static int32_t render(N4Cycles *s, const N4Render *r, N4Timing *timing,
-                      N4Preview preview, void *user)
+static int32_t render(CyclesHandle *s, const BridgeRender *r, BridgeTiming *timing,
+                      BridgePreview preview, void *user)
 {
   /* The caller's test and a cancel apply to this render only. */
   struct Stop {
-    N4Cycles *s;
+    CyclesHandle *s;
     ~Stop()
     {
       s->tracing = false;
@@ -795,7 +795,7 @@ static int32_t render(N4Cycles *s, const N4Render *r, N4Timing *timing,
   try {
     if (s->stop_requested()) {
       if (timing) {
-        *timing = N4Timing{};
+        *timing = BridgeTiming{};
         timing->cancelled = 1;
       }
       return 0;
@@ -826,7 +826,7 @@ static int32_t render(N4Cycles *s, const N4Render *r, N4Timing *timing,
         combined->set_mode(r->denoise ? PassMode::DENOISED : PassMode::NOISY);
         for (size_t i = 0; i < s->mask_ids.size(); i++) {
           Pass *aov = scene->create_node<Pass>();
-          aov->set_name(ustring("n4_mask_" + std::to_string(i)));
+          aov->set_name(ustring("cycles_rs_mask_" + std::to_string(i)));
           aov->set_type(PASS_AOV_VALUE);
         }
         if (r->depth) {
@@ -956,13 +956,13 @@ static int32_t render(N4Cycles *s, const N4Render *r, N4Timing *timing,
   }
 }
 
-int32_t n4c_render(N4Cycles *s, const N4Render *r, N4Timing *timing)
+int32_t cycles_rs_render(CyclesHandle *s, const BridgeRender *r, BridgeTiming *timing)
 {
   return render(s, r, timing, nullptr, nullptr);
 }
 
-int32_t n4c_render_progressive(N4Cycles *s, const N4Render *r, N4Timing *timing,
-                               N4Preview preview, void *user)
+int32_t cycles_rs_render_progressive(CyclesHandle *s, const BridgeRender *r, BridgeTiming *timing,
+                               BridgePreview preview, void *user)
 {
   return render(s, r, timing, preview, user);
 }
@@ -983,19 +983,19 @@ static int32_t read_pass(const std::vector<float> &from, float *to, int64_t coun
   return 0;
 }
 
-int32_t n4c_read_color(N4Cycles *s, float *rgba, int64_t count)
+int32_t cycles_rs_read_color(CyclesHandle *s, float *rgba, int64_t count)
 {
   const std::lock_guard<std::mutex> lock(s->captured.mutex);
   return read_pass(s->captured.color, rgba, count, "colour");
 }
 
-int32_t n4c_read_preview(N4Cycles *s, float *rgba, int64_t count)
+int32_t cycles_rs_read_preview(CyclesHandle *s, float *rgba, int64_t count)
 {
   const std::lock_guard<std::mutex> lock(s->captured.mutex);
   return read_pass(s->captured.preview, rgba, count, "preview");
 }
 
-int32_t n4c_read_mask(N4Cycles *s, int32_t i, float *coverage, int64_t count)
+int32_t cycles_rs_read_mask(CyclesHandle *s, int32_t i, float *coverage, int64_t count)
 {
   const std::lock_guard<std::mutex> lock(s->captured.mutex);
   if (i < 0 || size_t(i) >= s->captured.masks.size()) {
@@ -1005,13 +1005,13 @@ int32_t n4c_read_mask(N4Cycles *s, int32_t i, float *coverage, int64_t count)
   return read_pass(s->captured.masks[i], coverage, count, "mask");
 }
 
-int32_t n4c_read_depth(N4Cycles *s, float *depth, int64_t count)
+int32_t cycles_rs_read_depth(CyclesHandle *s, float *depth, int64_t count)
 {
   const std::lock_guard<std::mutex> lock(s->captured.mutex);
   return read_pass(s->captured.depth, depth, count, "depth");
 }
 
-int32_t n4c_read_cryptomatte(N4Cycles *s, int32_t layer, float *rgba, int64_t count)
+int32_t cycles_rs_read_cryptomatte(CyclesHandle *s, int32_t layer, float *rgba, int64_t count)
 {
   const std::lock_guard<std::mutex> lock(s->captured.mutex);
   if (layer < 0 || size_t(layer) >= s->captured.crypto.size()) {
@@ -1021,23 +1021,23 @@ int32_t n4c_read_cryptomatte(N4Cycles *s, int32_t layer, float *rgba, int64_t co
   return read_pass(s->captured.crypto[layer], rgba, count, "cryptomatte layer");
 }
 
-void n4c_cancel(N4Cycles *s)
+void cycles_rs_cancel(CyclesHandle *s)
 {
   s->cancel = true;
 }
 
-float n4c_progress(N4Cycles *s)
+float cycles_rs_progress(CyclesHandle *s)
 {
   return s->tracing ? float(s->session->progress.get_progress()) : 0.0f;
 }
 
-int32_t n4c_snapshot_count(N4Cycles *s)
+int32_t cycles_rs_snapshot_count(CyclesHandle *s)
 {
   const std::lock_guard<std::mutex> lock(s->captured.mutex);
   return s->captured.snapshots;
 }
 
-int64_t n4c_peak_memory(N4Cycles *s)
+int64_t cycles_rs_peak_memory(CyclesHandle *s)
 {
   return int64_t(s->session->device->stats.mem_peak);
 }

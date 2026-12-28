@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize an n4-player --scrub-trial report using the actual input and present clocks."""
+"""Summarize a nothing-player --scrub-trial report using the actual input and present clocks."""
 
 import argparse
 import json

@@ -15,7 +15,7 @@ impl Font {
     /// Grid Sans under a name of the same length, and with another weight. It
     /// still looks the same.
     pub fn grid_sans(family: &str, weight: u16) -> Self {
-        let file = include_bytes!("../../../../../fixtures/fonts/N4GridSans.ttf");
+        let file = include_bytes!("../../../../../fixtures/fonts/NothingGridSans.ttf");
         let font = RawFace::parse(file, 0).unwrap();
         let tables = font.table_records.into_iter().map(|record| {
             let table = font.table(record.tag).unwrap();
@@ -24,8 +24,8 @@ impl Font {
         let mut font = Self(tables.collect());
         font.table(b"OS/2")[4..6].copy_from_slice(&weight.to_be_bytes());
         let names = font.table(b"name");
-        replace(names, "N4 Grid Sans".as_bytes(), family.as_bytes());
-        replace(names, &utf16("N4 Grid Sans"), &utf16(family));
+        replace(names, "Nothing Grid Sans".as_bytes(), family.as_bytes());
+        replace(names, &utf16("Nothing Grid Sans"), &utf16(family));
         font
     }
 

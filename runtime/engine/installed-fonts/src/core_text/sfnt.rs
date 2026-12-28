@@ -73,7 +73,7 @@ mod tests {
     #[test]
     fn every_table_stays_as_it_was() {
         let fonts: [&[u8]; 2] = [
-            include_bytes!("../../../../fixtures/fonts/N4GridSans.ttf"),
+            include_bytes!("../../../../fixtures/fonts/NothingGridSans.ttf"),
             include_bytes!("../../../../fixtures/fonts/Aileron-Black.otf"),
         ];
         for original in fonts {

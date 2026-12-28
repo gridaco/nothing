@@ -69,8 +69,8 @@ to make the stated revision.
 | Grow a bar or cut a crescent. A path outline would lose dimensions or operands. | P01 owns the local primitive and P02 its keys. NCF determines registration, corner inheritance, winding and Boolean order. | Keep `rect` and add `height` beside `width`. Use `at` for placement, `anchor` and `offset` for the contour. Apply `transform` to the result. Add operand shapes to `boolean` and check arity at freeze. |
 | Change a wave or a polygon. A stack of precomputed pictures loses the editable contour. | Keep the path's authored SVG spelling and ordered point lists. The reader evaluates interpolated geometry. | `path.d` and `polygon.points` name the existing values. Reject incompatible linear edits. Allow a held switch. Preserve earlier `polyline` and vertex use. |
 | Move one highlight on a can. Stripes or several duplicate shapes force the author to keep outlines synchronized. | P01 owns each application of a reusable paint. The renderer fits local images and samples ordered stops. | Keep `fill="white"`. Accept a paint or ordered stack in the same place. Edit `body.paints[1]` or its stops. A layer edit stays on that use. An image file replacement reaches every reference. |
-| Draw a reveal, then reuse the stroke as a row of marks. A path stamp helper would duplicate native fitting and sampling. | One brush on the stroke. Python validates local combinations. NCF assigns the width profile to the stroke, and spacing, slice and phase to the brush. N4 loads SVG or PNG ink. | Keep `stroke(...)` and call `brush(...)` on its result. Type takes hold keys. To switch into scatter supply spacing up front and omit the profile. Keep trim and width on the original stroke. |
-| Frost glass or lift a label. A shifted duplicate silhouette cannot sample earlier layers. | P10 separates backdrop, geometry shadow and ordered source filters. N4 owns their rendering and isolation. | `backdrop_blur` reads what is behind. `box_shadow` belongs to a rectangle. `blur`, `inner_shadow` and `drop_shadow` act in call order and return independent handles. Repeated shadows must stay addressable. |
+| Draw a reveal, then reuse the stroke as a row of marks. A path stamp helper would duplicate native fitting and sampling. | One brush on the stroke. Python validates local combinations. NCF assigns the width profile to the stroke, and spacing, slice and phase to the brush. Nothing loads SVG or PNG ink. | Keep `stroke(...)` and call `brush(...)` on its result. Type takes hold keys. To switch into scatter supply spacing up front and omit the profile. Keep trim and width on the original stroke. |
+| Frost glass or lift a label. A shifted duplicate silhouette cannot sample earlier layers. | P10 separates backdrop, geometry shadow and ordered source filters. Nothing owns their rendering and isolation. | `backdrop_blur` reads what is behind. `box_shadow` belongs to a rectangle. `blur`, `inner_shadow` and `drop_shadow` act in call order and return independent handles. Repeated shadows must stay addressable. |
 
 One fresh author used only the installed description, signatures and
 help to draw a jellyfish with five ribbon strokes, a path change, a
@@ -132,9 +132,9 @@ serialization alone. Keep independent comparisons even for a full row.
   backdrop and source isolation, a held brush switch, seeded scatter,
   tonal width profiles, a closed lap and progressive tip reveal. The
   authoring calls and the format inputs are independent. Both pass
-  through the same N4 renderer. Matching samples establish equivalence
+  through the same Nothing renderer. Matching samples establish equivalence
   on these cases only.
-- N4 accepts the [diamond](../../../sdk/python/parity/graphics.py)
+- Nothing accepts the [diamond](../../../sdk/python/parity/graphics.py)
   document at check time and rejects the ramp at render time.
   Use inside or outside alignment only on one simple closed contour.
   A compound outline with outside alignment also passed the reader

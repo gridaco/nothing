@@ -75,7 +75,7 @@ def run(args):
     stop = threading.Event()
     events, memory = [], []
     ok = False
-    with tempfile.TemporaryDirectory(prefix="n4-load-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="nothing-load-") as temporary:
         work = Path(temporary)
         kinds = [] if args.unloaded else ["filmstrip", "waveform", "proxy"]
         with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:

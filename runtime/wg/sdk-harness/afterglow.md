@@ -21,7 +21,7 @@ both messages and the pulse, type with its notices and an offline rebuild.
 
 A coding agent started with a fresh context. It received the brief, the
 installed [dev31 wheel](../../../sdk/parity/semantics.md#regression-results),
-its guides and examples, Aileron Black and the release N4 CLI. Public
+its guides and examples, Aileron Black and the release Nothing CLI. Public
 signatures and CLI help were available. No SDK implementation, earlier
 films, design records or producer notes were supplied. The author chose
 the art, structure and timing. This was one Mac with separate working
@@ -48,7 +48,7 @@ The kit's Reef and Surprise examples informed grouping and cover design.
 
 The first failure was a font manifest. The installed guide named
 `ncf-fonts.json` but gave no literal example. The author tried a families
-map. N4 expected a sequence. The author inferred the array of records,
+map. Nothing expected a sequence. The author inferred the array of records,
 rechecked the binding, measured the label and drew the en dash in the
 hours as live text outside the narrower measurement alphabet. The first
 render needed Metal access. The author also found an early light pulse
@@ -187,7 +187,7 @@ Keep full artwork, private briefs, source kits and review media outside Git.
 | Lobby | `0a0c91975ed8b1171df7f474f296719454c7996c605aa143f12d5ae9acb2065c` |
 
 Both author deliveries and the staff handoff used dev31. The guide is
-installed metadata, so [each trial](../../RELEASING.md#libnothing-and-the-n4-version)
+installed metadata, so [each trial](../../RELEASING.md#libnothing-and-the-runtime-version)
 has a fresh private version. Dev32 supplied the array example. Dev33
 added the independently opened child. All 35 Python package files and
 the 23 JavaScript archive files outside `package.json` matched dev31.

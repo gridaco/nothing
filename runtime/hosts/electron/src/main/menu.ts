@@ -36,7 +36,7 @@ export function installApplicationMenu() {
       if (!(win instanceof BrowserWindow) || win.isDestroyed()) return;
       const state = viewers.get(win);
       if (state) {
-        if (state[id]) win.webContents.send('n4.viewer.menuAction', id);
+        if (state[id]) win.webContents.send('nothing.viewer.menuAction', id);
       } else if (id === 'undo' || id === 'redo') {
         win.webContents[id]();
       }
@@ -93,7 +93,7 @@ export function bindViewerMenu(win: BrowserWindow, shaderItem: ShaderMenuItem, a
     shaders.delete(win);
     updateMenu(BrowserWindow.getFocusedWindow());
   });
-  contents.ipc.on('n4.viewer.menuState', (event, state: ViewerMenuState | undefined) => {
+  contents.ipc.on('nothing.viewer.menuState', (event, state: ViewerMenuState | undefined) => {
     if (!accept(event) || !state || !actions.every(action => typeof state[action] === 'boolean')) return;
     viewers.set(win, state);
     if (win.isFocused()) updateMenu(win);

@@ -5,7 +5,7 @@
  * half the width, so it lines up with the first number of a pair.
  * A host sets the colours with the --nothing-properties-* properties.
  */
-.n4-properties {
+.nothing-properties {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -15,7 +15,7 @@
   font: 12px system-ui, sans-serif;
 }
 
-.n4-properties-header {
+.nothing-properties-header {
   display: flex;
   flex: none;
   align-items: baseline;
@@ -26,18 +26,18 @@
   white-space: nowrap;
 }
 
-.n4-properties-title {
+.nothing-properties-title {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.n4-properties-kind {
+.nothing-properties-kind {
   flex: none;
   color: var(--nothing-properties-muted, #a1a1aa);
   font-weight: 400;
 }
 
-.n4-properties-list {
+.nothing-properties-list {
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -47,17 +47,17 @@
   padding: 0 0 16px;
 }
 
-.n4-properties-empty {
+.nothing-properties-empty {
   margin: 0;
   padding: 8px 12px;
   color: var(--nothing-properties-muted, #a1a1aa);
 }
 
-.n4-properties-section {
+.nothing-properties-section {
   padding: 4px 0 10px;
 }
 
-.n4-properties-heading {
+.nothing-properties-heading {
   margin: 0;
   padding: 10px 12px 6px;
   color: var(--nothing-properties-text, #e4e4e7);
@@ -65,14 +65,14 @@
   font-weight: 600;
 }
 
-.n4-property-point-control {
+.nothing-property-point-control {
   margin: 4px 12px 0;
   color: var(--nothing-properties-text, #e4e4e7);
   font: inherit;
 }
 
-button.n4-property-point-control,
-.n4-property-resize-from select {
+button.nothing-property-point-control,
+.nothing-property-resize-from select {
   padding: 4px 7px;
   border: 1px solid transparent;
   border-radius: 5px;
@@ -81,24 +81,24 @@ button.n4-property-point-control,
   font: inherit;
 }
 
-.n4-property-point-control :disabled,
-.n4-property-point-control :disabled:hover,
-button.n4-property-point-control:disabled,
-.n4-property-resize-from summary[aria-disabled="true"] {
+.nothing-property-point-control :disabled,
+.nothing-property-point-control :disabled:hover,
+button.nothing-property-point-control:disabled,
+.nothing-property-resize-from summary[aria-disabled="true"] {
   color: var(--nothing-properties-muted, #a1a1aa);
 }
 
-.n4-property-resize-from select {
+.nothing-property-resize-from select {
   width: 100%;
   margin-top: 5px;
 }
 
-.n4-property-point-control :focus-visible,
-button.n4-property-point-control:focus-visible {
+.nothing-property-point-control :focus-visible,
+button.nothing-property-point-control:focus-visible {
   outline: 1px solid var(--nothing-properties-accent, #aad2f5);
 }
 
-.n4-property {
+.nothing-property {
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr);
   align-items: center;
@@ -106,15 +106,15 @@ button.n4-property-point-control:focus-visible {
   padding: 3px 12px;
 }
 
-.n4-property:has(textarea) {
+.nothing-property:has(textarea) {
   align-items: start;
 }
 
-.n4-property:has(textarea) .n4-property-name {
+.nothing-property:has(textarea) .nothing-property-name {
   padding-top: 5px;
 }
 
-.n4-property-name {
+.nothing-property-name {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -122,7 +122,7 @@ button.n4-property-point-control:focus-visible {
   color: var(--nothing-properties-muted, #a1a1aa);
 }
 
-.n4-property-label {
+.nothing-property-label {
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -134,7 +134,7 @@ button.n4-property-point-control:focus-visible {
  * on the timeline. It is hollow where the playhead is on no key and filled
  * where it is on one. A value with no keys shows it when the row is pointed at.
  */
-.n4-property-key {
+.nothing-property-key {
   position: relative;
   flex: none;
   width: 16px;
@@ -146,7 +146,7 @@ button.n4-property-point-control:focus-visible {
   cursor: pointer;
 }
 
-.n4-property-key::before {
+.nothing-property-key::before {
   position: absolute;
   inset: 4px;
   transform: rotate(45deg);
@@ -155,51 +155,51 @@ button.n4-property-point-control:focus-visible {
   content: "";
 }
 
-.n4-property-key[data-key="none"] {
+.nothing-property-key[data-key="none"] {
   opacity: 0;
 }
 
-.n4-property:hover .n4-property-key[data-key="none"],
-.n4-property-key[data-key="none"]:focus-visible {
+.nothing-property:hover .nothing-property-key[data-key="none"],
+.nothing-property-key[data-key="none"]:focus-visible {
   opacity: 1;
 }
 
-.n4-property-key[data-key="off"]::before {
+.nothing-property-key[data-key="off"]::before {
   border-color: var(--nothing-properties-key, #f5c542);
 }
 
-.n4-property-key[data-key="on"]::before {
+.nothing-property-key[data-key="on"]::before {
   border-color: var(--nothing-properties-key, #f5c542);
   background: var(--nothing-properties-key, #f5c542);
 }
 
-.n4-property-key:hover {
+.nothing-property-key:hover {
   background: var(--nothing-properties-control-hover, #323236);
 }
 
-.n4-property-key:focus-visible {
+.nothing-property-key:focus-visible {
   outline: 1px solid var(--nothing-properties-accent, #aad2f5);
 }
 
-.n4-property-key:disabled {
+.nothing-property-key:disabled {
   visibility: hidden;
 }
 
 /* Two columns of boxes. A pair takes one each, and anything but a number takes both. */
-.n4-property-field {
+.nothing-property-field {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   min-width: 0;
 }
 
-.n4-property-field > :is(textarea, select, input[type="text"], .n4-property-wide, .n4-property-note) {
+.nothing-property-field > :is(textarea, select, input[type="text"], .nothing-property-wide, .nothing-property-note) {
   grid-column: 1 / -1;
 }
 
-.n4-property-box,
-.n4-property :is(textarea, select),
-.n4-property-field > input[type="text"] {
+.nothing-property-box,
+.nothing-property :is(textarea, select),
+.nothing-property-field > input[type="text"] {
   box-sizing: border-box;
   min-width: 0;
   min-height: 24px;
@@ -210,28 +210,28 @@ button.n4-property-point-control:focus-visible {
   font: inherit;
 }
 
-.n4-property-box {
+.nothing-property-box {
   display: flex;
   align-items: center;
   gap: 5px;
   padding: 0 7px;
 }
 
-.n4-property-box:hover,
-.n4-property :is(textarea, select):hover,
-.n4-property-field > input[type="text"]:hover {
+.nothing-property-box:hover,
+.nothing-property :is(textarea, select):hover,
+.nothing-property-field > input[type="text"]:hover {
   background-color: var(--nothing-properties-control-hover, #323236);
 }
 
-.n4-property-box:focus-within,
-.n4-property :is(textarea, select):focus,
-.n4-property-field > input[type="text"]:focus {
+.nothing-property-box:focus-within,
+.nothing-property :is(textarea, select):focus,
+.nothing-property-field > input[type="text"]:focus {
   border-color: var(--nothing-properties-accent, #aad2f5);
   outline: none;
 }
 
 /* What a box holds has no box of its own. */
-.n4-property-box input[type="text"] {
+.nothing-property-box input[type="text"] {
   flex: 1;
   width: 100%;
   min-width: 0;
@@ -244,19 +244,19 @@ button.n4-property-point-control:focus-visible {
   outline: none;
 }
 
-.n4-property :is(textarea, select),
-.n4-property-field > input[type="text"] {
+.nothing-property :is(textarea, select),
+.nothing-property-field > input[type="text"] {
   width: 100%;
   padding: 3px 7px;
 }
 
-.n4-property textarea {
+.nothing-property textarea {
   resize: vertical;
   min-height: 52px;
   line-height: 1.35;
 }
 
-.n4-property select {
+.nothing-property select {
   appearance: none;
   padding-right: 22px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -265,8 +265,8 @@ button.n4-property-point-control:focus-visible {
   cursor: pointer;
 }
 
-.n4-property-axis,
-.n4-property-unit {
+.nothing-property-axis,
+.nothing-property-unit {
   flex: none;
   color: var(--nothing-properties-muted, #a1a1aa);
   font-size: 11px;
@@ -274,24 +274,24 @@ button.n4-property-point-control:focus-visible {
 }
 
 /* A number is dragged sideways to change it, and clicked to type. */
-.n4-property-number {
+.nothing-property-number {
   cursor: ew-resize;
 }
 
-.n4-property-number:focus {
+.nothing-property-number:focus {
   cursor: text;
 }
 
-.n4-properties[data-scrubbing] {
+.nothing-properties[data-scrubbing] {
   cursor: ew-resize;
   user-select: none;
 }
 
-.n4-properties[data-scrubbing] .n4-property-box {
+.nothing-properties[data-scrubbing] .nothing-property-box {
   cursor: ew-resize;
 }
 
-.n4-property-well {
+.nothing-property-well {
   flex: none;
   width: 16px;
   height: 16px;
@@ -303,21 +303,21 @@ button.n4-property-point-control:focus-visible {
   cursor: pointer;
 }
 
-.n4-property-well::-webkit-color-swatch-wrapper {
+.nothing-property-well::-webkit-color-swatch-wrapper {
   padding: 0;
 }
 
-.n4-property-well::-webkit-color-swatch {
+.nothing-property-well::-webkit-color-swatch {
   border: 1px solid var(--nothing-properties-line, rgb(255 255 255 / 0.18));
   border-radius: 3px;
 }
 
 /* A value the file leaves out is the layer's own default, and is drawn quieter. */
-.n4-property[data-state="default"] :is(input[type="text"], textarea, select) {
+.nothing-property[data-state="default"] :is(input[type="text"], textarea, select) {
   color: var(--nothing-properties-muted, #a1a1aa);
 }
 
-.n4-property-note {
+.nothing-property-note {
   padding: 4px 0;
   color: var(--nothing-properties-muted, #a1a1aa);
   font-style: italic;

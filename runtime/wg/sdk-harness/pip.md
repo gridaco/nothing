@@ -28,7 +28,7 @@ This identifies the text. It has no external timestamp.
 
 1. A fresh coding agent received the 46-file first delivery and its
    manifest. The kit included the film's Python, the private wheel and
-   its guide. The author had a separate N4 CLI, no prior conversation
+   its guide. The author had a separate Nothing CLI, no prior conversation
    and no production notes beyond the kit. They reported using no SDK
    source checkout or private imports.
 2. Before seeing the change order the agent predicted the pictures,
@@ -122,7 +122,7 @@ in-point. The direct intersection avoided building a timeline per shot.
 - **Measurement.** The producer tried `typography.measure("Double Cherry",
   font="Pip Sans", size=42, weight=900)`. The [installed-face query](../../cli/README.md#measure-one-line-experimental)
   refused the family. Each entry binds that alias to its own pinned
-  Aileron Black. N4 resolved it when opening the project. The editor's
+  Aileron Black. Nothing resolved it when opening the project. The editor's
   `layerGeometry` reported transformed layout with those bindings.
   Width alone would still miss a hand covering a letter.
 
@@ -143,7 +143,7 @@ Changing `EDITION` from `"Double"` to `"Wild"` in a copy changed just
 headline and printed name changed. The edit names stayed as written.
 
 A second test reopened the actual regular Cherry via the bumper with
-`n4.Project`. It found the unique disc at radius 127, wrote 98, then
+`nothing.editor.Project`. It found the unique disc at radius 127, wrote 98, then
 reopened and sampled the results. The indexes alone could not tell us
 what would change.
 
@@ -190,7 +190,7 @@ delivery without writing the destination.
 | --- | --- |
 | Without another helper | The supplied studio, explicit shot lists and ordinary Python handled the revision. The excerpt and separate-copy controls tested alternatives. |
 | Ship | Keep the existing private trials. Reconsider a scoped copy operation when two direct uses in one received edit must diverge without rebuilding the index. |
-| Owner | The film's Python owns shot order, acting, cue selection and track choices. NCF stores editable artwork. The timeline stores placements. N4 resolves type and samples pictures. The recipient approves changes. |
+| Owner | The film's Python owns shot order, acting, cue selection and track choices. NCF stores editable artwork. The timeline stores placements. Nothing resolves type and samples pictures. The recipient approves changes. |
 | Names | The author used the supplied terms for a spot, bumper and display. Independent discovery of a name for separating artwork remains unknown. Keep those campaign names local. |
 | Ergonomics | A single copy edit reached both layouts. The one-frame error supported a precise repair. Visual interference needed actual proofs. |
 | Neighbours | Retain `Timeline.files`, `replace_source`, `deliver` and `inspect`. Compare project-bound measurement with editor geometry under [D25](domain-ledger.md#d25) before extending the text API. |
@@ -221,7 +221,7 @@ delivery without writing the destination.
   frames matched with their reconstructed stereo source mixes. The extra
   12 frames were distinct. The first 96 display frames matched the
   revised source mix at [156, 252).
-- Five strict N4 exports on Apple silicon decoded at 24 fps
+- Five strict Nothing exports on Apple silicon decoded at 24 fps
   with 48 kHz stereo. The 144-frame booked MP4 was byte-identical.
   Both channels aligned with their source mix. AAC is lossy. The tests
   used exact sample equality before encoding and correlation afterwards.

@@ -116,7 +116,7 @@ accepted the boundary. At 2× Python rejected the edit and the native
 reader refused the corresponding file. Python preserved both plays
 and the earlier snapshot. The JavaScript result came from an
 arithmetic probe. A [subsequent TypeScript writer](paired-spike.md#what-matched)
-with exact integer arithmetic agreed with Python and N4 on the boundary
+with exact integer arithmetic agreed with Python and Nothing on the boundary
 and on either side of it.
 
 The [saved parameter timing probe](authoring-review.md#saved-parameter-timing)

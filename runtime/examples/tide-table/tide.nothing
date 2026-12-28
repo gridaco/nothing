@@ -1,4 +1,4 @@
-<scene width="960" height="540" frame-rate="24" background="#101D30FF" xmlns:label="urn:n4:example-label">
+<scene width="960" height="540" frame-rate="24" background="#101D30FF" xmlns:label="urn:nothing:example-label">
   <shape label:name="Heading rules">
     <path d="M60 87H900 M60 469H900"/>
     <stroke stroke-width="1"><paint><solid color="#40556BFF"/></paint></stroke>

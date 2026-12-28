@@ -35,7 +35,7 @@ P12 below concerns revising a received file through `nothing`.
 | [P04](#p04) Freeze a drawing | `freeze`, `ncf` | NCF bytes | Read the document | — |
 | [P05](#p05) Request local samples | `Source.request` | — | — | — |
 | [P06](#p06) Map a placement | `Timeline.place`, `Composition.place` and `sequence` share `source_time` | NCF sequences, timeline rows and markers | Sequence resolver, row reader and writer | Edit owning scene or index |
-| [P07](#p07) Inspect occurrences | [`nothing.delivery.inspect`](sdk-harness/delivery.md) | — | `n4 inspect` | Read session snapshot |
+| [P07](#p07) Inspect occurrences | [`nothing.delivery.inspect`](sdk-harness/delivery.md) | — | `nothing inspect` | Read session snapshot |
 | [P08](#p08) Sample a property | — | NCF evaluation | Rust sampler | Read supported properties |
 | [P09](#p09) Render a picture | `render` via CLI | — | Rust requests, CLI batches | Select revision and display |
 | [P10](#p10) Composite a drawable | [Blends and filters](sdk-harness/graphics.md), local masks, mesh clips, [masked stacks and shared matte sources](../../sdk/python/README.md#mask-a-stack-of-shots-experimental) | NCF paint and scope | Native renderer | Select supported profile |
@@ -76,9 +76,9 @@ solves IK, spring motion, corrective weights and pose visibility.
 
 [Python construction](../../sdk/python/README.md#move-a-group-and-keep-the-caption-fixed)
 includes nested local coordinates and [editable NCF text](../../ncf/spec/text.md#content-and-ownership).
-Spans nest and append literal copy. N4 resolves glyphs, line breaks
+Spans nest and append literal copy. Nothing resolves glyphs, line breaks
 and layout. [Measure one line](../../sdk/python/README.md#move-the-letters-experimental)
-through the matching N4 CLI. [Entry-bound measurement](sdk-harness/inspection.md#will-the-label-fit)
+through the matching Nothing CLI. [Entry-bound measurement](sdk-harness/inspection.md#will-the-label-fit)
 uses the chosen project's fonts. The Python result exposes advance and
 can place pieces. Raw cluster starts remain a native observation.
 The [editor geometry trial](sdk-harness/five-edits.md#text-measurement)
@@ -262,7 +262,7 @@ projected child cue can be absent. Missing media may prevent inspection.
 A failed open gives no evidence of zero uses.
 
 The [delivery trial](sdk-harness/delivery.md) reuses this projection.
-An optional N4 check also reports the files the loader consulted. A
+An optional Nothing check also reports the files the loader consulted. A
 single movie input can serve two placements. A brush can serve both
 without having an editorial placement. The file list and occurrence
 tree answer different questions.
@@ -345,7 +345,7 @@ tracks. A reference for one path need not be a reference for the other.
 
 To [join the rims of moving panes](sdk-harness/foundation.md#when-two-windows-touch)
 combine geometry with P01 and animate its operands with P02. Paint the
-result once. The N4 painter stroked the boundary and softened the stripe.
+result once. The Nothing painter stroked the boundary and softened the stripe.
 The standalone previewer refused the derived stroke.
 
 ## P11
@@ -353,7 +353,7 @@ The standalone previewer refused the derived stroke.
 **Mix sound.** [NCF](../../ncf/spec/sequences.md#audio-sampling-and-mixing)
 includes samples in an exact interval `[a,b)` at rate `R` using
 `[ceil(aR),ceil(bR))`. Apply parent gain once to the child sum. Two
-0.75 inputs under gain 0.5 yield 0.75. [N4's NCF audio reader](../engine/src/project/ncf_audio.rs)
+0.75 inputs under gain 0.5 yield 0.75. [Nothing's NCF audio reader](../engine/src/project/ncf_audio.rs)
 requires aligned stereo 48 kHz PCM WAV and static gain for these references.
 It refuses unsupported phase or gain. The Python writer can record a
 gain track for another reader. It neither loads nor mixes the samples.
@@ -362,7 +362,7 @@ ancestors. An equal-valued track, a silent file or zero gain above the
 track can still fail at open. Verify [sample frames](sdk-harness/authoring-playback.md#adding-sound-can-invalidate-the-parent)
 independently of picture output.
 
-For timeline rows, [N4](../engine/src/export.rs) rounds absolute film
+For timeline rows, [Nothing](../engine/src/export.rs) rounds absolute film
 boundaries to the nearest sample before subtraction. At 30000/1001 fps
 the first boundaries are 0, 1602, 3203. `write_pcm` delivers a stereo
 float file with the final sum clamped to [−1,1]. The file outlives the

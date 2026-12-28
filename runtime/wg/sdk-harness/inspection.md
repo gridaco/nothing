@@ -82,7 +82,7 @@ the author can set **left** and **right**. The bounds on **swing**
 limit a computed output. The spring owns its motion. Likewise a base
 weight describes rest, while a key may supply a different first pose.
 
-In a separate local check, 28 of 421 source files under NCF and N4
+In a separate local check, 28 of 421 source files under NCF and Nothing
 exposed controls. The native reader accepted all 58 reported parameters
 at their base values and all eight actions with a one-frame delay.
 It rejected 203 other morphs as inputs. One deliberately invalid

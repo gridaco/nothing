@@ -2,13 +2,13 @@
 
 **Status — Deferred, 2026-12-01.** [Attached drawables](../attached-drawables/README.md) was chosen as the layout primitive instead. Pins are kept as the study of relations between siblings and of sizes taken from a parent, both outside that chapter. Discussion: [gridaco/nothing#147](https://github.com/gridaco/nothing/issues/147).
 
-A design study for the layout model of NCF, the scene format whose first consumer is N4. It builds on the [NCF Level 1 review draft](../../spec/README.md). The deliverables were a specification and the cases that prove it. The resolver here exists to run them and is meant to be thrown away.
+A design study for the layout model of NCF, the scene format whose first consumer is Nothing. It builds on the [NCF Level 1 review draft](../../spec/README.md). The deliverables were a specification and the cases that prove it. The resolver here exists to run them and is meant to be thrown away.
 
 | Read | For |
 | --- | --- |
 | [spec.md](spec.md) | The proposed chapter: boxes, pins, evaluation order, animation, and the alternatives it was chosen over |
 | [guide.md](guide.md) | The same model in about 1,000 words, as it would be taught in `llms.txt` |
-| [precedents.md](precedents.md) | SVG, CSS anchor positioning, Rive, Unity, Godot, Figma, Qt, Android, Apple, Blender, After Effects, the earlier Grida draft and N4's own `<text-anchor>` |
+| [precedents.md](precedents.md) | SVG, CSS anchor positioning, Rive, Unity, Godot, Figma, Qt, Android, Apple, Blender, After Effects, the earlier Grida draft and Nothing's own `<text-anchor>` |
 | [cases/](cases/) | 33 scenes, each with expectations another implementation can read |
 | [authors/](authors/) | Scenes written by authors who saw only the guide |
 
@@ -49,7 +49,7 @@ These need Python 3.9, Pillow and fontTools. The real-font run and the pictures 
 A picture draws each box over the scene. A blue box is pinned on at least one axis, a gray box is free and a dashed box is a group. An orange quad is a box after its transform, and a red segment runs from a pin's reference line to the line it pins. The pictures land in `out/`, which is not committed. Four cases are kept in [pictures/](pictures/), written by the last command above.
 
 ![A plate that grows with the word it holds](pictures/09-plate@frame-12.webp)
-![A dot and a minor version pinned after a numeral that changes](pictures/19-n4-numeral@frame-24.webp)
+![A dot and a minor version pinned after a numeral that changes](pictures/19-kinetic-numeral@frame-24.webp)
 ![One component placed in slots of three sizes](pictures/22-component@time-3-2s.webp)
 ![A lower third whose name and role are pinned inside it](pictures/24-lower-third@frame-30.webp)
 
@@ -65,7 +65,7 @@ The eight properties: nothing raises and every box is finite; resolving twice gi
 | The brief asked for | Case |
 | --- | --- |
 | Text on the right, aligned right | [02](cases/02-right-aligned-text.nothing) |
-| Connect one thing to the next | [06](cases/06-chain-baseline.nothing), [09](cases/09-plate.nothing), [19](cases/19-n4-numeral.nothing) |
+| Connect one thing to the next | [06](cases/06-chain-baseline.nothing), [09](cases/09-plate.nothing), [19](cases/19-kinetic-numeral.nothing) |
 | Gaps from anchors on x, a free and staggered y | [07](cases/07-stagger.nothing) |
 | Working with the transform model | [14](cases/14-transform-after-layout.nothing), [26](cases/26-follow-or-stay.nothing) |
 | A model that does not break | [17](cases/17-totality.nothing), [28](cases/28-pinned-group-and-parent-pins.nothing), [32](cases/32-totality-values.nothing), [fuzz.py](engine/fuzz.py) |
@@ -128,15 +128,15 @@ These are the calls the proposal makes that a reviewer could reasonably make the
 5. **A fixed-size drawable in a slot is centered.** CSS would keep its start edge.
 6. **What else Level 1 gains.** `id`. `width` and `height` on `group` and `sequence`. Geometry coordinates that default to 0. A `rect` or `ellipse` size that may be omitted in a slot. A pivot as a share of the box.
 
-## N4 as a consumer
+## Nothing as a consumer
 
-- `<text-anchor target="Major" point="last-line-right-baseline"/>` becomes `left="major.right 34" baseline="major"`, and the target may animate. [Case 19](cases/19-n4-numeral.nothing) restates the kinetic headline. A multi-line target needs the last line's end as a line, which is an [open question](spec.md#open-questions).
+- `<text-anchor target="Major" point="last-line-right-baseline"/>` becomes `left="major.right 34" baseline="major"`, and the target may animate. [Case 19](cases/19-kinetic-numeral.nothing) restates the kinetic headline. A multi-line target needs the last line's end as a line, which is an [open question](spec.md#open-questions).
 - RFC 0012's pivot as a share of the box is the percentage pivot here, and its note that "centring a text needs an alignment property of its own" is a center pin.
 - A composition with no size takes the slot of each placement. [Case 22](cases/22-component.nothing) places one scene at three sizes.
 - The integration surface is small. After sampling and before transforms, the resolver returns one offset per drawable and the sizes it derived. The engine adds the offset to the translation and uses the sizes where the source omitted them.
 - Layout runs per sample. Text measurement is the cost, and it caches on copy, face, size and wrap width.
 - A drag on a pinned axis edits one gap. The host can move the picture at once, since the gap changes by the pointer's distance, but it needs to know which other drawables follow. The resolver should return that set.
-- N4 rounds an anchored position to whole pixels. Layout here does not round. Snapping stays a host choice, as RFC 0012 says of a drag.
+- Nothing rounds an anchored position to whole pixels. Layout here does not round. Snapping stays a host choice, as RFC 0012 says of a drag.
 
 ## Next
 

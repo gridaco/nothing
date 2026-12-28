@@ -5,7 +5,7 @@
 [M10C](native-evaluation.md) later measured two simultaneous trims,
 counted spring steps and checked a revision before both cuts.
 
-Keep **Python authoring standalone**. Use the existing N4 CLI for an
+Keep **Python authoring standalone**. Use the existing Nothing CLI for an
 occasional preview or export. For repeated measurements, try a retained
 native worker that accepts a batch of questions about one captured edit.
 Keep an in-process binding optional until a production actually needs
@@ -16,7 +16,7 @@ or both. In *Closing Time*, two shops have the same sign. The one on the
 left just closed. A Python script used 49 measured angles per sign to
 write editable rotation keys and replay the last 25 at quarter speed.
 It needed no pixels from the measurement service. The finished project
-plays in N4 without Python or the probe. The sign animation is baked.
+plays in Nothing without Python or the probe. The sign animation is baked.
 Changing the original simulation requires sampling it again.
 
 ## The cold cut
@@ -43,7 +43,7 @@ A cache keyed by frame and current support position would also be wrong.
 The private reader loads one [authoring document](../../engine/src/project.rs).
 It takes the placement and the accepted NCF source from that document.
 The [shared motion evaluator](../../../ncf/shared/motion/README.md#sampling-a-document)
-samples the bob at the exact local time. When requested, a strict N4
+samples the bob at the exact local time. When requested, a strict Nothing
 engine renders the same captured project. The reader checks both clocks
 in the render trace before returning an owned buffer. These are two
 evaluations of the same input. They do not share a paint pass.
@@ -118,7 +118,7 @@ Python process with the test modules imported. Each first request
 starts a new reader in a fresh process. The timer stops when Python owns
 the answer. Verification runs outside the timer.
 
-| Request | N4 CLI | Retained worker | In-process binding |
+| Request | Nothing CLI | Retained worker | In-process binding |
 | --- | ---: | ---: | ---: |
 | First angle only | Unavailable | 15.00 (14.59–16.59) | 5.52 (5.33–5.90) |
 | 48 separate warm angles | Unavailable | 1.10 (0.96–1.24) | 0.24 (0.22–0.30) |

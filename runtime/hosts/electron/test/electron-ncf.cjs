@@ -10,7 +10,7 @@ const root = mkdtempSync(join(tmpdir(), 'nothing-ncf-electron-'));
 const master = join(root, 'composition.timeline');
 const artwork = join(root, 'card.nothing');
 const index = 'composition fps 24/1 size 320x180\n[0,72) V1 plate.nothing\n[0,24) V2 card.nothing\n[36,60) V2 card.nothing in 4\n';
-const scene = `<scene width='320' height='180' xmlns:host='urn:n4:fixture'>
+const scene = `<scene width='320' height='180' xmlns:host='urn:nothing:fixture'>
   <shape host:label='Badge'><rect anchor-u='0' anchor-v='0' offset-x='36' offset-y='30' width='96' height='60'/>
     <fill><paint><solid color='#FF0000FF'/></paint></fill>
   </shape>
@@ -30,13 +30,13 @@ const viewportReplies = [];
 function interceptPreview(contents) {
   const register = contents.ipc.handle.bind(contents.ipc);
   contents.ipc.handle = (channel, handler) => {
-    if (channel === 'n4.viewer.editor') return register(channel, async (event, command) => {
+    if (channel === 'nothing.viewer.editor') return register(channel, async (event, command) => {
       const result = await handler(event, command);
       if (command.op === 'viewportInput') viewportReplies.push({ input: command.phase,
         pointer: command.pointer, reply: result.result?.state?.viewportGesture?.kind, error: result.error });
       return result;
     });
-    if (channel !== 'n4.viewer.editorPreview') return register(channel, handler);
+    if (channel !== 'nothing.viewer.editorPreview') return register(channel, handler);
     return register(channel, async (event, ...args) => {
       const picture = await handler(event, ...args);
       if (blockedPicture && picture) {

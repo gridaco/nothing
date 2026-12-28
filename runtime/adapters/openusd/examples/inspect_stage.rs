@@ -8,7 +8,7 @@ fn main() -> Result<()> {
     let start = std::time::Instant::now();
     let mesh = nothing_openusd::load(Path::new(&args[0]), &args[1])?;
     let elapsed = start.elapsed();
-    if std::env::var_os("N4_IMPORT_TIMING").as_deref() == Some(std::ffi::OsStr::new("1")) {
+    if std::env::var_os("NOTHING_IMPORT_TIMING").as_deref() == Some(std::ffi::OsStr::new("1")) {
         eprintln!("import_us {}", elapsed.as_micros());
     }
     println!(

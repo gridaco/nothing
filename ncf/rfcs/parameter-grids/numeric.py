@@ -30,7 +30,7 @@ def preview(path, sets, *args):
 
 
 def dot(output):
-    # N4 exposes no vector contour for circles. Measure the bounding box of
+    # Nothing exposes no vector contour for circles. Measure the bounding box of
     # all painted pixels around the dot. These eight centers are integral.
     blocks = list(product(range(37, 68, 2), range(13, 44, 2)))
     probe = dict(frame=0, shapes=[], pixels=blocks, render=True)
@@ -155,7 +155,7 @@ def main(output):
         for kind in ("ordinary", "sdk"):
             path = output / f"{stage}-{kind}.nothing"
             path.write_text(table.encode(scene, {"probe": data}, axes, kind))
-            curves[f"{kind}-preview"], curves[f"{kind}-n4"] = zip(*read_positions(path, poses))
+            curves[f"{kind}-preview"], curves[f"{kind}-nothing"] = zip(*read_positions(path, poses))
         reference = [oracle(axes, data, *pose) for pose in poses]
         errors = report["max_absolute_error"][stage] = {}
         for name, rows in curves.items():

@@ -255,7 +255,7 @@ successor or a reason to stop. A supported API also needs its release,
 compatibility and migration record. A better successor alone sets no
 removal date.
 
-For evidence use a link to a unique plain heading in an N4 Markdown
+For evidence use a link to a unique plain heading in a Nothing Markdown
 record. For example, `[Shown](trial-01.md#what-ran-on-a-seek)`.
 Use `None` for an untested idea and `—` for an unreviewed term.
 For a decision use the form `[D01 Trial](#d01)` with the latest disposition.
@@ -503,7 +503,7 @@ pinning specific inputs under its actual memory budget.
 **2026-12-17 · Local · Media producer.** [Stellar Parallax r3](delivery.md#keep-both-trims)
 is **met** for one silent movie replacing two board placements. Rebuilding
 both rows by hand can lose the return trim. Trial the independent edit
-in `Timeline.replace_source` and keep duration checks with N4. Numbering,
+in `Timeline.replace_source` and keep duration checks with Nothing. Numbering,
 generation and retention stay local. Reopen for a second producer needing
 the same take identity across regenerated files.
 
@@ -582,7 +582,7 @@ without an index change. Retain structural lookup. Revisit if an author
 needs to know which uses are visible after compositing.
 
 **2026-12-17 · Trial · Occurrence lookup.** On dev20, opening
-[Mist Cuts](../../examples/mist-cuts/composition.timeline) with N4
+[Mist Cuts](../../examples/mist-cuts/composition.timeline) with Nothing
 returned 17 placements. Five referenced `motion.nothing`. The
 parent frames for source 36 are 72, 126, 186 and 234. The excluded
 window starts at source 48. A misspelled name returned an empty tuple.
@@ -726,7 +726,7 @@ disposition for an additional Python projection query.
 **2026-12-17 · Local · Marker projection.** [PIP! retail](pip.md#move-the-solos)
 reused source contacts at 18 and 99 in two layouts. The recipient
 predicted the projected positions before the build and verified them
-with N4. Reopen an offline projection query if an author needs those
+with Nothing. Reopen an offline projection query if an author needs those
 positions before writing a timeline.
 
 **2026-12-17 · Local · Marker projection.** [Station recut](editorial-timing.md#find-the-affected-pictures)
@@ -737,7 +737,7 @@ index. [Six decisions](editorial-timing.md#six-decisions).
 **2026-12-18 · Local · Clip marker.** [M14F](promotion-review.md#placement-and-sampling)
 In the [second slip](promotion-review.md#one-frame-changes-the-meaning),
 a source point moved to 11 while its copied ruler point stayed at zero.
-Leave projection with N4. Check clipped ranges, hidden points and ID
+Leave projection with Nothing. Check clipped ranges, hidden points and ID
 collisions before sharing an operation that rewrites a received edit.
 
 ### D14
@@ -1164,7 +1164,7 @@ the narrow solved reading under [P15](../ring-1.md#p15).
 
 **2026-12-18 · Redirect · Motion inspection.** [M14F](promotion-review.md#performance-and-repair)
 The [two histories](foundation.md#which-answer-can-be-reused) reach
-different poses at the same time. Redirect a numeric query to N4.
+different poses at the same time. Redirect a numeric query to Nothing.
 Require a named occurrence and evaluation stage that survive a cold
 seek before exposing a read in Python.
 

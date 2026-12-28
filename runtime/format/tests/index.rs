@@ -198,6 +198,9 @@ fn nothing_sources_are_editable_picture_targets_with_independent_rows() -> anyho
         rewrite_row(source.lines().next().unwrap(), [1, 8], None, 4)?,
         "[1,8) V1 \"art/Lower #1.nothing\" in 4 # first use"
     );
+    for target in ["scene.xml", "dir/index.JSON", "dir/child.TIMELINE"] {
+        assert!(placements(lines(&format!("[0,8) V1 {target}"))).is_err());
+    }
     assert!(placements(lines("[0,8) A1 card.nothing")).is_err());
     assert!(placements(lines("[0,8) V1 card.nothing\n  [0,8) CAM wide")).is_err());
     Ok(())

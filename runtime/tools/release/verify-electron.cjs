@@ -114,7 +114,7 @@ async function verify(win) {
     await dialogRun(`${addToMedia}.click()`);
     await closed;
     const importedSource = JSON.stringify('assets/' + importedFile);
-    await waitFor(run, `[...document.querySelectorAll('.n4-media-item')].some(item => item.dataset.source === ${importedSource})`,
+    await waitFor(run, `[...document.querySelectorAll('.nothing-media-item')].some(item => item.dataset.source === ${importedSource})`,
       'export in the media pane');
     assert(readFileSync(existingPath).equals(originalAsset), 'Import should preserve the same-name asset');
     assert(readFileSync(importedPath).equals(finishedExport), 'The numbered asset should hold the finished export');
