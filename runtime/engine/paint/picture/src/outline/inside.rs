@@ -47,7 +47,7 @@ impl Outline {
         self.any_curve(|curve| {
             let scan = Scan::Chords(curve.steps(stray));
             for (n, grid) in turns.iter_mut().zip(&grids) {
-                *n += count(&curve.placed(grid), [0.; 2], scan);
+                *n += count(&curve.placed(grid), scan);
             }
             false
         });
@@ -72,7 +72,7 @@ impl Outline {
             } else {
                 Scan::Chords(curve.steps(stray))
             };
-            turns += count(&curve.placed(&grid), [0.; 2], scan);
+            turns += count(&curve.placed(&grid), scan);
             false
         });
         match self.rule() {
@@ -128,77 +128,82 @@ fn cut_off(bounds: &Bounds, radii: &[Point; 4], at: Point) -> bool {
 /// minus up. All weights are above zero, so the curve stays between its
 /// points.
 pub(super) fn crossings(curve: &Curve, at: Point) -> i32 {
-    count(curve, at, Scan::Exact)
+    count(curve, Scan::Exact(at))
 }
 
 #[derive(Clone, Copy)]
 enum Scan {
-    Exact,
+    Exact(Point),
     Center,
     Chords(usize),
 }
 
-fn count(curve: &Curve, at: Point, scan: Scan) -> i32 {
-    let before = |p: f64, axis: usize| match scan {
-        Scan::Center => p < at[axis] - Outline::CRISP_TOLERANCE,
-        _ => p <= at[axis],
-    };
-    // Use eight fractional bits for subpixel vertices. Finished coverage
-    // points lie exactly on that grid, so rounding works relative to the
-    // sample. The intersection along an edge keeps its full precision.
-    let vertex = |p: Point| match scan {
-        Scan::Chords(_) => p.map(|v| (v * 256.).round_ties_even() / 256.),
-        _ => p,
-    };
-    // So deep only a hair is left.
-    const DEEPEST: u32 = 48;
+fn count(curve: &Curve, scan: Scan) -> i32 {
     if !curve.is_finite() {
         return 0;
     }
-    let mut total = 0;
-    let mut parts = Vec::new();
-    let mut first_part = Some((*curve, 0, scan));
-    while let Some((curve, depth, scan)) = first_part.take().or_else(|| parts.pop()) {
-        // Test the control hull once. Most curves miss, leaving the stack empty.
-        let mut all = [true; 4];
-        for [x, y] in curve.frame().map(vertex) {
-            let left = before(x, 0);
-            let above = before(y, 1);
-            all[0] &= above;
-            all[1] &= !above;
-            all[2] &= left;
-            all[3] &= !left;
-        }
-        if all[0] || all[1] || all[2] {
-            continue;
-        }
-        let [first, last] = [curve.start(), curve.end()].map(vertex);
-        // Everything lies to the right, so only the ends count.
-        let ends = i32::from(before(first[1], 1)) - i32::from(before(last[1], 1));
-        if all[3] || depth == DEEPEST {
-            total += ends;
-            continue;
-        }
-        if curve.is_line() || matches!(scan, Scan::Chords(0 | 1)) {
-            let share = (at[1] - first[1]) / (last[1] - first[1]);
-            if !before(first[0] + (last[0] - first[0]) * share, 0) {
-                total += ends;
-            }
-            continue;
-        }
-        // Divide at a vertex. This lets whole runs of chords miss the
-        // scan line without generating all of their intermediate points.
-        if let Scan::Chords(n) = scan {
-            parts.extend(
-                curve
-                    .split_steps(n)
-                    .map(|(part, n)| (part, depth + 1, Scan::Chords(n))),
-            );
-        } else {
-            parts.extend(curve.halves().map(|half| (half, depth + 1, scan)));
-        }
+    // Exact and crisp queries can halve at most 48 times. A sampled
+    // curve only splits its finite sequence of chords (at most 14 times).
+    count_part(curve, scan, 48)
+}
+
+fn count_part(curve: &Curve, scan: Scan, left: u32) -> i32 {
+    // Chord vertices are rounded to eight fractional bits relative to
+    // the sample. Exactly half a unit rounds to zero, so testing the
+    // unrounded controls against that boundary is sufficient.
+    let before = |p: f64, axis: usize| match scan {
+        Scan::Center => p < -Outline::CRISP_TOLERANCE,
+        Scan::Chords(_) => p <= 1. / 512.,
+        Scan::Exact(at) => p <= at[axis],
+    };
+    let mut all = [true; 4];
+    for [x, y] in curve.frame() {
+        let before_x = before(x, 0);
+        let above = before(y, 1);
+        all[0] &= above;
+        all[1] &= !above;
+        all[2] &= before_x;
+        all[3] &= !before_x;
     }
-    total
+    if all[0] || all[1] || all[2] {
+        return 0;
+    }
+    if all[3] || left == 0 || curve.is_line() || matches!(scan, Scan::Chords(0 | 1)) {
+        let first = curve.start();
+        let last = curve.end();
+        let ends = i32::from(before(first[1], 1)) - i32::from(before(last[1], 1));
+        // Everything lies to the right, so only the ends count.
+        if all[3] || left == 0 || ends == 0 {
+            return ends;
+        }
+        // Only an actual crossing needs rounded ends. Keep the
+        // intersection along this edge at full precision.
+        let [first, last] = [first, last].map(|p| match scan {
+            Scan::Chords(_) => p.map(|v| (v * 256.).round_ties_even() / 256.),
+            _ => p,
+        });
+        let y = if let Scan::Exact(at) = scan {
+            at[1]
+        } else {
+            0.
+        };
+        let share = (y - first[1]) / (last[1] - first[1]);
+        let x = first[0] + (last[0] - first[0]) * share;
+        let misses = match scan {
+            Scan::Chords(_) => x <= 0.,
+            _ => before(x, 0),
+        };
+        return if misses { 0 } else { ends };
+    }
+    // Divide at a vertex. Whole runs of chords can miss the scan line
+    // without generating all of their intermediate points.
+    if let Scan::Chords(n) = scan {
+        let [(a, i), (b, j)] = curve.split_steps(n);
+        count_part(&a, Scan::Chords(i), left - 1) + count_part(&b, Scan::Chords(j), left - 1)
+    } else {
+        let [a, b] = curve.halves();
+        count_part(&a, scan, left - 1) + count_part(&b, scan, left - 1)
+    }
 }
 
 #[cfg(test)]
@@ -211,6 +216,16 @@ mod tests {
             min: [min; 2],
             max: [max; 2],
         }
+    }
+
+    #[test]
+    fn a_half_unit_rounds_onto_the_sample_before_the_hull_test() {
+        let half = 1.0_f64 / 512.;
+        let crossing = |x, y| count(&Curve::line([x, y], [x, 1.]), Scan::Chords(1));
+        assert_eq!(crossing(1., half), 1);
+        assert_eq!(crossing(1., half.next_up()), 0);
+        assert_eq!(crossing(half, -1.), 0);
+        assert_eq!(crossing(half.next_up(), -1.), 1);
     }
 
     #[test]
