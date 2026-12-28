@@ -185,11 +185,20 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(
-        expected = "Shader 'half' parsing error: no definition in scope for identifier: \
-                               `colour`\n  ┌─ wgsl:3:12"
+    // The release probe uses the same module path as the engine. wgpu's
+    // short error is all that path requests in an optimized build.
+    #[cfg_attr(
+        not(debug_assertions),
+        should_panic(expected = "Shader 'half' parsing error")
     )]
-    fn a_mistake_of_ours_is_told_with_its_line() {
+    #[cfg_attr(
+        debug_assertions,
+        should_panic(
+            expected = "Shader 'half' parsing error: no definition in scope for identifier: \
+                               `colour`\n  ┌─ wgsl:3:12"
+        )
+    )]
+    fn a_mistake_of_ours_reports_the_line_in_debug_builds() {
         let text =
             "// Half as bright.\nfn half(color: f32) -> f32 {\n    return colour * 0.5;\n}\n";
         own_shader(&device().0, "half", text);
