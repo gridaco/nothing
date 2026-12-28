@@ -136,6 +136,26 @@ impl Samples {
                     if count != todo.len() {
                         continue;
                     }
+                    // A pointwise step sees the same value throughout a
+                    // solid input block. At a crop the other side is clear.
+                    match step.operation {
+                        Operation::Flood(_) => store = Store::Solid,
+                        Operation::Alpha(src)
+                        | Operation::Convert(src, _)
+                        | Operation::Matrix(src, _)
+                        | Operation::Transfer(src, _) => {
+                            let first = cache::origin(p);
+                            let last = first.map(|x| x + (cache::SIDE - 1));
+                            let region = graph.region(src, art.picture.size);
+                            if region.contains(first)
+                                && region.contains(last)
+                                && self.stored.solid((id, src, p))
+                            {
+                                store = Store::Solid;
+                            }
+                        }
+                        _ => {}
+                    }
                     result
                 }
             } else {
@@ -177,6 +197,9 @@ impl Samples {
         if uniform_coverage(&art.picture, at, 1) {
             return self.center(art, at);
         }
+        if let Some(color) = single_ink(&art.picture, at) {
+            return color;
+        }
         let mut sum = NOTHING;
         for sample in Sample::finished(at) {
             if self.exceeded() {
@@ -191,6 +214,24 @@ impl Samples {
         }
         sum.map(|v| v / 64.)
     }
+}
+
+/// A single solid ink on transparency contributes the same shade at
+/// every covered sample. Keep the original order of additions up to the
+/// final rounding to bytes.
+fn single_ink(picture: &Picture, at: [i32; 2]) -> Option<Shade> {
+    let (place, outline, Fill::Color(color)) = picture.single_coat()? else {
+        return None;
+    };
+    let n = outline.covered_count(place, at)?;
+    let shade = super::color::weighed(color);
+    let mut sum = NOTHING;
+    for _ in 0..n {
+        for (out, c) in sum.iter_mut().zip(shade) {
+            *out += c;
+        }
+    }
+    Some(sum.map(|v| v / 64.))
 }
 
 impl Sample {
@@ -306,6 +347,96 @@ fn cubic(t: f64) -> [f64; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::{
+        Blend, Color, Drawing, Ink, Items, Pen, Rule,
+        filter::{Graph, Region},
+    };
+
+    #[test]
+    fn a_solid_input_only_fills_its_own_region() {
+        let size = [8; 2];
+        let mut filters = Graph::default();
+        let crop = Region {
+            min: [2, 1],
+            max: [6, 6],
+        };
+        let inside = filters.push(crop, Operation::Flood([1.; 4])).unwrap();
+        filters
+            .push(Region::grid(size), Operation::Alpha(inside))
+            .unwrap();
+        let art = Artwork {
+            picture: Picture::of(size, Items::default()),
+            filters,
+        };
+        for first in [[3, 3], [0, 0]] {
+            let mut samples = Samples::new(4096);
+            samples.texel(&art, first);
+            for y in 0..8 {
+                for x in 0..8 {
+                    let p = [x, y];
+                    let want = if crop.contains(p) {
+                        [0., 0., 0., 1.]
+                    } else {
+                        NOTHING
+                    };
+                    assert_eq!(samples.texel(&art, p), want);
+                }
+            }
+            assert!(!samples.exceeded());
+        }
+    }
+
+    #[test]
+    fn counting_a_single_ink_matches_all_coverage_queries() {
+        let mut pen = Pen::default();
+        pen.start([0., 0.]);
+        pen.cubic([1.5, 18.], [8., -10.], [7., 8.]);
+        pen.conic([9., -1.], [0., 3.], 0.75);
+        pen.close();
+        pen.polygon([[2., 2.], [5., 6.], [6., 2.]]);
+        let place = Place {
+            across: [0.9, 0.11, 0.125],
+            down: [-0.04, 0.82, 0.4],
+        };
+        for rule in [Rule::EvenOdd, Rule::NonZero] {
+            let mut items = Items::default();
+            items.push(
+                place,
+                Kind::Drawing(Drawing {
+                    shape: Shape::Outline(Outline::Trace(pen.clone().finish(rule)).into()),
+                    inks: vec![Ink {
+                        blend: Blend::Normal,
+                        fill: Fill::Color(Color {
+                            red: 0.72,
+                            green: 0.43,
+                            blue: 0.31,
+                            alpha: 0.61,
+                        }),
+                    }],
+                }),
+            );
+            let picture = Picture::of([8; 2], items);
+            let mut samples = Samples::new(4096);
+            for y in 0..8 {
+                for x in 0..8 {
+                    let at = [x, y];
+                    let mut expected = NOTHING;
+                    for sample in Sample::finished(at) {
+                        let color = picture.query(sample, &mut samples, Query::Coverage);
+                        for (out, c) in expected.iter_mut().zip(color) {
+                            *out += c;
+                        }
+                    }
+                    assert_eq!(
+                        single_ink(&picture, at).unwrap(),
+                        expected.map(|v| v / 64.),
+                        "{rule:?} at {at:?}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn a_quarter_circle_only_splits_blocks_near_its_edge() {

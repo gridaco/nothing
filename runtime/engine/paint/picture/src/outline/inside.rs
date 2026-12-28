@@ -27,6 +27,37 @@ impl Outline {
         }
     }
 
+    /// Count the covered sample positions of a finished texel. Every
+    /// position sees the same curve with the same steps in its own grid.
+    pub(crate) fn covered_count(&self, place: &Place, at: [i32; 2]) -> Option<usize> {
+        if !matches!(self, Self::Trace(_)) {
+            return None;
+        }
+        let back = place.back()?;
+        let mut grids = [Place::HERE; 64];
+        for (grid, sample) in grids.iter_mut().zip(crate::Sample::finished(at)) {
+            let [x, y] = back.at(sample.edges);
+            let mut local = back;
+            local.across[2] = x;
+            local.down[2] = y;
+            *grid = local.back()?;
+        }
+        let stray = Curve::tolerance(&grids[0]);
+        let mut turns = [0i32; 64];
+        self.any_curve(|curve| {
+            let scan = Scan::Chords(curve.steps(stray));
+            for (n, grid) in turns.iter_mut().zip(&grids) {
+                *n += count(&curve.placed(grid), [0.; 2], scan);
+            }
+            false
+        });
+        let inside = |&n: &i32| match self.rule() {
+            Rule::NonZero => n != 0,
+            Rule::EvenOdd => n % 2 != 0,
+        };
+        Some(turns.into_iter().filter(inside).count())
+    }
+
     fn in_grid(&self, [x, y]: Point, [dx, dy]: [Point; 2], crisp: bool) -> bool {
         let local = Place {
             across: [dx[0], dy[0], x],
@@ -125,19 +156,26 @@ fn count(curve: &Curve, at: Point, scan: Scan) -> i32 {
         return 0;
     }
     let mut total = 0;
-    let mut parts = vec![(*curve, 0, scan)];
-    while let Some((curve, depth, scan)) = parts.pop() {
-        let all = |test: &dyn Fn(Point) -> bool| curve.frame().map(vertex).all(test);
-        if all(&|[_, y]| before(y, 1))
-            || all(&|[_, y]| !before(y, 1))
-            || all(&|[x, _]| before(x, 0))
-        {
+    let mut parts = Vec::new();
+    let mut first_part = Some((*curve, 0, scan));
+    while let Some((curve, depth, scan)) = first_part.take().or_else(|| parts.pop()) {
+        // Test the control hull once. Most curves miss, leaving the stack empty.
+        let mut all = [true; 4];
+        for [x, y] in curve.frame().map(vertex) {
+            let left = before(x, 0);
+            let above = before(y, 1);
+            all[0] &= above;
+            all[1] &= !above;
+            all[2] &= left;
+            all[3] &= !left;
+        }
+        if all[0] || all[1] || all[2] {
             continue;
         }
         let [first, last] = [curve.start(), curve.end()].map(vertex);
         // Everything lies to the right, so only the ends count.
         let ends = i32::from(before(first[1], 1)) - i32::from(before(last[1], 1));
-        if all(&|[x, _]| !before(x, 0)) || depth == DEEPEST {
+        if all[3] || depth == DEEPEST {
             total += ends;
             continue;
         }
