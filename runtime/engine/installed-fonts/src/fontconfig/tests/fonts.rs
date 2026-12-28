@@ -1,7 +1,7 @@
 //! Fonts to install, made from the ones of this repository.
 
 use std::collections::BTreeMap;
-use ttf_parser::{RawFace, Tag};
+use ttf_parser::{RawFace, Tag, name_id};
 
 /// Aileron Black. It has two names for its family.
 pub fn aileron() -> &'static [u8] {
@@ -12,8 +12,7 @@ pub fn aileron() -> &'static [u8] {
 pub struct Font(BTreeMap<Tag, Vec<u8>>);
 
 impl Font {
-    /// Grid Sans under a name of the same length, and with another weight. It
-    /// still looks the same.
+    /// Grid Sans under another name and weight. It still looks the same.
     pub fn grid_sans(family: &str, weight: u16) -> Self {
         let file = include_bytes!("../../../../../fixtures/fonts/NothingGridSans.ttf");
         let font = RawFace::parse(file, 0).unwrap();
@@ -23,9 +22,7 @@ impl Font {
         });
         let mut font = Self(tables.collect());
         font.table(b"OS/2")[4..6].copy_from_slice(&weight.to_be_bytes());
-        let names = font.table(b"name");
-        replace(names, "Nothing Grid Sans".as_bytes(), family.as_bytes());
-        replace(names, &utf16("Nothing Grid Sans"), &utf16(family));
+        rename(font.table(b"name"), family);
         font
     }
 
@@ -115,16 +112,29 @@ fn numbers(numbers: &[u16]) -> Vec<u8> {
         .collect()
 }
 
-fn utf16(text: &str) -> Vec<u8> {
-    numbers(&text.encode_utf16().collect::<Vec<_>>())
-}
-
-/// Replaces every occurrence. Both have the same length.
-fn replace(bytes: &mut [u8], old: &[u8], new: &[u8]) {
-    for start in 0..=bytes.len() - old.len() {
-        let part = &mut bytes[start..start + old.len()];
-        if part == old {
-            part.copy_from_slice(new);
+/// Grid Sans has Mac Roman and Windows Unicode names. Point both the family
+/// and full name records at new strings so short names like ".Last Resort"
+/// keep their exact spelling even when the original name changes length.
+fn rename(table: &mut Vec<u8>, family: &str) {
+    assert!(family.is_ascii());
+    let count = u16::from_be_bytes([table[2], table[3]]) as usize;
+    let strings = u16::from_be_bytes([table[4], table[5]]) as usize;
+    let mut append = |bytes: &[u8]| {
+        let offset = u16::try_from(table.len() - strings).unwrap();
+        table.extend_from_slice(bytes);
+        numbers(&[u16::try_from(bytes.len()).unwrap(), offset])
+    };
+    let mac = append(family.as_bytes());
+    let windows = append(&numbers(&family.encode_utf16().collect::<Vec<_>>()));
+    for record in table[6..].chunks_exact_mut(12).take(count) {
+        let id = u16::from_be_bytes([record[6], record[7]]);
+        if matches!(id, name_id::FAMILY | name_id::FULL_NAME) {
+            let replacement = match u16::from_be_bytes([record[0], record[1]]) {
+                1 => &mac,
+                3 => &windows,
+                other => panic!("unexpected platform {other} in Grid Sans"),
+            };
+            record[8..12].copy_from_slice(replacement);
         }
     }
 }
