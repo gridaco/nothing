@@ -1,6 +1,18 @@
 use super::*;
 use nothing_picture::{Edge, ImagePaint, ImageSource, Sampling};
 
+#[test]
+fn picking_reads_the_same_coverage_points_as_a_finished_texture() {
+    let mut points = Vec::new();
+    for shift in shifts(Quality::Finished.passes()) {
+        for sample in SAMPLES {
+            points.push([0, 1].map(|i| (sample[i] - f64::from(shift[i])).rem_euclid(1.)));
+        }
+    }
+    points.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    assert!(Sample::finished([0; 2]).map(|s| s.edges).eq(points));
+}
+
 fn stripes() -> ImageSource {
     let mut items = Items::default();
     items.push(

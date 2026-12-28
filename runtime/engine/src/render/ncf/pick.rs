@@ -524,6 +524,17 @@ mod tests {
             assert_eq!(hit(&scene, x)?, alpha, "alpha at {x}");
             assert_eq!(hit(&scene, x + 32.)?, light, "brightness at {x}");
         }
+        // Both edges fit between adjacent columns of a regular 4x4 grid.
+        // The finished texture still has visible coverage at x = 10.
+        let narrow = linked_mask(r#"<rect x="10.21" width=".08" height="16" fill="white"/>"#)?;
+        for offset in [0., 32.] {
+            assert_eq!(hit(&narrow, offset + 9.5)?, 2);
+            assert_eq!(
+                hit(&narrow, offset + 10.5)?,
+                if offset == 0. { 3 } else { 4 }
+            );
+            assert_eq!(hit(&narrow, offset + 11.5)?, 2);
+        }
         let faint = linked_mask(r#"<rect x="10" width="10" height="16" opacity="0.004"/>"#)?;
         // The texel at 10.5 is one byte of alpha. The one at 9.5 is clear.
         assert_eq!(hit(&faint, 9.99)?, 2);
@@ -540,6 +551,13 @@ mod tests {
 
     #[test]
     fn one_filtered_link_fills_a_shape_a_mesh_and_two_masks() -> Result<()> {
+        let narrow = linked_mask(r#"<rect x="10.21" width=".08" height="16" fill="white"/>"#)?;
+        let image = narrow.paint_own_size(0)?;
+        for x in [10, 42] {
+            let alpha = pixel(&image, x, 8)[3];
+            assert!((16..=24).contains(&alpha), "narrow mask at {x}: {alpha}");
+            assert_eq!(pixel(&image, x, 24)[1], alpha);
+        }
         let scene = linked_mask(SHIFTED)?;
         let raster = scene.paint_own_size(0)?;
         for x in 0..32 {
