@@ -102,6 +102,7 @@ impl Capture {
                 let authored = Authored {
                     time: Some(&time),
                     rate: rate.as_ref(),
+                    tracks: None,
                 }
                 .scalar(bob, "rotate", Some(0.0))?;
                 let fresh;

@@ -17,7 +17,8 @@ and runs with `cargo test` below or the [development harness](../../harness/READ
 
 ## Read the pair
 
-Run from `runtime/` with a Rust 2024 toolchain and Python 3.11+ with the
+Run from `runtime/` with the [pinned Rust toolchain](../../../../CONTRIBUTING.md#rust-toolchains)
+and Python 3.11+ with the
 [private SDK from this checkout](../../README.md) installed. The numeric comparison
 uses the Rust format and motion libraries directly. It needs no GPU,
 editor, Python binding or running Nothing process. Use a fresh output directory.

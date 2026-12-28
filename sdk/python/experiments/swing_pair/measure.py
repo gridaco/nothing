@@ -16,11 +16,13 @@ ORDER = [0, 7, 0, 24, 4, 1, 20, 0]
 
 def stage(tmp):
     for name in [
+        "rust-toolchain.toml",
         "runtime/format",
         "ncf/shared",
         "ncf/spec/vocabulary.tsv",
         "ncf/conformance/springs/01-step.nothing",
         "ncf/Cargo.lock",
+        "ncf/rust-toolchain.toml",
         PROBE / "main.rs",
         PROBE / "tests.rs",
         PROBE / "Cargo.toml",
