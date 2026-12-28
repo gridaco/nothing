@@ -333,7 +333,7 @@ impl Session {
         let name = CString::new(device)?;
         let threads = i32::try_from(threads).context("thread count exceeds the native range")?;
         let owner = NEXT_OWNER
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
                 value.checked_add(1)
             })
             .ok()
