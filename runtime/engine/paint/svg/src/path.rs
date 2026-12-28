@@ -53,10 +53,9 @@ fn geometry(path: &usvg::Path, budget: usize) -> Result<Geometry> {
         });
         let shape = if let Some(dash) = pattern {
             // The tree has already applied any pathLength adjustment.
-            let runs = outline
-                .dashed(dash, style.dashoffset(), budget)
-                .context("SVG dash count exceeds the drawing budget")?;
-            Outline::Trace(stroke.along(&runs))
+            outline
+                .dashed(&stroke, dash, style.dashoffset(), budget)
+                .context("SVG dash count exceeds the drawing budget")?
         } else {
             outline.stroked(&stroke)
         };

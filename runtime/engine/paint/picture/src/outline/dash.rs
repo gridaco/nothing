@@ -1,13 +1,39 @@
 //! Cut the center line by distance before widening it. A run can cross a
 //! corner or the start of a closed path without acquiring caps there.
-use super::{Contour, Curve, Outline, Route};
+use super::{Contour, Heading, Outline, Pen, Route, Rule, Stroke};
+
+#[derive(Debug, PartialEq)]
+enum Run {
+    Line(Contour),
+    Dot(Heading),
+}
 
 impl Outline {
     /// Alternating runs of ink and gaps, in the units of the outline. The
     /// phase starts anew on each contour. A positive offset advances into the
     /// pattern. Returns `None` for an invalid pattern or if it would take more
     /// than `limit` runs to draw, including zero-length ones.
-    pub fn dashed(&self, pattern: &[f32], offset: f32, limit: usize) -> Option<Vec<Contour>> {
+    pub fn dashed(
+        &self,
+        stroke: &Stroke,
+        pattern: &[f32],
+        offset: f32,
+        limit: usize,
+    ) -> Option<Self> {
+        let mut pen = Pen::default();
+        for run in self.runs(pattern, offset, limit)? {
+            if stroke.width > 0. {
+                match run {
+                    Run::Line(line) if line.is_finite() => stroke.widen(&line, &mut pen),
+                    Run::Line(_) => {}
+                    Run::Dot(end) => stroke.dot(end, &mut pen),
+                }
+            }
+        }
+        Some(Self::Trace(pen.finish(Rule::NonZero)))
+    }
+
+    fn runs(&self, pattern: &[f32], offset: f32, limit: usize) -> Option<Vec<Run>> {
         let total = pattern.iter().map(|&v| f64::from(v)).sum::<f64>();
         if !offset.is_finite()
             || total <= 0.
@@ -31,7 +57,7 @@ impl Outline {
             let Some(route) = Route::along(&contour) else {
                 if first % 2 == 0 {
                     remaining = remaining.checked_sub(1)?;
-                    dashed.push(contour);
+                    dashed.push(Run::Line(contour));
                 }
                 continue;
             };
@@ -61,7 +87,7 @@ impl Outline {
                 && spans.last().is_some_and(|s| s[1] == length)
             {
                 if spans.len() == 1 {
-                    dashed.push(contour);
+                    dashed.push(Run::Line(contour));
                     continue;
                 }
                 let start = spans.pop()?[0];
@@ -69,18 +95,14 @@ impl Outline {
                 let mut joined = route.part(start, length);
                 joined.extend(route.part(0., end));
                 if let Some(run) = Contour::new(joined, false) {
-                    dashed.push(run);
+                    dashed.push(Run::Line(run));
                 }
             }
             for [a, b] in spans {
-                let mut curves = route.part(a, b);
-                // With round or square caps a dash of length zero is a dot.
                 if a == b {
-                    let point = route.at(a).at;
-                    curves.push(Curve::line(point, point));
-                }
-                if let Some(run) = Contour::new(curves, false) {
-                    dashed.push(run);
+                    dashed.push(Run::Dot(route.at(a)));
+                } else if let Some(run) = Contour::new(route.part(a, b), false) {
+                    dashed.push(Run::Line(run));
                 }
             }
         }
@@ -96,13 +118,38 @@ mod tests {
     #[test]
     fn the_run_over_the_seam_has_one_join_and_two_caps() {
         let shape = Outline::from(Bounds::of([10.; 2]));
-        let dashes = shape.dashed(&[6., 4.], 3., 10).unwrap();
+        let dashes = shape.runs(&[6., 4.], 3., 10).unwrap();
         assert_eq!(dashes.len(), 4);
-        assert!(dashes.iter().all(|d| d.curves.len() == 2 && !d.is_closed));
-        assert!(shape.dashed(&[40., 5.], 0., 1).unwrap()[0].is_closed);
-        assert_eq!(shape.dashed(&[6., 4.], -7., 10).unwrap(), dashes);
-        assert!(shape.dashed(&[0.01, 0.01], 0., 2).is_none());
-        assert!(shape.dashed(&[0., 0.], 0., 2).is_none());
+        assert!(
+            dashes
+                .iter()
+                .all(|d| matches!(d, Run::Line(line) if line.curves.len() == 2 && !line.is_closed))
+        );
+        assert!(
+            matches!(&shape.runs(&[40., 5.], 0., 1).unwrap()[0], Run::Line(line) if line.is_closed)
+        );
+        assert_eq!(shape.runs(&[6., 4.], -7., 10).unwrap(), dashes);
+        assert!(shape.runs(&[0.01, 0.01], 0., 2).is_none());
+        assert!(shape.runs(&[0., 0.], 0., 2).is_none());
+    }
+
+    #[test]
+    fn square_dots_follow_their_tangent() {
+        let mut pen = Pen::default();
+        pen.start([5.; 2]);
+        pen.line([15.; 2]);
+        let line = Outline::Trace(pen.finish(Rule::NonZero));
+        let stroke = Stroke {
+            width: 2.,
+            cap: Cap::Square,
+            join: Join::Bevel,
+            limit: 4.,
+        };
+        for length in [0., 0.00001] {
+            let dots = line.dashed(&stroke, &[length, 5.], 0., 10).unwrap();
+            assert!(dots.holds([5., 6.25]));
+            assert!(!dots.holds([5.9, 5.9]));
+        }
     }
 
     #[test]
@@ -114,10 +161,9 @@ mod tests {
             join: Join::Round,
             limit: 4.,
         };
-        let dashes = shape.dashed(&[0., 5.], 0., 10).unwrap();
-        let dots = Outline::Trace(stroke.along(&dashes));
+        let dots = shape.dashed(&stroke, &[0., 5.], 0., 10).unwrap();
         assert!(dots.holds([5., 0.]));
         assert!(!dots.holds([2., 0.]));
-        assert_eq!(shape.dashed(&[3.], 2., 10), shape.dashed(&[3., 3.], 2., 10));
+        assert_eq!(shape.runs(&[3.], 2., 10), shape.runs(&[3., 3.], 2., 10));
     }
 }
