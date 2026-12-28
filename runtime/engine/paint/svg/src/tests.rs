@@ -198,3 +198,49 @@ fn invalid_resolved_dashes_and_excessive_work_are_distinct() -> Result<()> {
     assert!(excessive.unwrap_err().to_string().contains("dash count"));
     Ok(())
 }
+
+#[test]
+fn a_dash_can_start_at_the_corner_that_begins_the_closing_edge() -> Result<()> {
+    // The third edge ends at distance 40, exactly at the next ink run.
+    // Its round cap projects below the corner. The second subpath starts
+    // its own run even though the first ends four units into the pattern.
+    let art = scene(
+        r#"<path d="M6 6H20V18H6Z M28 10H42" stroke="red" stroke-width="4"
+            stroke-dasharray="4 4" stroke-linecap="round" fill="none"/>"#,
+        [48, 24],
+    )?;
+    assert_eq!(pixel(&art, 5, 19)[3], 255);
+    assert_eq!(pixel(&art, 4, 19)[3], 0);
+    assert_eq!(pixel(&art, 26, 10)[3], 255);
+    assert_eq!(pixel(&art, 25, 10)[3], 0);
+    Ok(())
+}
+
+#[test]
+fn a_neighborhood_uses_each_gradient_center_and_crisp_corner_within_a_block() -> Result<()> {
+    let art = scene(
+        r##"
+        <linearGradient id="g">
+            <stop stop-opacity="0"/><stop offset="1"/>
+        </linearGradient>
+        <filter id="f" filterUnits="userSpaceOnUse" x="0" y="0" width="16" height="16">
+            <feMorphology radius="2 1" operator="dilate"/>
+        </filter>
+        <g filter="url(#f)">
+            <rect width="16" height="8" fill="url(#g)"/>
+            <rect x="12" y="11" width="1" height="1" shape-rendering="crispEdges"/>
+        </g>"##,
+        [16, 16],
+    )?;
+    // At (3,3) the rightmost center of the dilation is 5.5 / 16.
+    assert_eq!(pixel(&art, 3, 3)[3], 88);
+    assert_eq!(pixel(&art, 10, 10)[3], 255);
+    assert_eq!(pixel(&art, 9, 10)[3], 0);
+    assert_eq!(pixel(&art, 14, 12)[3], 255);
+    assert_eq!(pixel(&art, 14, 13)[3], 0);
+    // Exhausting the sample budget is distinct from transparent black.
+    let at = [9.5, 10.5];
+    assert_eq!(art.at_with_limit(at, 0), None);
+    assert_eq!(art.at_with_limit(at, 64 << 10), Some([0.; 4]));
+    Ok(())
+}

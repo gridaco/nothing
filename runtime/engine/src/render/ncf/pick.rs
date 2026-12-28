@@ -343,7 +343,9 @@ fn mask_covers(ctx: &Moment<'_>, mask: Element<'_, '_>, point: Point) -> Result<
     };
     let pixels = PixelGrid::new([1; 2], [1.; 2]);
     let items = describe::masked(ctx, white, mask, place, pixels)?;
-    let [.., alpha] = Picture::of([1; 2], items).at([0.5; 2]);
+    let [.., alpha] = Picture::of([1; 2], items)
+        .at_with_limit([0.5; 2], 256 << 20)
+        .with_context(|| ctx.error(mask, "mask samples exceed the 256 MiB selection budget"))?;
     // Less than half a step of a byte can't be seen.
     Ok(alpha * 255. >= 0.5)
 }

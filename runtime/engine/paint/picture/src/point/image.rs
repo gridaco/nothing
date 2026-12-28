@@ -2,18 +2,28 @@
 //! another sampled picture. Share repeated taps for the life of this query.
 use super::{NOTHING, Point, Sample, Shade};
 use crate::{
-    Alpha, Artwork, Content, Edge, Format, ImageSource, Kind, Mask, Outline, Picture, Place,
+    Alpha, Artwork, Content, Edge, Fill, Format, ImageSource, Kind, Mask, Outline, Picture, Place,
     Sampling, Shape,
     filter::{Input, Operation},
 };
-use std::collections::HashMap;
+mod cache;
+use cache::{Cache, Store};
 
-#[derive(Default)]
 pub(super) struct Samples {
-    stored: HashMap<(usize, Input, [i32; 2]), Shade>,
+    stored: Cache,
 }
 
 impl Samples {
+    pub(super) fn new(bytes: usize) -> Self {
+        Self {
+            stored: Cache::new(bytes),
+        }
+    }
+
+    pub(super) fn exceeded(&self) -> bool {
+        self.stored.exceeded()
+    }
+
     pub(super) fn color(
         &mut self,
         source: &ImageSource,
@@ -93,12 +103,19 @@ impl Samples {
         // can discover a new address once its map is available.
         let mut todo = vec![(output, at)];
         while let Some(&(index, p)) = todo.last() {
+            if self.exceeded() {
+                return NOTHING;
+            }
             let key = (id, index, p);
-            if self.stored.contains_key(&key) {
+            if self.stored.get(key).is_some() {
                 todo.pop();
                 continue;
             }
+            let mut store = Store::Pixel;
             let color = if let Some(step) = graph.step(index) {
+                if index != output && step.operation.keeps_fraction() {
+                    store = Store::Fraction;
+                }
                 if let Operation::Image(image) = &step.operation {
                     self.texel(image, [0, 1].map(|i| p[i] - step.region.min[i]))
                 } else {
@@ -107,55 +124,64 @@ impl Samples {
                         if !graph.region(input, art.picture.size).contains(q) {
                             return NOTHING;
                         }
-                        self.stored
-                            .get(&(id, input, q))
-                            .copied()
-                            .unwrap_or_else(|| {
-                                todo.push((input, q));
-                                NOTHING
-                            })
+                        self.stored.get((id, input, q)).unwrap_or_else(|| {
+                            todo.push((input, q));
+                            NOTHING
+                        })
                     });
                     if count != todo.len() {
                         continue;
                     }
-                    if step.operation.keeps_fraction() {
-                        result
-                    } else {
-                        result.map(|v| (v * 255.).round().clamp(0., 255.) / 255.)
-                    }
+                    result
                 }
             } else {
-                self.source(art, p)
+                // A solid drawing can supply many adjacent taps at once.
+                // Gradients and images still need each center separately.
+                let solid = output != Input::SOURCE
+                    && self.stored.fresh(key)
+                    && uniform_coverage(&art.picture, cache::origin(p), cache::SIDE);
+                if solid {
+                    store = Store::Solid;
+                    self.center(art, p)
+                } else {
+                    self.source(art, p)
+                }
             };
-            self.stored.insert(key, color);
+            self.stored.insert(key, color, store);
+            if self.exceeded() {
+                return NOTHING;
+            }
             todo.pop();
         }
-        self.stored[&(id, output, at)]
+        self.stored.get((id, output, at)).expect("finished sample")
+    }
+
+    fn center(&mut self, art: &Artwork, at: [i32; 2]) -> Shade {
+        let center = at.map(|n| f64::from(n) + 0.5);
+        art.picture.query(
+            Sample {
+                edges: center,
+                colors: center,
+                pixel: [[1., 0.], [0., 1.]],
+            },
+            self,
+        )
     }
 
     fn source(&mut self, art: &Artwork, at: [i32; 2]) -> Shade {
-        let byte = |v: f64| (v * 255.).round().clamp(0., 255.) / 255.;
-        if uniform_coverage(&art.picture, at) {
-            let center = at.map(|n| f64::from(n) + 0.5);
-            return art
-                .picture
-                .query(
-                    Sample {
-                        edges: center,
-                        colors: center,
-                        pixel: [[1., 0.], [0., 1.]],
-                    },
-                    self,
-                )
-                .map(byte);
+        if uniform_coverage(&art.picture, at, 1) {
+            return self.center(art, at);
         }
         let mut sum = NOTHING;
         for sample in Sample::finished(at) {
+            if self.exceeded() {
+                return NOTHING;
+            }
             for (out, c) in sum.iter_mut().zip(art.picture.query(sample, self)) {
                 *out += c;
             }
         }
-        sum.map(|v| byte(v / 64.))
+        sum.map(|v| v / 64.)
     }
 }
 
@@ -183,7 +209,7 @@ impl Sample {
 /// A large filter footprint can reach many interior pixels. For a flat
 /// drawing, all samples agree when no edge can enter the pixel. Checking
 /// the control hull includes implicit closing lines and all painted masks.
-fn uniform_coverage(picture: &Picture, at: [i32; 2]) -> bool {
+fn uniform_coverage(picture: &Picture, at: [i32; 2], side: i32) -> bool {
     let scene = &picture.scene;
     let Content::Flat { view, items } = &scene.content else {
         return false;
@@ -196,25 +222,36 @@ fn uniform_coverage(picture: &Picture, at: [i32; 2]) -> bool {
         return false;
     }
     let [x, y] = at.map(f64::from);
+    let length = f64::from(side);
     let clear = |outline: &Outline, place: &Place| {
         !outline.any_curve(|curve| {
             let mut side = [true; 4];
             for p in curve.frame() {
                 let [u, v] = place.at(p);
                 side[0] &= u <= x;
-                side[1] &= u >= x + 1.;
+                side[1] &= u >= x + length;
                 side[2] &= v <= y;
-                side[3] &= v >= y + 1.;
+                side[3] &= v >= y + length;
             }
             !side.contains(&true)
         })
     };
     items.iter().deep().all(|item| match &item.kind {
-        Kind::Drawing(drawing) => match &drawing.shape {
-            Shape::Outline(outline) => clear(outline, &item.place),
-            Shape::Crisp(_) => true,
-            Shape::Mark(_) => false,
-        },
+        Kind::Drawing(drawing) => {
+            if side > 1
+                && drawing
+                    .inks
+                    .iter()
+                    .any(|ink| !matches!(ink.fill, Fill::Color(_)))
+            {
+                return false;
+            }
+            match &drawing.shape {
+                Shape::Crisp(_) if side == 1 => true,
+                Shape::Outline(outline) | Shape::Crisp(outline) => clear(outline, &item.place),
+                Shape::Mark(_) => false,
+            }
+        }
         Kind::Group(group)
             if item.place == Place::HERE
                 && group.clip.is_none()

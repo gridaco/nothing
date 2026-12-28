@@ -36,8 +36,9 @@ at one viewport. Both produce a [picture](../picture/src/lib.rs). The same
 5. [Picking](../../src/render/ncf/pick.rs) uses the same picture at unit
    density, without a device. A [point query](../picture/src/point/image.rs)
    follows the filter inputs needed by each texel and shares repeated taps
-   for the duration of the query. Coverage uses the 64 positions of a
-   finished pixel. An edge that cannot reach a texel costs one sample.
+   for the duration of the query. Each 8 × 8 block holds only the samples
+   already visited. A uniform solid area shares one color. A gradient still
+   uses each center. Coverage uses the 64 positions of a finished pixel.
    As before, a mask shows its subject from half a byte of alpha.
 
 [The filter compiler](src/filter.rs) reads indexed inputs and primitive
@@ -62,8 +63,9 @@ drawing. The compiler also bounds nested resources to 32 levels, charges
 work against a million units and allows up to 64 Mi pixels of additional
 grids per fit, with at most 8,192 pixels on either axis. A graph allows
 4,096 steps and at most 2³² taps. The painter checks device limits and
-live intermediate bytes before running the graph. Excess work fails the
-request. It never retries through a CPU SVG renderer.
+live intermediate bytes before running the graph. Each mask query has a
+256 MiB budget for cached samples. Exceeding it reports a selection error.
+The native engine never retries through a CPU SVG renderer.
 
 ## Quick checks
 

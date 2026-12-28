@@ -129,7 +129,16 @@ impl Picture {
     /// softened [`Behind`](crate::Behind) a group shows as if it weren't, and a
     /// [`Look`](crate::Look) leaves everything as it is.
     pub fn at(&self, sample: impl Into<Sample>) -> Shade {
-        self.query(sample.into(), &mut Samples::default())
+        self.query(sample.into(), &mut Samples::new(usize::MAX))
+    }
+
+    /// As [`at`](Self::at), with a byte budget for cached artwork samples.
+    /// A single point in a filtered image may depend on its entire source.
+    /// Returns `None` if the query would exceed that budget.
+    pub fn at_with_limit(&self, sample: impl Into<Sample>, bytes: usize) -> Option<Shade> {
+        let mut samples = Samples::new(bytes);
+        let shade = self.query(sample.into(), &mut samples);
+        (!samples.exceeded()).then_some(shade)
     }
 
     fn query(&self, sample: Sample, samples: &mut Samples) -> Shade {
@@ -149,6 +158,9 @@ impl Picture {
         // Groups nest thousands deep, so they wait on the heap.
         while let Some(step) = walk.steps.pop() {
             walk.take(step, samples);
+            if samples.exceeded() {
+                break;
+            }
         }
         walk.colors[0]
     }
