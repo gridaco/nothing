@@ -131,7 +131,7 @@ separately, including what should happen when a drawing is absent.
    the rest of the domain outside that request.
 
 A provider can prepare assets. The film chooses placement and accepts a
-revision. N4 owns native evaluation. A library may calculate arbitrary
+revision. Nothing owns native evaluation. A library may calculate arbitrary
 values without acquiring any of those privileges. No special registration,
 private imports or parallel evaluator are needed for the three
 [experiments](domain-trial-01.md).

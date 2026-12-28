@@ -181,7 +181,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
         activeSession = session;
         session.onProjectChange(() => {
           if (opening === pending && !contents.isDestroyed() && contents.mainFrame.url === options.rendererURL)
-            contents.send('n4.viewer.inputsChanged');
+            contents.send('nothing.viewer.inputsChanged');
         });
         // The first shader can also come into the project while it is open.
         void session.refusedShaders.then(askForShaders)
@@ -200,7 +200,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
 
   const operations = ['openingPicture', 'inspect', 'inspectCurrent', 'close', 'seek', 'clearSkim', 'audition', 'audioLevels', 'setPictureTarget', 'thumbnail', 'setLoopPlayback', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'editorPreview', 'hud', 'mediaPicture'] as const;
   for (const op of operations) {
-    contents.ipc.handle('n4.viewer.' + op, (event: IpcMainInvokeEvent, ...args: unknown[]) => renderFailureReply(async () => {
+    contents.ipc.handle('nothing.viewer.' + op, (event: IpcMainInvokeEvent, ...args: unknown[]) => renderFailureReply(async () => {
       if (!event.senderFrame || event.senderFrame !== contents.mainFrame ||
           event.senderFrame.url !== options.rendererURL) throw new Error('Unknown viewer origin');
       if (op === 'openingPicture') {
@@ -345,7 +345,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
     if (disposal) return disposal;
     disposal = release().then(() => {
       if (!closingWindow && !contents.isDestroyed()) {
-        for (const op of operations) contents.ipc.removeHandler('n4.viewer.' + op);
+        for (const op of operations) contents.ipc.removeHandler('nothing.viewer.' + op);
       }
     });
     if (!contents.isDestroyed()) {

@@ -43,6 +43,32 @@ An export outside the project is copied into `assets/` when you choose
 **Add to Media**. A file already in a folder the Media pane can see is
 available at its saved path. [Export paths and optional ignore rules](../../format/spec/project-format.md#exports-and-reuse)
 
+## Import a profile
+
+The desktop harness stores its own data in the `Nothing` directory under
+Electron's application data folder. To carry state forward, quit both
+versions and select your own trusted earlier profile before the first
+launch. On macOS look under `~/Library/Application Support`. The
+[archived main process](../../../archive/cutover.md) records the exact
+previous directory name. From `runtime/` run
+
+```sh
+node hosts/electron/import-profile.mjs "/absolute/path/to/previous/profile"
+```
+
+The [importer](import-profile.mjs) creates a sibling `Nothing` directory.
+It never merges into an existing profile. Keep both directories if you
+already used the new editor, and move the new directory to a backup
+location before choosing to import. The previous profile stays untouched.
+
+The transfer includes recent project paths, shader decisions for those
+project locations, the Assistant agent, chat IDs, drafts, attachment paths
+and local storage for the timeline height. Import only your own profile
+because it can authorize shaders. Project files, agent login and remote
+transcripts stay where they are. Open the same project and check its
+draft and shader preference. Reopen the editor to verify the timeline size.
+A new preference wins over an imported one. Ambiguous older sizes are ignored.
+
 ## Recent project covers
 
 Recent Projects uses the optional Nothing cover convention. The welcome window

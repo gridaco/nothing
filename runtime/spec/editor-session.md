@@ -147,7 +147,7 @@ A double tap drills into a group or enters a selected plain text layer. A host w
 - Scene hover and tap resolve the same authored target. The first tap into nested artwork selects its outer group. Later taps stay at the current focus depth where possible. A second tap on the same artwork within 350 milliseconds and four screen pixels steps one level inward. Command or Control resolves directly to the leaf when the press stays a tap. Shot fallback and unknown coverage follow the point-picking rules.
 - Drag on empty space for a live marquee. Command or Control can start a marquee over artwork. Resize and rotation handles still take priority. Shift adds the current hits to the gesture-start selection, preserving its primary target. Escape restores the gesture-start selection. Release records the final selection as one history step.
 
-[Internal interaction design](../engine/hud/README.md) · CLI regression (`b95c2ded:n4/engine/tests/editor_cli.rs`)
+[Internal interaction design](../engine/hud/README.md) · CLI regression (`39af076a:engine/tests/editor_cli.rs`)
 
 ### Moving, turning and scaling a selection
 
@@ -314,7 +314,7 @@ In Electron, Escape, Command/Control-Enter and clicking outside finish the edit 
 
 ### Bringing media in
 
-A drop names what is brought in and where it was let go. The engine decides what that means, and a host draws it. [Rules](../engine/src/editor/media.rs) · [Row edits](../engine/src/project/rows.rs) · Headless tests (`b95c2ded:n4/engine/tests/editor_media.rs`)
+A drop names what is brought in and where it was let go. The engine decides what that means, and a host draws it. [Rules](../engine/src/editor/media.rs) · [Row edits](../engine/src/project/rows.rs) · Headless tests (`39af076a:engine/tests/editor_media.rs`)
 
 **Copying files.** By default, an import from outside the film copies media into `assets/`. If a name is taken, the importer compares the bytes. It reuses a matching file or tries the next name, such as `take.wav`, `take-2.wav`, and `take-3.wav`. A file already inside the film folder keeps its path.
 
@@ -548,10 +548,10 @@ By default, the session writes completed edits and accepts external writes. The 
 
 Run `just editor-test` on a Mac with Metal.
 
-- Compare picks and outlines against rendered pixels through masks, motion and repeated placements. Check exposed footage fallback and rejection of stale revisions. Geometry checks (`b95c2ded:n4/engine/tests/editor_geometry.rs`)
+- Compare picks and outlines against rendered pixels through masks, motion and repeated placements. Check exposed footage fallback and rejection of stale revisions. Geometry checks (`39af076a:engine/tests/editor_geometry.rs`)
 - Toggle root V2 in Signal Atlas. The badge changes at frames 42 and 140, with the middle shot at frame 86 and audio unaffected. Check the saved index after undo, redo and reopen. [Track checks](../engine/tests/editor_tracks.rs)
-- Compare slides, reorders, trims, ripples and rolls with fresh renders. Check parked frames, moved addresses, unchanged regions, independent audio damage and one undo per drag. In a reused composition, check that the edit changes its index alone and reaches every use. [Placement checks](../engine/tests/editor_placements.rs) · Nested compositions (`b95c2ded:n4/engine/tests/compositions.rs`)
-- Exercise automatic reload and the manual-save conflict path while a second writer changes the project. Auto-save checks (`b95c2ded:n4/engine/tests/editor_autosave.rs`) · Command pipe (`b95c2ded:n4/engine/tests/editor_cli.rs`)
+- Compare slides, reorders, trims, ripples and rolls with fresh renders. Check parked frames, moved addresses, unchanged regions, independent audio damage and one undo per drag. In a reused composition, check that the edit changes its index alone and reaches every use. [Placement checks](../engine/tests/editor_placements.rs) · Nested compositions (`39af076a:engine/tests/compositions.rs`)
+- Exercise automatic reload and the manual-save conflict path while a second writer changes the project. Auto-save checks (`39af076a:engine/tests/editor_autosave.rs`) · Command pipe (`39af076a:engine/tests/editor_cli.rs`)
 ## Marker views and edits
 
 Marker selection has the form `{"kind":"marker","file":"act/composition.timeline","id":"cue"}`. A point span is `{"kind":"point","at":time}`. A range span is `{"kind":"range","start":time,"end":time}`. Time is `{"kind":"frames","frame":24}` or `{"kind":"seconds","numerator":1,"denominator":48000}`.

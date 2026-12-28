@@ -47,7 +47,7 @@ def _kind(path: str) -> str:
             if p != "..":
                 _identifier("composition folder", p)
         return "timeline"
-    if suffix.lower() in {"xml", "json", "timeline", "n4"}:
+    if suffix.lower() in {"xml", "json", "timeline"}:
         raise ValueError("use a .nothing scene or the name of a composition folder")
     return "scene" if stem and suffix == "nothing" else "media"
 

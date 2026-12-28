@@ -71,9 +71,9 @@ static void remember_preroll(VideoDecoder *d, AVFrame *picture) {
     ++d->count;
 }
 
-size_t n4_decoder_retained(const VideoDecoder *d) { return d->retained; }
+size_t nothing_decoder_retained(const VideoDecoder *d) { return d->retained; }
 
-void n4_decoder_close(VideoDecoder *d) {
+void nothing_decoder_close(VideoDecoder *d) {
     if (!d) return;
     while (d->count) drop_oldest(d);
     avfilter_graph_free(&d->graph);
@@ -85,7 +85,7 @@ void n4_decoder_close(VideoDecoder *d) {
     av_free(d);
 }
 
-int n4_decoder_open(const char *path, int threads, VideoDecoder **out) {
+int nothing_decoder_open(const char *path, int threads, VideoDecoder **out) {
     VideoDecoder *d = av_mallocz(sizeof(*d));
     if (!d) return AVERROR(ENOMEM);
     int ret = avformat_open_input(&d->file, path, NULL, NULL);
@@ -115,7 +115,7 @@ int n4_decoder_open(const char *path, int threads, VideoDecoder **out) {
     *out = d;
     return 0;
 fail:
-    n4_decoder_close(d);
+    nothing_decoder_close(d);
     return ret;
 }
 
@@ -183,7 +183,7 @@ static int copy_out(const AVFrame *frame, enum AVPixelFormat format, uint8_t *ds
 
 // With filters a picture goes out in RGBA. Without them it stays as the codec
 // left it, in YUV with one color for every two by two pixels.
-int n4_decoder_read(VideoDecoder *d, int64_t target, int64_t seek_pts, size_t capacity, const char *filters,
+int nothing_decoder_read(VideoDecoder *d, int64_t target, int64_t seek_pts, size_t capacity, const char *filters,
                     uint8_t *dst, int bytes) {
     d->capacity = capacity;
     while (d->retained > capacity) drop_oldest(d);

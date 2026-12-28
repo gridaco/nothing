@@ -75,7 +75,7 @@ and carry no NCF structural coverage credit.
 
 The [portable workflow](../../../.github/workflows/check-libnothing-parity.yml)
 runs the package and structural tests on Python 3.11 and 3.12. The
-[macOS job](../../../.github/workflows/n4-ci.yml)
+[macOS job](../../../.github/workflows/runtime-ci.yml)
 runs the handoff and delivery cases against the checkout and native
 reader. On Metal it installs the built wheel, runs the native examples
 from the extracted source archive and checks pictures against the

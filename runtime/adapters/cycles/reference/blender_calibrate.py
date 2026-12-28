@@ -12,7 +12,7 @@ for size, size_y, watts in [(1.0, 1.0, 1.0), (0.5, 0.3, 10.0)]:
     o = bpy.data.objects.new("l", d); s.collection.objects.link(o)
     o.rotation_euler = (math.pi, 0, 0)  # emit +Z, towards the camera
     o.visible_camera = True
-    path = os.path.join(tempfile.gettempdir(), "n4cal.exr"); s.render.filepath = path
+    path = os.path.join(tempfile.gettempdir(), "calibration.exr"); s.render.filepath = path
     bpy.ops.render.render(write_still=True)
     im = bpy.data.images.load(path); px = np.array(im.pixels[:]).reshape(16, 16, 4)
     L = px[8, 8, 0]; A = size * size_y

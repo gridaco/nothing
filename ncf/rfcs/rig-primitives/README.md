@@ -13,7 +13,7 @@ the scene. It needs no tracker.
 
 The rig uses [NCF Level 1](../../spec/README.md#character-and-rig-motion).
 It explores the layering and motion used in Live2D-style portraits. The
-standalone preview and N4 both read the same scene and PNGs.
+standalone preview and Nothing both read the same scene and PNGs.
 
 For a full body with skinned limbs and two IK chains, try
 [Wren](wren.nothing). The [character studies](studies.md) compare the
@@ -92,6 +92,6 @@ done
 
 Arcade is an original character made with image generation. The 30
 [PNG textures](art/) group painted layers that move together. The
-[animated preview](arcade.webp) is a reduced render of the scene in N4.
+[animated preview](arcade.webp) is a reduced render of the scene in Nothing.
 The project dedicates its rights in these textures and this preview to
 the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).

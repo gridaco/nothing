@@ -487,18 +487,18 @@ function mountDocument(
   const editPivot = resizeMode ? document.createElement('button') : undefined;
   if (resizeMode && resizeInterval && editPivot) {
     const tools = document.createElement('div');
-    tools.className = 'n4-transform-tools';
+    tools.className = 'nothing-transform-tools';
     Object.assign(tools.style, { position: 'absolute', right: '8px', top: '8px', zIndex: '3',
       display: 'flex', gap: '6px', alignItems: 'center' });
     editPivot.type = 'button';
-    editPivot.className = 'n4-edit-pivot';
+    editPivot.className = 'nothing-edit-pivot';
     editPivot.textContent = 'Edit pivot';
     editPivot.dataset.role = 'edit-pivot';
     editPivot.hidden = true;
     editPivot.addEventListener('click', () => {
       void setPointTool(editor?.pointTool === 'pivot' ? undefined : 'pivot').catch(options.onError);
     }, { signal: abort.signal });
-    resizeInterval.className = 'n4-resize-interval';
+    resizeInterval.className = 'nothing-resize-interval';
     resizeInterval.setAttribute('aria-live', 'polite');
     Object.assign(resizeInterval.style, {
       position: 'absolute', right: '8px', top: '34px', zIndex: '3', pointerEvents: 'none',
@@ -507,7 +507,7 @@ function mountDocument(
     resizeInterval.hidden = true;
     resizeMode.dataset.role = 'resize-mode';
     resizeMode.setAttribute('aria-label', 'Resize tool and time scope');
-    resizeMode.className = 'n4-resize-mode';
+    resizeMode.className = 'nothing-resize-mode';
     for (const [value, label] of [
       ['scale', 'Scale'],
       ['geometryAtPlayhead', 'Resize geometry at playhead'],
@@ -1836,7 +1836,7 @@ function mountDocument(
           reload.busy || (editing && !gesture) || !editor) return;
       const start = position(event);
       event.preventDefault();
-      pane.dataset.n4PointerFocus = '';
+      pane.dataset.nothingPointerFocus = '';
       pane.focus({ preventScroll: true });
       addressedHover = undefined;
       resetHover();
@@ -1930,7 +1930,7 @@ function mountDocument(
       else refreshPointer?.();
     }, { signal });
     // Pointer focus survives nudges. Tab switches back to keyboard navigation.
-    const clearPointerFocus = () => { delete pane.dataset.n4PointerFocus; };
+    const clearPointerFocus = () => { delete pane.dataset.nothingPointerFocus; };
     pane.addEventListener('blur', clearPointerFocus, { signal });
     signal.addEventListener('abort', clearPointerFocus, { once: true });
     for (const phase of ['keydown', 'keyup'] as const) {
@@ -2064,7 +2064,7 @@ function mountDocument(
     const { signal } = abort;
     const listeners = mediaListeners;
     const box = document.createElement('div');
-    box.className = 'n4-media-ghost';
+    box.className = 'nothing-media-ghost';
     box.dataset.role = 'media-ghost';
     box.hidden = true;
     pane.append(box);
@@ -2205,7 +2205,7 @@ function mountDocument(
     // An entry skimmed in the media pane shows over the film, as a browser
     // clip shows in the viewer. Letting go of it shows the film again.
     const skim = document.createElement('canvas');
-    skim.className = 'n4-media-skim';
+    skim.className = 'nothing-media-skim';
     skim.dataset.role = 'media-skim';
     skim.hidden = true;
     skim.setAttribute('aria-hidden', 'true');

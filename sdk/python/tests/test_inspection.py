@@ -38,7 +38,7 @@ class Inspection(unittest.TestCase):
     def read(self):
         reply = json.dumps(self.data).encode()
         self.run_cli.return_value = subprocess.CompletedProcess([], 0, reply, b"")
-        return inspect(self.entry, executable="custom-n4")
+        return inspect(self.entry, executable="custom-other-cli")
 
     def assert_invalid_reply(self):
         with self.assertRaisesRegex(RuntimeError, "invalid native inspect"):
@@ -72,7 +72,7 @@ class Inspection(unittest.TestCase):
             with self.subTest(source=source), self.assertRaisesRegex(TypeError, "string"):
                 report.uses(source)
         self.run_cli.assert_called_once_with(
-            ["custom-n4", "inspect", "--check-inputs", self.entry],
+            ["custom-other-cli", "inspect", "--check-inputs", self.entry],
             stdin=subprocess.DEVNULL, capture_output=True,
         )
 

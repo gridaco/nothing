@@ -18,7 +18,7 @@ Keep the original vocabulary in the two source ledgers. At each review,
 compare the set of terms here with the combined inventory, record new
 counterexamples and retain the reasoning for splits. A heading can move
 without changing its evidence or the meaning of a saved file.
-Run `python3 wg/sdk-harness/check_ledger.py` from N4 to check the
+Run `python3 wg/sdk-harness/check_ledger.py` from Nothing to check the
 headings and the [coverage counts](ring-0.md#coverage-and-residual-cases).
 
 Read [Ring 0](ring-0.md) as the rules at risk and [Ring 1](ring-1.md)
@@ -85,7 +85,7 @@ for the separate evidence grade and trial decision.
 | Action / Play | Play one gesture twice. Retime the second play and compare its release to the independently moving base. | R0.1, R0.3, R0.4 | P02 | Direct | Schedule distinct plays with their own rate and release. The base keeps advancing. Action rate has its own mapping. |
 | Animated type size | Change the parent size during a local override. At release the span inherits the current parent size. | R0.1, R0.4 | P01, P02 | Direct | Key the span size and release to the current inherited value. Recompute layout on that sample. |
 | Camera cut | Switch the camera selector and keep both camera paths and subject time running. | R0.1, R0.4 | P02, P13 | Direct | Declare views once. Hold the selector on the scene clock while both paths continue. |
-| Clip gain | Move a clip. Determine whether gain follows its placement or the source. | R0.3, R0.4, R0.6 | P06, P11 | Direct | Put static gain on the placement. Animated gain on an intersecting audio path exceeds the current N4 profile. |
+| Clip gain | Move a clip. Determine whether gain follows its placement or the source. | R0.3, R0.4, R0.6 | P06, P11 | Direct | Put static gain on the placement. Animated gain on an intersecting audio path exceeds the current Nothing profile. |
 | Easing | Compare a four-frame curve with linear keys sampled at every second frame. Check the first intermediate value. | R0.4, R0.7 | P02, P08 | Compose | Author the intended curve or key an approximation. Check intermediate values and keep the endpoint addresses exact. |
 | Focus pull (rack focus) | Move the focus plane with subjects at two depths. A uniform blur can match just one plane. | R0.4, R0.5, R0.6 | P09 | External | Use the scoped spatial optics trial or a depth-aware renderer. A painted band has no subject depths. |
 | Gate weave | Move printed marks together while a later overlay stays steady. | R0.4, R0.6 | P01, P02 | Compose | Key a common parent for the printed layers. Place the stable overlay outside that parent. |
@@ -136,9 +136,9 @@ for the separate evidence grade and trial decision.
 
 | Inventory heading | Change that distinguishes two plausible results | Ring 0 | Ring 1 | Route | Derivation or missing condition |
 | --- | --- | --- | --- | --- | --- |
-| Audio crossfade | Solo each overlapping input and compare their envelopes with the sum. | R0.3, R0.4, R0.6 | P06, P11 | External | Prepare each envelope on aligned source intervals before mixing. The NCF gain curve is expressible but N4 requires static gain on sound paths. |
+| Audio crossfade | Solo each overlapping input and compare their envelopes with the sum. | R0.3, R0.4, R0.6 | P06, P11 | External | Prepare each envelope on aligned source intervals before mixing. The NCF gain curve is expressible but Nothing requires static gain on sound paths. |
 | Backdrop refraction | Move a patterned backdrop behind the lens while keeping lettering above it sharp. | R0.5, R0.6 | P10 | Open | A blur has no displaced backdrop lookup. The renderer must define access to earlier painting, distortion coordinates and out-of-range samples. |
-| Coalescence | Let two glass panes touch, overlap and separate. Compare a shared rim with two individually shaded outlines. | R0.5, R0.6 | P01, P02, P10 | Compose | Animate the operands of a Boolean union. [Stroke and frost the result once](sdk-harness/foundation.md#when-two-windows-touch). N4 supports the rim. The previewer refuses it. |
+| Coalescence | Let two glass panes touch, overlap and separate. Compare a shared rim with two individually shaded outlines. | R0.5, R0.6 | P01, P02, P10 | Compose | Animate the operands of a Boolean union. [Stroke and frost the result once](sdk-harness/foundation.md#when-two-windows-touch). Nothing supports the rim. The previewer refuses it. |
 | Drop shadow | Change the source silhouette while leaving the backdrop fixed. Check the expanded shadow extent. | R0.5, R0.6 | P01, P10 | Direct | Filter the owner’s alpha and account for the offset and expanded blur extent before compositing. |
 | Frosted glass (backdrop blur) | Move a title across the panel in draw order. Only the earlier contribution is softened. | R0.5, R0.6 | P10 | Direct | Soften earlier painting in the same scope. A local mask suffices for fixed coverage. Isolating the group can make the glass clear. |
 | Grain dissolve (noise-driven matte) | Freeze the threshold field and swap the two inputs. Check which side survives. | R0.4, R0.5, R0.6 | P02, P10 | Compose | Supply a stable threshold sequence as mask artwork over the outgoing picture. Swap inputs without reseeding the mask. |

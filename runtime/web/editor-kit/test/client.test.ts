@@ -27,11 +27,11 @@ test('packaged workers pin media lookup and preserve platform runtime variables'
     TEMP: 'C:\\Users\\Editor\\AppData\\Local\\Temp',
     SDL_AUDIODRIVER: 'dummy',
   };
-  const runtime = await mkdtemp(join(tmpdir(), 'n4-runtime-'));
+  const runtime = await mkdtemp(join(tmpdir(), 'nothing-runtime-'));
   t.after(() => rm(runtime, { recursive: true, force: true }));
   const platform = t.mock.property(process, 'platform', 'darwin');
   t.mock.property(process, 'env', { ...linuxSession, ...windowsSession, PATH: '/usr/bin', LD_LIBRARY_PATH: '/unrelated' });
-  const executable = join(runtime, 'n4-host');
+  const executable = join(runtime, 'nothing-host');
   const workerEnvironments: SpawnOptions['env'][] = [];
   const launcher = t.mock.method(childProcess, 'spawn',
     (_executable: string, _args: string[], options: SpawnOptions) => {
@@ -49,7 +49,7 @@ test('packaged workers pin media lookup and preserve platform runtime variables'
   platform.mock.restore();
   const linux = t.mock.property(process, 'platform', 'linux');
   spawnWorker(executable, []);
-  spawnWorker('n4-host', []);
+  spawnWorker('nothing-host', []);
   linux.mock.restore();
   t.mock.property(process, 'platform', 'win32');
   spawnWorker(executable, []);
@@ -165,11 +165,11 @@ function fixtureBinding(executable: string, shaders?: ShaderConsent) {
   const viewer = bindViewer(contents, { executable, project: 'fixture', rendererURL: mainFrame.url, editor: true, shaders });
   return {
     invoke(op: string, ...args: unknown[]) {
-      return handlers.get('n4.viewer.' + op)!({ senderFrame: mainFrame } as IpcMainInvokeEvent, ...args);
+      return handlers.get('nothing.viewer.' + op)!({ senderFrame: mainFrame } as IpcMainInvokeEvent, ...args);
     },
     allowShaders: viewer.allowShaders,
     /** Something new to load has been told to the window. */
-    changed: () => once(events, 'n4.viewer.inputsChanged'),
+    changed: () => once(events, 'nothing.viewer.inputsChanged'),
     dispose: () => viewer({ closingWindow: true }),
   };
 }

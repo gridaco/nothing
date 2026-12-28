@@ -1,5 +1,5 @@
 //! GIF decoding and logical canvas reconstruction shared by still images
-//! and the N4 timed reader. A loop extension alone does not imply animation.
+//! and the Nothing timed reader. A loop extension alone does not imply animation.
 use crate::{Raster, zeroed_bytes};
 use anyhow::{Context, Result, ensure};
 use gif::{DecodeOptions, Decoder, DisposalMethod, MemoryLimit, Repeat};
@@ -19,7 +19,7 @@ pub fn decode_still(bytes: &[u8], max_pixels: u64, animated_error: &'static str)
 }
 
 fn decoder<R: Read>(input: R) -> Result<Decoder<R>> {
-    let mut options = DecodeOptions::new(); // Indexed output. N4 resolves transparency during disposal and draw.
+    let mut options = DecodeOptions::new(); // Indexed output. Nothing resolves transparency during disposal and draw.
     options.check_frame_consistency(true);
     options.check_lzw_end_code(true);
     // Indexed frame storage is externally provided and bounded by the logical screen.

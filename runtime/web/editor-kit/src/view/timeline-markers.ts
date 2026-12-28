@@ -133,17 +133,17 @@ export function mountMarkers(
   mountDetails?: MountMarkerDetails,
 ) {
   const overlay = document.createElement('div');
-  overlay.className = 'n4-timeline-markers';
+  overlay.className = 'nothing-timeline-markers';
   plot.append(overlay);
 
   function markerShape() {
     const shape = document.createElement('span');
-    shape.className = 'n4-timeline-marker-shape';
+    shape.className = 'nothing-timeline-marker-shape';
     return shape;
   }
 
   const draft = document.createElement('div');
-  draft.className = 'n4-timeline-marker n4-timeline-marker-draft';
+  draft.className = 'nothing-timeline-marker nothing-timeline-marker-draft';
   draft.hidden = true;
   draft.append(markerShape());
   overlay.append(draft);
@@ -282,10 +282,10 @@ export function mountMarkers(
         if (!button) {
           const element = document.createElement('button');
           element.type = 'button';
-          element.className = 'n4-timeline-marker';
+          element.className = 'nothing-timeline-marker';
           element.dataset.role = 'timeline-marker';
           const caption = document.createElement('span');
-          caption.className = 'n4-timeline-marker-label';
+          caption.className = 'nothing-timeline-marker-label';
           caption.setAttribute('aria-hidden', 'true');
           const edge = document.createElement('span');
           edge.dataset.markerEdge = 'end';

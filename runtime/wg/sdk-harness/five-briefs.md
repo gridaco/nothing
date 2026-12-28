@@ -71,7 +71,7 @@ these five films cannot settle an editing API.
 ## How the results were checked
 
 All ten scripts reproduced their saved drawings byte for byte using the
-installed wheel. An independent reader reviewed the code. N4 exported
+installed wheel. An independent reader reviewed the code. Nothing exported
 all takes with strict checks on a Mac with Apple silicon.
 The first review found the early checkmark in the revised
 walkthrough. The author supplied a separate corrected script after seeing

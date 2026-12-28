@@ -29,10 +29,10 @@ class NativeLookup(TestCase):
                 Project.open("scene.nothing", executable=explicit)
                 self.assertEqual(run.call_args.args[0][0], expected)
 
-    def test_old_command_and_override_do_not_supply_the_cli(self):
+    def test_unrelated_command_and_override_do_not_supply_the_cli(self):
         with (
-            patch.dict("os.environ", {"N4_BIN": "/old/n4"}, clear=True),
-            patch("shutil.which", side_effect={"n4": "/bin/n4"}.get) as which,
+            patch.dict("os.environ", {"OTHER_BIN": "/old/other-cli"}, clear=True),
+            patch("shutil.which", side_effect={"other-cli": "/bin/other-cli"}.get) as which,
             patch("subprocess.run", side_effect=FileNotFoundError) as run,
         ):
             with self.assertRaisesRegex(FileNotFoundError, "Set NOTHING_BIN or pass executable="):

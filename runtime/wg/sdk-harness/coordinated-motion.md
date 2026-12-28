@@ -139,7 +139,7 @@ the control byte for byte.
 | --- | --- |
 | Without a helper | A short cumulative sum works in each film. It leaves input checks, stationarity and the treatment of repeated points to every author. Preserve the simple two-endpoint reveal for uniform speed. |
 | Ship | Trial `vertex_progress` in the private wheel. Drop it if the useful cases collapse to endpoints or need a native measurement of animated curves. |
-| Owner | A recipe measures supplied points. Python owns event relationships and sampling density. NCF owns the two tracks. N4 samples the saved geometry. No new primitive or runtime scheduler. |
+| Owner | A recipe measures supplied points. Python owns event relationships and sampling density. NCF owns the two tracks. Nothing samples the saved geometry. No new primitive or runtime scheduler. |
 | Name | Choose `vertex_progress` for values indexed by visit. A point lookup is ambiguous at a crossing. A path sampler would imply access to animated curves. A fresh coding agent searched for distance, route, along and hold and found the example through installed help. |
 | Ergonomics | Enumerate every value for observations. Select two interior indices for a delivery route. A third reader held the same corner from 10 through 16 after changing the last leg. A stationary path produced a useful error. |
 | Neighboring tools | Keep `timing.sequence`, explicit offsets, `at_vertex`, trim and `along`. A paired writer would still leave two editable tracks after handoff. Revisit persistent linkage if editing one saved key must update the other automatically. |
@@ -151,7 +151,7 @@ the control byte for byte.
   55 files stayed identical, including both indexes, captions, cover,
   sound and credit. The telescope grew from 107,719 to 122,775 bytes
   with the revised geometry and 204 additional keys across two tracks.
-- N4 reopened 34 placements and 36 marker occurrences unchanged.
+- Nothing reopened 34 placements and 36 marker occurrences unchanged.
   Compared 76 strict picture requests, including repeats out of order.
   Each 23-second, 1920 × 1080 export contains [1704, 1848) and
   [2352, 2760) at 24 fps. Both decoded to identical train audio.

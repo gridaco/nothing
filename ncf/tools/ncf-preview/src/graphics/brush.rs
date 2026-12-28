@@ -390,7 +390,7 @@ fn pieces(ctx: &Context, stroke: Node, contour: &Contour, cut: Option<Node>) -> 
             return Err(ctx.error(node, "a brushed piece allows at most 64 laps"));
         }
         let seam = start.rem_euclid(1.0);
-        // As in N4's brushed trim, rounding just past one lap must
+        // As in Nothing's brushed trim, rounding just past one lap must
         // not turn the seam into an interior corner and add a sector.
         let laps = if span > 1. + 1e-9 { span } else { 1. };
         if trim::covers_full_turn(start, end) && (laps > 1.0 || seam > 0.0) {

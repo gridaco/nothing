@@ -256,7 +256,7 @@ def native_portrait(out, binary):
 
     original = list(sample("portrait"))
     if original[-1] != original[72]:
-        raise SystemExit("N4 backward seek changed the portrait")
+        raise SystemExit("Nothing backward seek changed the portrait")
     for name in ("diagonal", "neutral", "closed", "offset-portrait", "host", "plain"):
         control = {"host": HOST_GRIN, "plain": "grin=0"}.get(name)
         scene = "portrait" if control else name

@@ -45,7 +45,7 @@ fn editing_ncf_copy_uses_its_painted_wrap_and_one_source_transaction() -> Result
     let art = root.join("caption.nothing");
     let index = root.join("composition.timeline");
     let timeline = "composition fps 16/1 size 96x72\n[0,3) V1 caption.nothing\n[3,6) V1 caption.nothing in 2\n";
-    let source = r##"<scene width='96' height='72' frame-rate='16' xmlns:host='urn:n4:fixture'>
+    let source = r##"<scene width='96' height='72' frame-rate='16' xmlns:host='urn:nothing:fixture'>
   <!-- Preserve the owning shape and unrelated geometry. -->
   <shape translate-x='6' translate-y='4' host:label='Caption'>
     <text x='5' y='17' font-family='NCF Arithmetic' font-size='10' inline-size='17' line-height='12'>AA AA</text>

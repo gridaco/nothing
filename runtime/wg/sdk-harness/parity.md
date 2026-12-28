@@ -172,7 +172,7 @@ This is independent of the brush's mode-dependent argument.
 | Change the group blend fallback, remove cap keyability or allow repeated brushes | All three kept the same 370 vocabulary entries. The resolved ledger identified the exact default, target or cardinality change. |
 | Add a brush enum member in WebIDL alone | The existing vocabulary comparison failed before the ledger was emitted. |
 | Remove the only width track from the public example | The ledger lost both `rect/animate` and `rect.width` as a track. |
-| Switch that track to height in the saved file | Both forms passed N4. The tags and attribute names remained identical. Only the property target changed. The SDK exposes a width handle today. |
+| Switch that track to height in the saved file | Both forms passed Nothing. The tags and attribute names remained identical. Only the property target changed. The SDK exposes a width handle today. |
 | Remove a 16-frame matte offset | The structural report stayed identical. The consumer expected an in-point of 2/3 s and rejected the change. |
 | Remove the first of two required stroke widths | Another stroke still supplied that field. The ledger stayed identical and the native reader rejected the broken occurrence. |
 | Replace a later key with time zero after frame zero | The native reader rejected a duplicate instant. |

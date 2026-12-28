@@ -12,7 +12,7 @@ This directory holds design decisions, proposals, experiments, and historical re
 - [Is a scene a stack or a space?](rfcs/0018-hybrid-scene.md) asks how flat art and 3D share one scene. The question is ratified and its answer is deferred.
 - [Nothing's own 2D painter](rfcs/0019-painter-cutover.md) took the place of Skia in the native engine and lets a scene use its author's own shader. The shader contract is provisional.
 - [Architecture overview](research/video-editor/architecture-overview.md) and [rendering pipeline notes](research/video-editor/rendering-pipeline.md) explain the design.
-- [Inspecting motion and editing source footage](research/video-editor/source-footage-inspection.md) records film-review findings and explores a separate toolkit with pixel-based and N4 animation track providers.
+- [Inspecting motion and editing source footage](research/video-editor/source-footage-inspection.md) records film-review findings and explores a separate toolkit with pixel-based and Nothing animation track providers.
 - [Native engine backlog](todos/README.md) tracks engine and [editor work](todos/editor.md). See [SDK decisions and backlog](../../sdk/TODO.md) for authoring and distribution.
 
 [Render requests across project sessions](rfcs/0014-render-requests.md) records the design for asynchronous picture requests. [Current render request contract](../spec/render-requests.md)

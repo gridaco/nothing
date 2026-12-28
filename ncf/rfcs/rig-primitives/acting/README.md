@@ -63,7 +63,7 @@ wags begin at 222 and 230.
   before and after the edit. Comparing the two performances changed 70
   pictures, frames 185–254. The camera moves in during recovery, so the
   local checks also cover the hand after it leaves the picture.
-- **Native samples.** N4 matched the edited reference at 22 probes of
+- **Native samples.** Nothing matched the edited reference at 22 probes of
   the hand, sleeve outline, ponytail and foot, including a backward seek.
   The CPU painter also checked two interior pixel blocks at frame 210.
 - **Reuse.** The march adds alternating foot lifts and a fixed full-body
@@ -80,7 +80,7 @@ wags begin at 222 and 230.
   [performance case](../../../conformance/performances/02-pair.nothing).
   At frame 210 both readers show an open hand on the left and a curl on
   the right. The other movements keep their timing. The reference pair
-  uses two separate files. N4 reads a wrist peak of 6° at 212 on the left
+  uses two separate files. Nothing reads a wrist peak of 6° at 212 on the left
   and 218 on the right. One edit to the shared key raises both to 9°.
   The preview matched the reference pair at both peaks before and after
   the wrist edit.

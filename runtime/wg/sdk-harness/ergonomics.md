@@ -174,6 +174,6 @@ Across five projects the complete set of 28 files matched byte for byte
 per style. Four projects had independent controls from the existing
 recipes. The new ticket revision had three independent edits plus
 ownership and screen position checks. We sampled each distinct project
-once per test sequence in N4 on Metal with Arial, including repeated
+once per test sequence in Nothing on Metal with Arial, including repeated
 seeks, for 315 frame requests. Equal files allow sharing render evidence.
 They cannot establish that two interfaces are equally easy to use.

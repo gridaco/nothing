@@ -364,7 +364,7 @@ five replacement controls passed. The six handoff controls already
 count in the portable suite. The Blender replay made 252 strict
 requests and four exports. The separate gap comparison made 129
 requests using the retained red take. Native work used a Mac with
-Apple silicon, release N4, standalone NCF preview, Blender
+Apple silicon, release Nothing, standalone NCF preview, Blender
 5.3.0, FFmpeg 9.0.1 and Pillow 13. These checks establish technical
 behavior on that machine.
 
@@ -391,7 +391,7 @@ on the installed dev29 wheel. Four checks passed and twelve refused as
 expected after the sender exited. A moved delivery and a repaired copy
 passed. Removing an index from the record, linking a font directory,
 losing a notice or introducing an unrecorded manifest failed. Even a
-new digest for a broken cover failed when N4 opened it. The directory
+new digest for a broken cover failed when Nothing opened it. The directory
 link error names the first affected member. Check its parents too.
 
 The wrong bumper passed four structural opens covering 81 placements.
@@ -407,7 +407,7 @@ list and the supplier checks the complete take. Cross-machine review remains wit
 **Definitions.** The [two children](#zero-occurrences) had the same
 absolute inputs and placements at one path. Only A reported
 `"second.nothing" in report.definition_ids`. The frozen set comes
-from the same N4 response. Missing or unknown placement IDs fail the
+from the same Nothing response. Missing or unknown placement IDs fail the
 open. A display label cannot stand in for a definition.
 `uses` still returns `()` for an unknown string and now refuses
 non-strings. The [two Station searches](../../../sdk/python/experiments/station_recut/lookup.py)
@@ -415,7 +415,7 @@ no longer need a second catalog. All six Station edits and three
 lookup cases passed, including the unused Mist Cuts cover, missing
 footage and a disabled overlay.
 
-Across the tracked N4 example indexes and thumbnails, dev28 and dev29
+Across the tracked Nothing example indexes and thumbnails, dev28 and dev29
 returned identical clocks, input lists, missing families and 87
 placements on 26 entries. Both refused the Aperture and Recorder
 thumbnails on this CLI build without OpenUSD. Repeated native calls

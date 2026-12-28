@@ -73,7 +73,7 @@ assert middle.source_time(220).frame(fps=24) == 228
 middle.slip(source_start=236)
 ```
 
-N4 reopened the middle window at [220, 544) with in-point 236. The
+Nothing reopened the middle window at [220, 544) with in-point 236. The
 other two stayed at [0, 84) in 0 and [3600, 3768) in 576. Moving changes
 the timeline address. Trimming preserves the samples in the retained
 interval. Slipping changes the absolute in-point. No operation edits a
@@ -132,7 +132,7 @@ returning light by three timeline frames. The new chapter was at 72,
 the light at 93 and its cue at 9 in the standalone last two seconds.
 The caption resumed
 at its own frame 20. A rejected one-frame overlap preserved the
-original. Both versions and both excerpts reopened in N4.
+original. Both versions and both excerpts reopened in Nothing.
 
 The author used seconds to avoid guessing a source frame rate. They
 had to retrieve the new handle from the longer edit and translate
@@ -146,15 +146,15 @@ full production and artist handoff remain open.
 | --- | --- |
 | Without the tool | The handwritten writer worked at one rate. Every new cut had to keep path, time, sorting, escaping and marker rules consistent. Retain it as an independent control. |
 | Ship | Trial the new writer and exact mapping in the private wheel. Keep the particular selection of tracks, ambient replay and gaze in the film. |
-| Owner | Timeline owns track admission, windows, switches and cue addresses. NCF owns scene content. N4 resolves actual resources and projected occurrences. A caller writes the returned bytes. The existing editor owns revision of received projects. |
-| Names | Use `nothing.timeline.Timeline` to match the file and distinguish a new edit from `n4.Project.open`. Keep `source_start` explicit about units in each signature and example. |
+| Owner | Timeline owns track admission, windows, switches and cue addresses. NCF owns scene content. Nothing resolves actual resources and projected occurrences. A caller writes the returned bytes. The existing editor owns revision of received projects. |
+| Names | Use `nothing.timeline.Timeline` to match the file and distinguish a new edit from `nothing.editor.Project.open`. Keep `source_start` explicit about units in each signature and example. |
 | Ergonomics | Reuse `place`, `marker` and `source_time` at the object that owns each clock. The first installed example now writes both drawings and the timeline without any literal format syntax. |
 | Neighboring tools | `nothing.edit.Composition` permits paint overlap, transforms and masks. A track forbids overlapping rows. Share the exact mapping, keep the two authoring operations separate and leave acceptance of incoming versions to the host. |
 
 ## Evidence and limits
 
 The three full edits and their three excerpts matched 14,304 expected
-frame states from N4 inspection, including all active sources and
+frame states from Nothing inspection, including all active sources and
 in-points. Each full delivery kept 55 non-index files byte-identical
 to its corresponding earlier build. The count, drift and crossing
 retake still changed the intended pictures. The native comparison
@@ -162,7 +162,7 @@ made 263 strict picture requests, including boundary samples and
 scrambled repeat visits. This samples the rendered result. It does
 not compare every pixel of a full export.
 
-N4 exported the original and extended telescope sections (240 and
+Nothing exported the original and extended telescope sections (240 and
 288 frames), the extended film's final 720 frames and both lighthouse
 cuts (120 and 132 frames) without diagnostics. All five decoded at
 24 fps. For the three train clips, compare decoded mono audio at

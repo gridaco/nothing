@@ -30,7 +30,7 @@ visually. The films are silent.
 
 | Installed variant | First attempted import, parcel / baker | Source of the edit syntax | Tools used for the change |
 | --- | --- | --- | --- |
-| Current private wheel | `nothing` / `nothing` | Both inspected a project from `n4 init` | Group opacity and span fill holds |
+| Current private wheel | `nothing` / `nothing` | Both inspected a project from `nothing init` | Group opacity and span fill holds |
 | Installed guide | `libnothing` / `libnothing` | Both used the installed two-shot example | Group opacity and span fill holds |
 | Guide with optional recipes | `nothing` / `nothing` | Both used the installed two-shot example | Both chose `during`. The baker also chose `Word`, `pages` and `cue` |
 
@@ -108,7 +108,7 @@ timing. The six independent authors were free to choose different art.
 
 | Candidate | Decision after removal |
 | --- | --- |
-| Installed example | Carry it forward to the internal alpha. Start with the import, two shots, one shared cut and the exact N4 commands. |
+| Installed example | Carry it forward to the internal alpha. Start with the import, two shots, one shared cut and the exact Nothing commands. |
 | [Visibility interval](domain-ledger.md#d26) | Keep testing as a Python recipe. Both authors chose it. It hides the different key sequences for a finite window and a permanent reveal. An independent fade remains untested here. |
 | [Word and page records](domain-ledger.md#d22) | Keep optional for a flat transcript. Test a second incoming revision with repeated copy. |
 | Span cue | Keep as a short example. A span plus two fill keys did the same job. |
@@ -121,7 +121,7 @@ of a drawing to another artist.
 ## Evidence and limits
 
 Each author started with the distribution name, an isolated Python 3.13
-environment, a compatible N4 executable, FFmpeg and a brief. Instructions
+environment, a compatible Nothing executable, FFmpeg and a brief. Instructions
 excluded the checkout, implementation source, web, contributor skills,
 other authors and previous conversations. This was an instruction boundary
 on one machine. The authors used the same model. Each cell had one author.

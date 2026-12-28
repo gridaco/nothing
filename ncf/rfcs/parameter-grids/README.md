@@ -21,7 +21,7 @@ prototype moved a column by changing one number. Within each renderer the
 three approaches matched in [all 140 comparisons](study.md#comparing-the-results).
 The evidence supports automating the setup in an authoring tool.
 
-The [N4 Python package](../../../sdk/python/README.md) currently installs
+The [Nothing Python package](../../../sdk/python/README.md) currently installs
 from a checkout and calls a separate native CLI. The study used independent
 scripts. Building a distribution and a general document editor solely for
 this feature would commit us to an SDK design before other tools have
@@ -48,7 +48,7 @@ stop. A future implementation must work from the receiving artist's file.
    owners even if helper IDs or declaration order have changed.
 2. Insert a column at ¼ by interpolation. Expect 12 new drawings on Arcade
    and nine on the map. Preserve the original drawings and compare the
-   result against the hand-edited scene in the standalone preview and N4.
+   result against the hand-edited scene in the standalone preview and Nothing.
 3. Correct the upper ear or route point. Reopen in a fresh process and move
    the column to ⅓. Only the remap number should change. Keep both artists'
    edits and the comment. A no-op save must preserve every byte.
@@ -179,7 +179,7 @@ target/release/ncf-preview rfcs/parameter-grids/dot.nothing --frame 0 \
 ```
 
 In a copy, change only the `right-up` target to `translate-x="64" translate-y="16"`
-and repeat. The standalone preview and N4 headless CPU reproduced the four
+and repeat. The standalone preview and Nothing headless CPU reproduced the four
 rows before and after the edit using the existing recipe. Both strict
 readers rejected the candidate XML at `morph-grid`.
 

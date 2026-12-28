@@ -10,7 +10,7 @@ const project = mkdtempSync(join(tmpdir(), 'nothing-pivot-'));
 const artwork = join(project, 'sign.nothing');
 const master = join(project, 'composition.timeline');
 const index = 'composition fps 24/1 size 320x240\n[0,36) V1 sign.nothing\n';
-const source = `<scene width='320' height='240' frame-rate='24' background='#FFFFFFFF' xmlns:host='urn:n4:fixture'>
+const source = `<scene width='320' height='240' frame-rate='24' background='#FFFFFFFF' xmlns:host='urn:nothing:fixture'>
   <!-- Keep the author's placement and attachment metadata. -->
   <shape translate-x='104' translate-y='118' pivot-x='60' rotate='90' host:label='Mounted sign'>
     <rect width='80' height='36' anchor-u='0' anchor-v='.5'/>
@@ -31,7 +31,7 @@ const pointerLog = [];
 function tracePointerReplies(contents) {
   const register = contents.ipc.handle.bind(contents.ipc);
   contents.ipc.handle = (channel, handler) => {
-    if (channel !== 'n4.viewer.editor') return register(channel, handler);
+    if (channel !== 'nothing.viewer.editor') return register(channel, handler);
     register(channel, async (event, command) => {
       const reply = await handler(event, command);
       if (command.op === 'viewportInput') {
@@ -240,9 +240,11 @@ async function verify(win) {
   await waitFor(async () => !(await state()).pointTool, 'Resize from stayed active after closing its control');
 
   // The projected corner is near (182, 158), and the pivot is (164, 82).
-  // Drag through a quarter-turn around that pivot from outside the corner.
-  const turnEnd = at(72, 120);
-  const turn = await drag(at(202, 174), turnEnd, 'rotate');
+  // Rotate a quarter-turn. The handle's reach is in CSS pixels, even at
+  // true-size zoom where the same drawing can occupy half as much space.
+  const offset = 10 / mapping.scale;
+  const turnEnd = at(88 - offset, 100 + offset);
+  const turn = await drag(at(182 + offset, 158 + offset), turnEnd, 'rotate');
   assert.deepEqual(turn.center.map(Math.round), [164, 82]);
   await waitFor(() => hudAt(164, 82), 'The rotation lost its pivot marker');
   await mouse('mouseReleased', turnEnd);

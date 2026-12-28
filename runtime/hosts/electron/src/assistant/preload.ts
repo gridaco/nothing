@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { AssistantBridge, AssistantRendererEvent, AssistantRequest } from './types.ts';
 
-const request = <T = void>(value: AssistantRequest): Promise<T> => ipcRenderer.invoke('n4.assistant.request', value);
+const request = <T = void>(value: AssistantRequest): Promise<T> => ipcRenderer.invoke('nothing.assistant.request', value);
 
 const assistant: AssistantBridge = {
   setup: () => request({ type: 'available' }),
@@ -24,8 +24,8 @@ const assistant: AssistantBridge = {
   cancel: chatId => request({ type: 'cancel', chatId }),
   subscribe(listener) {
     const receive = (_event: Electron.IpcRendererEvent, update: AssistantRendererEvent) => listener(update);
-    ipcRenderer.on('n4.assistant.event', receive);
-    return () => { ipcRenderer.removeListener('n4.assistant.event', receive); };
+    ipcRenderer.on('nothing.assistant.event', receive);
+    return () => { ipcRenderer.removeListener('nothing.assistant.event', receive); };
   },
 };
 contextBridge.exposeInMainWorld('nothingAssistant', assistant);

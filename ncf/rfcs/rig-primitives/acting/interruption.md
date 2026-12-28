@@ -29,7 +29,7 @@ together. The button stays in place.
 
 Each step measures one frame of travel of the same local knuckle point
 (690, 1000) in stage units before the camera, including entry and release.
-N4 placed that point 34.56 and 35.25 units from the center of the
+Nothing placed that point 34.56 and 35.25 units from the center of the
 37-unit button at the two contacts. Only local frames 0–3 and 9–11
 differed between the cut and fade pictures. Shorter steps support offering
 explicit fades. The [ratification decision](../review/README.md#approved-scope) keeps
@@ -45,7 +45,7 @@ Between these samples their linear segments only approximate the blend.
 - The preview matched all 60 control PNGs from one frame before each
   reach to one after release. Eight fresh seeks around the two hand
   switches also matched the fade controls.
-- N4 headless CPU matched 40 transform probes per version, including
+- Nothing headless CPU matched 40 transform probes per version, including
   backward seeks. The foot and ponytail transforms stayed on the march
   clock in all 160 probes.
 

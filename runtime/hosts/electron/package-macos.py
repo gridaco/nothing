@@ -124,7 +124,7 @@ def package(output, host):
         plist = app / "Contents/Info.plist"
         info = plistlib.loads(plist.read_bytes())
         (app / "Contents/MacOS/Electron").rename(app / "Contents/MacOS/Nothing")
-        info.update(CFBundleExecutable="Nothing", CFBundleIdentifier="com.grida.n4.viewer.harness",
+        info.update(CFBundleExecutable="Nothing", CFBundleIdentifier="com.grida.nothing.viewer.harness",
                     CFBundleName="Nothing", CFBundleDisplayName="Nothing")
         plist.write_bytes(plistlib.dumps(info))
         run("codesign", "--force", "--sign", "-", app)

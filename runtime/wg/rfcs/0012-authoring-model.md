@@ -2,7 +2,7 @@
 
 **Status** — The six decisions and the answers to the [questions](#questions-to-settle) were accepted November 29, 2026, with the recommended defaults. One name is still open: what `<animate attributeName>` becomes. The first milestone is built: a layer is moved, turned and scaled in the picture through the transform of decision 1. [What it built and where it stops short](../todos/editor.md#e1--move-turn-and-scale-a-layer-in-the-picture--built) On November 30, 2026 the plan changed: the format is expected to change more than once, so each later milestone is built as a first slice on today's format, behind [layers that outlast a format](#layers-that-outlast-a-format), and the changes to the format these decisions call for wait for that change.
 
-N4 has never shipped a film format. The editor has so far rewritten lines of an index. The next step writes inside artwork: a position, a rotation, a colour, a key. Every such edit passes through the layer model, so the model has to be right first. This proposal records what a review of the model found, and proposes six decisions. The transform gets the most room, because it is the one value that is authored in one form and drawn in another.
+Nothing has never shipped a film format. The editor has so far rewritten lines of an index. The next step writes inside artwork: a position, a rotation, a colour, a key. Every such edit passes through the layer model, so the model has to be right first. This proposal records what a review of the model found, and proposes six decisions. The transform gets the most room, because it is the one value that is authored in one form and drawn in another.
 
 ## What the review found
 
@@ -11,15 +11,15 @@ Six findings block property editing and are marked **first**.
 | | Finding | Where |
 | --- | --- | --- |
 | **first** | There is no value or property type. Nine separate mechanisms hold keys, with three easing vocabularies. What can be keyed is an accident: a rectangle's `x` can, `position` cannot, and no colour can. | [Layer model](../../engine/src/graphics.rs), [channels](../../engine/src/render/channels.rs), [poses](../../engine/src/render/affine.rs), path keys (`c2b8bce08:runtime/engine/src/render/curve.rs`) |
-| **first** | One property has several homes and names. Rotation is `transform.rotation_degrees` when constant and `channels.rotation` when keyed. A keyed position is another property, `translate-x`. Opacity has no constant form. | XML reader (`b95c2ded:n4/format/src/xml.rs`) |
+| **first** | One property has several homes and names. Rotation is `transform.rotation_degrees` when constant and `channels.rotation` when keyed. A keyed position is another property, `translate-x`. Opacity has no constant form. | XML reader (`39af076a:format/src/xml.rs`) |
 | **first** | The render model is a flat film that predates the format. The reader flattens the composition tree into shots, overlays and sounds. A composition is not a picture: it cannot sit on V2, be scaled or faded, or take an effect. | [Index reader](../../engine/src/project/composition.rs) |
 | **first** | A use carries only an interval, a track, a target and an in-point. Clip level, opacity, position, speed and fades have no home. | [Row grammar](../../engine/src/project/rows.rs) |
 | **first** | Nothing has identity. A row's address is `track:name@start` and changes on every move. A layer is a path of child indexes. | [Addresses](../../engine/src/inspect.rs) |
-| **first** | Three syntaxes and two layer vocabularies. XML is transcoded to JSON under other names and then read. Positions in the text are dropped, so nothing can be written back in place. | XML reader (`b95c2ded:n4/format/src/xml.rs`) |
+| **first** | Three syntaxes and two layer vocabularies. XML is transcoded to JSON under other names and then read. Positions in the text are dropped, so nothing can be written back in place. | XML reader (`39af076a:format/src/xml.rs`) |
 | | One struct holds every layer kind, and effects have four mechanisms. | [Layer model](../../engine/src/graphics.rs) |
 | | The same types are the file vocabulary, the render input and the cache key. | [Project model](../../engine/src/project.rs) |
 | | Time has several units and clocks. Rows and keys count frames, a sound detail counts samples at the engine's fixed 48 kHz, and a `<video>` reads another clock than its siblings. | [Sound clip](../../engine/src/export.rs) |
-| | The artwork XML borrows SVG names with other meanings. | XML vocabulary (`b95c2ded:n4/format/spec/sequence-xml.md`) |
+| | The artwork XML borrows SVG names with other meanings. | XML vocabulary (`39af076a:format/spec/sequence-xml.md`) |
 | | No file carries a version. | [Current timeline version policy](../../../timeline/spec/README.md#timeline-format-version) |
 | | Every edit rereads and reparses the whole film. This is not measured on a long film. | [Editor session](../../engine/src/editor/mod.rs) |
 | | Colour is 8-bit sRGB bytes at every level, and text colour has no alpha. | [Layer model](../../engine/src/graphics.rs) |
@@ -137,7 +137,7 @@ A layer whose parent is flat at the playhead, at a scale of zero, has no handles
 
 ### The pivot
 
-The pivot is the point a layer turns, skews and scales about. It does not say where the layer is: `position` places the layer's origin. A layer that is not turned, skewed or scaled looks the same whatever its pivot is. This is the CSS, GSAP and OpenUSD family, and it is what N4 has today.
+The pivot is the point a layer turns, skews and scales about. It does not say where the layer is: `position` places the layer's origin. A layer that is not turned, skewed or scaled looks the same whatever its pivot is. This is the CSS, GSAP and OpenUSD family, and it is what Nothing has today.
 
 The other family is After Effects, Premiere and Lottie, where `position` is where the anchor lands. The studies split evenly, three tools on each side, and both families round-trip equally well. One converts to the other by adding the pivot to the position. **Decided November 29, 2026: the pivot.**
 
@@ -227,7 +227,7 @@ The nine key mechanisms of today become this one. Reveal by character count and 
 | Placing one thing after another | Absolute | A delay | A position parameter: after the last, at a label, or by an offset | Absolute | Absolute intervals. Closing a gap is a ripple edit. |
 | A value relative to the current one, or spread over many targets | No | No | `"+=30"` and `stagger` | No | No. A file holds values, and a relative change is an edit. |
 
-Three of four tools write easing as a cubic and count keys on a fixed clock, and N4 does the same. The tools disagree on the easing of an interval that states none, so N4 takes the plainest, which is linear. Where a tool stands alone, as GSAP does with relative values and CSS does with percentages, N4 does not follow it.
+Three of four tools write easing as a cubic and count keys on a fixed clock, and Nothing does the same. The tools disagree on the easing of an interval that states none, so Nothing takes the plainest, which is linear. Where a tool stands alone, as GSAP does with relative values and CSS does with percentages, Nothing does not follow it.
 
 Read at the source: [Lottie properties](https://lottie.github.io/lottie-spec/latest/specs/properties/#easing-handle) and [layers](https://lottie.github.io/lottie-spec/latest/specs/layers/#precomposition-layer), [CSS easing](https://drafts.csswg.org/css-easing-2/#cubic-bezier-easing-functions) and [animations](https://drafts.csswg.org/css-animations-1/#keyframes), which are editors' drafts, and GSAP's [eases](https://gsap.com/docs/v3/Eases/), [keyframes](https://gsap.com/resources/keyframes/) and [position parameter](https://gsap.com/resources/position-parameter/). The After Effects column is from memory.
 
@@ -291,15 +291,15 @@ The format of a film will change, and more than once. The decisions above say wh
 | The editor core | What a gesture or a typed value means, as edits | An editing rule changes |
 | The wire and the kit | A property's description and its typed value, and one field for each value type | A value type is added |
 
-- **The format is three functions.** `read` gives an artwork file as the model sees it. `apply` changes the text by a list of edits and leaves every other byte. `create` writes a new file. A new format replaces these and keeps their shape. They are a module and not a trait, because one format is read at a time. [Model](../../format/src/model.rs) · Format (`b95c2ded:n4/format/src/xml/authored.rs`)
+- **The format is three functions.** `read` gives an artwork file as the model sees it. `apply` changes the text by a list of edits and leaves every other byte. `create` writes a new file. A new format replaces these and keeps their shape. They are a module and not a trait, because one format is read at a time. [Model](../../format/src/model.rs) · Format (`39af076a:format/src/xml/authored.rs`)
 - **A property is a row of the table.** The editor names it by what it is. Its name is the name on the wire, in the pane and, today, in the file, as decision 6 says. Only the format writes that spelling, and a test holds the two names equal until a format chooses otherwise.
 - **The model holds typed values and the format owns their grammar.** `#rrggbbaa`, `120 80` and a scale written as one factor are the format's.
 - **What a file states is one of four things:** a written value, the default, keys, or a value held with a reason. A key is a frame of the layer's clock, a value of the property and an easing. The format decides what keys look like in the text, so the kind of key can change without the editor changing. Today a position's keys are two tracks counted from the position the layer states, and only the format knows it.
 - **An edit to keys names the whole list.** The editor says which keys a property has, and the format changes the text by the difference: a value or an easing of a key that stays, a key put in beside its neighbours, a key taken out. A format with another kind of key writes the same list its own way.
 - **An edit is also what history keeps and what is made again.** A session writes as it goes beside other writers of the same files. An edit names a layer and a value, so it can be made again on a file that changed underneath it, and taken back without taking back what someone else wrote. A copy of a file can do neither. A value cleared to its default is an edit for that reason. [Writing as it goes](../../spec/editor-session.md#writing-as-it-goes-beside-another-writer)
-- **The editor core never touches the text of artwork.** The gestures of E1, the removal of a layer and the file a drop creates go through edits. A check reads the source and fails when the editor spells a property or an element, or when anything but the format parses artwork. Check (`b95c2ded:n4/engine/tests/format_seam.rs`)
+- **The editor core never touches the text of artwork.** The gestures of E1, the removal of a layer and the file a drop creates go through edits. A check reads the source and fails when the editor spells a property or an element, or when anything but the format parses artwork. Check (`39af076a:engine/tests/format_seam.rs`)
 - **An address is the model's.** It is a layer's place among its siblings today and its id once the format writes one. Only the format turns it into a place in a text.
-- **Tests are split by what a change of format rewrites.** The tests beside the format compare bytes and are rewritten with it. The tests of the editor ask through its requests and open films that are files, which a converter reaches. Films (`b95c2ded:n4/engine/tests/films/README.md`)
+- **Tests are split by what a change of format rewrites.** The tests beside the format compare bytes and are rewritten with it. The tests of the editor ask through its requests and open films that are files, which a converter reaches. Films (`39af076a:engine/tests/films/README.md`)
 
 What this does not cover:
 
@@ -330,9 +330,9 @@ No decision is built on its own. Each lands inside a milestone that ends in some
 | Claim | Test |
 | --- | --- |
 | The transform rules hold | [0012-transform-check.py](0012-transform-check.py), and the same properties in Rust beside [the values and the reading back](../../engine/src/editor/transform.rs) |
-| An edit in the picture lands where the pointer is | A headless edit (`b95c2ded:n4/engine/tests/editor_transform.rs`) on a turned child of a scaled group, compared with the matrix asked for |
+| An edit in the picture lands where the pointer is | A headless edit (`39af076a:engine/tests/editor_transform.rs`) on a turned child of a scaled group, compared with the matrix asked for |
 | A converted film is the same film | Every frame of Signal Atlas before and after conversion |
-| A property edit changes only its value | The bytes of a detail before and after, outside the value. Checked in the format module (`b95c2ded:n4/format/src/xml/authored.rs`) and [the writer under it](../../format/src/ncf/source.rs). |
+| A property edit changes only its value | The bytes of a detail before and after, outside the value. Checked in the format module (`39af076a:format/src/xml/authored.rs`) and [the writer under it](../../format/src/ncf/source.rs). |
 | An id survives a move | A selection held across a slide, a reorder and an outside edit |
 
 ## Questions to settle
@@ -341,7 +341,7 @@ All eight were answered November 29, 2026.
 
 | | Question | Answer |
 | --- | --- | --- |
-| 1 | **Pivot or anchor.** Does `position` place the origin, as in CSS, GSAP, OpenUSD and N4 today, or say where the anchor lands, as in After Effects, Premiere and Lottie? | The pivot. A change to it in the text touches one attribute on a plain layer, and existing films keep their meaning. [What it gives up](#the-pivot) |
+| 1 | **Pivot or anchor.** Does `position` place the origin, as in CSS, GSAP, OpenUSD and Nothing today, or say where the anchor lands, as in After Effects, Premiere and Lottie? | The pivot. A change to it in the text touches one attribute on a plain layer, and existing films keep their meaning. [What it gives up](#the-pivot) |
 | 2 | **Skew.** Keep it in the set, or leave it out and accept that a layer can jump when it leaves a parent? | Keep it. |
 | 3 | **Properties of a use.** An indented block under the row, or an index in XML? | The block. |
 | 4 | **Ids.** Optional and written by the editor on first edit, or required in every file? | Optional. |

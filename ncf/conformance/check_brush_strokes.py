@@ -114,7 +114,7 @@ def covers(shapes, rule, x, y):
 
 
 def rasterize(svg, directory):
-    """Read the final SVG, including its masks, in premultiplied RGBA like N4."""
+    """Read the final SVG, including its masks, in premultiplied RGBA like Nothing."""
     source, target = directory / "sample.svg", directory / "sample.png"
     source.write_text(svg)
     subprocess.run(["resvg", "--skip-system-fonts", source, target], check=True)

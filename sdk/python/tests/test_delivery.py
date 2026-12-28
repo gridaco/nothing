@@ -234,7 +234,7 @@ class Delivery(unittest.TestCase):
 
     def test_native_failures_are_actionable_and_never_publish(self):
         with self.assertRaises(FileNotFoundError):
-            deliver(self.target, self.files, executable=self.root / "no-n4")
+            deliver(self.target, self.files, executable=self.root / "no-other-cli")
         with patch("nothing.delivery.subprocess.run") as run:
             run.return_value = CompletedProcess([], 1, b"", b"missing wash.png")
             with self.assertRaisesRegex(RuntimeError, "wash.png"):

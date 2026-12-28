@@ -15,13 +15,11 @@ from scrub_report import summarize
 
 
 def measurement_binaries(directory, *names):
-    """Resolve current executables under the identifiers used by existing receipts."""
-    canonical = {"n4": "nothing", "n4-device": "nothing-device", "n4-player": "nothing-player"}
     binaries = {}
     for name in names:
-        path = directory / canonical[name]
+        path = directory / name
         if not path.is_file() or not os.access(path, os.X_OK):
-            raise FileNotFoundError(f"No executable named {canonical[name]} in {directory}")
+            raise FileNotFoundError(f"No executable named {name} in {directory}")
         binaries[name] = path
     return binaries
 
@@ -68,7 +66,7 @@ def measure_graphics_pair(projects, profile, output, binary_dir):
     """Alternate a graphics edit and its control, then play each entire cut."""
     baseline, variant = projects
     frames = sum(shot["duration"] for shot in profile["shots"])
-    binaries = measurement_binaries(binary_dir, "n4-device", "n4-player")
+    binaries = measurement_binaries(binary_dir, "nothing-device", "nothing-player")
     traces = output / "traces"
     traces.mkdir(parents=True, exist_ok=False)
     result = {
@@ -82,10 +80,10 @@ def measure_graphics_pair(projects, profile, output, binary_dir):
         for name in order:
             raw = traces / f"{name}-drag-{trial}.json.gz"
             print(f"Scrub {trial}, {name}", flush=True)
-            result["scrub"][name].append(drag(binaries["n4-player"], projects[name], raw, frames))
+            result["scrub"][name].append(drag(binaries["nothing-player"], projects[name], raw, frames))
     for name in (variant, baseline):
         raw = traces / f"{name}-play.json"
-        subprocess.run([binaries["n4-device"], projects[name], "--whole-project",
+        subprocess.run([binaries["nothing-device"], projects[name], "--whole-project",
                         "--report", raw], check=True, timeout=90)
         report = json.loads(raw.read_text())
         assert report["scheduled_frames"] == frames
@@ -104,7 +102,7 @@ def measure_pair(projects, control, clip, output, binary_dir):
     assert remainder == 0, "device probe expects an integer playback duration"
     start, end = clip["start"], clip["start"] + clip["duration"]
     assert 0 < start < end < frames
-    binaries = measurement_binaries(binary_dir, "n4-player", "n4-device")
+    binaries = measurement_binaries(binary_dir, "nothing-player", "nothing-device")
     traces = output / "traces"
     traces.mkdir(parents=True, exist_ok=False)
     result = {
@@ -124,12 +122,12 @@ def measure_pair(projects, control, clip, output, binary_dir):
     for i, order in enumerate(((baseline, variant), (variant, baseline), (baseline, variant)), 1):
         for name in order:
             print(f"Native drag {i}/3, {name}", flush=True)
-            result["scrub"][name].append(drag(binaries["n4-player"], projects[name],
+            result["scrub"][name].append(drag(binaries["nothing-player"], projects[name],
                                           traces / f"{name}-drag-{i}.json.gz", frames))
             save()
     for name in (variant, baseline):
         print(f"Audio-clocked playback, {name}", flush=True)
-        result["playback"][name] = playback(binaries["n4-device"], projects[name],
+        result["playback"][name] = playback(binaries["nothing-device"], projects[name],
             traces / f"{name}-play.json", seconds, start, end)
         save()
     assert result["binaries_sha256"] == {n: digest(p) for n, p in binaries.items()}

@@ -10,7 +10,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const temp = mkdtempSync(join(tmpdir(), 'nothing-skim-electron-'));
 const root = join(temp, 'project');
 mkdirSync(root);
-const density = Number(process.env.N4_TEST_DENSITY || 1);
+const density = Number(process.env.NOTHING_TEST_DENSITY || 1);
 writeFileSync(join(root, 'composition.timeline'), [
   'composition fps 24/1 size 1920x1080',
   '[0,24) V1 red.nothing',
@@ -40,12 +40,12 @@ let holdLoopPlayback;
 function observeViewer(contents) {
   const register = contents.ipc.handle.bind(contents.ipc);
   contents.ipc.handle = (channel, handler) => {
-    if (channel === 'n4.viewer.audition') return register(channel, async (event, cue) => {
+    if (channel === 'nothing.viewer.audition') return register(channel, async (event, cue) => {
       const result = await handler(event, cue);
       auditions.push(cue);
       return result;
     });
-    if (channel === 'n4.viewer.setLoopPlayback') return register(channel, async (event, ...args) => {
+    if (channel === 'nothing.viewer.setLoopPlayback') return register(channel, async (event, ...args) => {
       const gate = holdLoopPlayback;
       const result = await handler(event, ...args);
       if (gate) {
@@ -54,7 +54,7 @@ function observeViewer(contents) {
       }
       return result;
     });
-    if (channel !== 'n4.viewer.seek') return register(channel, handler);
+    if (channel !== 'nothing.viewer.seek') return register(channel, handler);
     register(channel, async (event, ...args) => {
       const gate = holdPicture?.frame === args[0] ? holdPicture : undefined;
       const picture = await handler(event, ...args);
@@ -366,10 +366,13 @@ async function verify(win) {
   await waitFor(() => auditions.at(-1)?.frame === null, 'Losing window focus did not cancel the audio cue');
   await waitFor(`${preview}.dataset.frame === '0'`, 'Losing window focus did not restore frame 0');
 
+  // At 2x on a 1x display the narrow plot can be only 216 CSS pixels.
+  // Keep each frame above the 84px detail threshold at either density.
+  const detailFrames = 2;
   const detailZoom = `(direction => {
     const canvas = ${timeline}, box = canvas.getBoundingClientRect();
     canvas.dispatchEvent(new WheelEvent('wheel', {
-      bubbles: true, cancelable: true, ctrlKey: true, deltaY: direction * 160 * Math.log(72 / 4),
+      bubbles: true, cancelable: true, ctrlKey: true, deltaY: direction * 160 * Math.log(72 / ${detailFrames}),
       clientX: box.left + ${frameX}(box.width, 30.5), clientY: box.top + 18,
     }));
   })`;
@@ -385,7 +388,7 @@ async function verify(win) {
       const band = tint.getBoundingClientRect();
       return { x: line.getBoundingClientRect().left, bandX: band.left, bandWidth: band.width, hidden: tint.hidden };
     };
-    return { left: move(-8), right: move(8), frameWidth: (box.width - ${leadingSpace}) / 4 };
+    return { left: move(-8), right: move(8), frameWidth: (box.width - ${leadingSpace}) / ${detailFrames} };
   })()`);
   await waitFor(`${preview}.dataset.frame === '30'`, 'Close skim did not preview the frame under the cursor');
   const { left, right, frameWidth } = detailedSkim;
@@ -625,7 +628,8 @@ async function verify(win) {
   const index = join(root, 'composition.timeline');
   writeFileSync(index, readFileSync(index, 'utf8')
     .replace('[0,24) V1 red.nothing', 'marker ruler-note at 8f "Ruler note"\n[0,24) V1 red.nothing')
-    .replace('[0,72) A1 tone.wav', '[0,60) A1 tone.wav')
+    // Leave room for a free skim between both 16px snap zones at 2x.
+    .replace('[0,72) A1 tone.wav', '[0,48) A1 tone.wav')
     .replace('[24,72) V1 white.nothing', '[24,72) V1 white.nothing\n' +
       '  marker clip-note at 10f "Clip note"\n  marker clip-range range [16f,22f) "Clip range"'));
   const marker = id => `document.querySelector('[data-role=timeline-marker][data-marker-id=${id}]')`;
@@ -640,10 +644,10 @@ async function verify(win) {
   }
   assert.equal(await js(`${marker('ruler-note')}.textContent`), 'Ruler note');
   await js(`${timeline}.focus()`);
-  await hoverFrame(66, 96);
-  await waitFor(`${preview}.dataset.frame === '66'`, 'The skimmer did not reach the gap in Audio 1');
+  await hoverFrame(60, 96);
+  await waitFor(`${preview}.dataset.frame === '60'`, 'The skimmer did not reach the gap in Audio 1');
   for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'M' });
-  await waitFor(() => /\[24,72\) V1 white\.nothing\n(?:  marker [^\n]*\n)*  marker \S+ at 42f\n/.test(readFileSync(index, 'utf8')),
+  await waitFor(() => /\[24,72\) V1 white\.nothing\n(?:  marker [^\n]*\n)*  marker \S+ at 36f\n/.test(readFileSync(index, 'utf8')),
     'M in the Audio 1 gap should save a source-relative marker on the picture clip');
 }
 

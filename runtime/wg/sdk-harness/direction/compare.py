@@ -21,7 +21,7 @@ def receipt(folder, expected):
         yield folder / row["file"]
 
 
-def check_n4(root):
+def check_nothing(root):
     repeats = [143, 144, 145, 191, 192, 80, 224, 60, 204, 143, 144]
     images = list(receipt(root / "frames", [*range(288), *repeats]))
     for f, path in zip(repeats, images[288:], strict=True):
@@ -69,7 +69,7 @@ def measure(images):
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Enable assertions for the comparison.")
-    inputs = {"NCF": check_n4(Path(sys.argv[1]))}
+    inputs = {"NCF": check_nothing(Path(sys.argv[1]))}
     for root in map(Path, sys.argv[2:]):
         inputs[root.name] = [root / take / f"{f:03}.png"
                              for take in ("base", "revised") for f in range(144)]

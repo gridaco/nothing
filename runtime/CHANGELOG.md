@@ -2,10 +2,24 @@
 
 ## Unreleased
 
+## 0.9.11
+
 The engine has a painter of its own in place of Skia, and a scene can bring its
 own shaders. For that the scene format gains `<shader>`, `<param>` and a
 `<filter>` on the camera, all of them provisional. The timeline format stays the
-same, and saved projects open as before.
+same. Regular scenes and timeline projects open as before.
+
+**Upgrading**
+
+- The Electron editor keeps its settings in the Nothing profile. Before the
+  first launch you can [import your previous profile](hosts/electron/README.md#import-a-profile),
+  including recent projects, Assistant drafts, timeline size and shader decisions.
+- The private studio and mesh-point trials have new XML namespaces.
+  [Convert a copy](format/migrations/ncf.md#private-scene-extensions) before
+  editing a scene that uses either trial. The CLI and SDK imports are unchanged.
+- Developers using Cycles should [rebuild the bridge](../libs/cycles-rs/README.md).
+  The viewer rebuilds its disk cache on first use. Existing renders and the
+  original cache are left in place.
 
 **A painter of its own**
 
@@ -211,37 +225,36 @@ the same, and saved projects open as before.
 
 **Upgrading from 0.9.9**
 
-The earlier names have no aliases. Update them together.
+The earlier names have no aliases. Update the command, imports and
+native packages together. The [original upgrade table](../archive/cutover.md)
+is available with the release records.
 
-| 0.9.9 | 0.9.10 |
+| Integration | Use from 0.9.10 |
 | --- | --- |
-| `n4` command | `nothing` |
-| `N4_BIN`, `N4_HOST_BIN` | `NOTHING_BIN`, `NOTHING_HOST_BIN` |
-| Python `from n4 import Project` | `from nothing.editor import Project` |
-| Python `Project.open(path, n4=...)` | `Project.open(path, executable=...)` |
-| `import { resolveRuntime } from 'libnothing'` | `import { resolveRuntime } from 'libnothing/runtime'` |
-| `@nothing-sdk/n4-editor` | `@nothing-sdk/editor` |
-| `@nothing-sdk/n4-<platform>` | `@nothing-sdk/runtime-<platform>`, installed by `libnothing` |
+| CLI | `nothing` |
+| Executable overrides | `NOTHING_BIN`, `NOTHING_HOST_BIN` |
+| Python editor | `from nothing.editor import Project` |
+| Python executable selection | `Project.open(path, executable=...)` |
+| JavaScript runtime selector | `import { resolveRuntime } from 'libnothing/runtime'` |
+| Editor package | `@nothing-sdk/editor` |
+| Native packages | `@nothing-sdk/runtime-<platform>`, installed by `libnothing` |
 
 ## 0.9.9
 
-This is the first coordinated release of N4 as `libnothing` on npm and PyPI.
+This was the first coordinated release of `libnothing` on npm and PyPI.
+It moved the native selector to `libnothing` and shipped the Python editor
+under its previous import name. For the earlier timestamp helpers, use
+`libnothing@0.1.1`. See the [archived instructions](../archive/cutover.md)
+for the CLI and editor names used in that release.
 
-- The native runtime selector now publishes as `libnothing`. Switch the
-  `@nothing-sdk/n4` dependency and imports to `libnothing`. The runtime still
-  includes the `n4` CLI. For the earlier timestamp helpers, use
-  `libnothing@0.1.1`.
-- The Python authoring SDK installs as `libnothing` from PyPI. Import it with
-  `from n4 import Project` and point it at a native `n4` CLI.
+## 0.9.8 candidate
 
-## N4 0.9.8 candidate
-
-This is the first N4 npm candidate with character rigs and brushed strokes.
+This is the first native npm candidate with character rigs and brushed strokes.
 The NCF and timeline versions stay unchanged.
 
 **Character rig and motion**
 
-- Build a character with the [Pip tutorial](docs/character-motion.md). N4 validates and renders [Level 1 rigs](../ncf/spec/README.md#character-and-rig-motion) in every build, including shape keys, skinning, two-bone IK, painted meshes, warps and springs.
+- Build a character with the [Pip tutorial](docs/character-motion.md). Nothing validates and renders [Level 1 rigs](../ncf/spec/README.md#character-and-rig-motion) in every build, including shape keys, skinning, two-bone IK, painted meshes, warps and springs.
 - Reuse a gesture at different speeds and save a separate performance for each placement. Use `follow` and `aim` to move drawings with a joint. Try delaying the second wave in [Wren](examples/wren/README.md) or reversing the head turn in [Arcade V3](examples/arcade/README.md). Both editable [gallery films](examples/gallery.md) are dedicated to CC0.
 - Image paints and mesh textures share the [still-image contract](../ncf/spec/still-images.md). Both accept PNG, JPEG, static WebP, single-image GIF and static SVG with `viewBox` support. Both readers honor JPEG orientation and preserve transparency, including lossy and lossless WebP alpha.
 - Clipped pass-through shapes and groups preserve Multiply and Screen against the existing backdrop. Clip, mask and opacity apply together. [Example and checks](../ncf/conformance/clips/03-pass-through.expect)
@@ -265,16 +278,16 @@ Try [Offbeat](examples/offbeat/README.md) to compare the opening write-on with a
 - Upgrade readers before using character rigs or brushes. Older scenes keep their host metadata and document paint order. When adding [rig syntax](../ncf/spec/README.md#rig-syntax-and-host-attributes), qualify conflicting host labels first. [Compatibility and rendering limits](docs/tests.md#character-and-rig-motion)
 - Match image suffixes to file contents and check the [still-image limits](../ncf/spec/still-images.md#reader-limits-and-compatibility), including 8,192 pixels per axis. Use PNG cutouts for older readers and timed sequences for animated GIF or WebP. APNG is rejected as a still.
 - Check brush host metadata for the [nine newly reserved names](../ncf/spec/README.md#brush-compatibility) and move collisions into a host namespace.
-- Review existing `circle` and `ellipse` animations. Trim and `along` now measure from the rightmost point, as the format specifies. Earlier N4 builds measured from the top.
+- Review existing `circle` and `ellipse` animations. Trim and `along` now measure from the rightmost point, as the format specifies. Earlier Nothing builds measured from the top.
 
 ### Earlier changes
 
-- The project preflight command is now `n4 check`, renamed from `n4 validate`.
+- The project preflight subcommand was renamed from `validate` to `check`.
 - The native npm runtimes bundle an H.264/AAC MP4 export helper for macOS arm64, Linux x64 GNU, and Windows x64.
-- The `@nothing-sdk/n4` preview selects a native Windows x64 editor runtime alongside macOS arm64 and Linux x64 GNU.
+- The preview package selects a native Windows x64 editor runtime alongside macOS arm64 and Linux x64 GNU.
 - New `.timeline` files start with `#timeline 0.9`. Existing unversioned timelines open and retain their header when edited.
-- A timeline can declare its display name on the composition line. The opened timeline supplies the project name, and `n4 timeline rename` can update any timeline by path.
-- N4 builds from `n4/`. The CLI is at `target/debug/n4`, the example films are under `examples/`, and the Python package is under `python/`.
+- A timeline can declare its display name on the composition line. The opened timeline supplies the project name, and the `timeline rename` subcommand can update any timeline by path.
+- The native workspace grouped the CLI, example films and Python package together. See the [archive](../archive/cutover.md) for the original paths.
 - Editable scenes use the current NCF `.nothing` vocabulary. New projects, media drops, the native editor and Python share its source-preserving read and write path.
 - Named NCF 2D cameras support pan, zoom, roll and held cuts on the scene clock.
 - Launch the Electron editor with `just editor` to open, create, or resume a recent project. Pass a project path to open it directly.

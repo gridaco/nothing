@@ -2,12 +2,12 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { ExportDialogBridge } from './types.ts';
 
 const bridge: ExportDialogBridge = {
-  inspect: () => ipcRenderer.invoke('n4.export.inspect'),
-  startExport: (revision, renderPolicy) => ipcRenderer.invoke('n4.export.start', revision, renderPolicy),
-  exportStatus: () => ipcRenderer.invoke('n4.export.status'),
-  cancelExport: () => ipcRenderer.invoke('n4.export.cancel'),
-  addToMedia: () => ipcRenderer.invoke('n4.export.addToMedia'),
-  requestClose: () => ipcRenderer.invoke('n4.export.close'),
+  inspect: () => ipcRenderer.invoke('nothing.export.inspect'),
+  startExport: (revision, renderPolicy) => ipcRenderer.invoke('nothing.export.start', revision, renderPolicy),
+  exportStatus: () => ipcRenderer.invoke('nothing.export.status'),
+  cancelExport: () => ipcRenderer.invoke('nothing.export.cancel'),
+  addToMedia: () => ipcRenderer.invoke('nothing.export.addToMedia'),
+  requestClose: () => ipcRenderer.invoke('nothing.export.close'),
 };
 
 contextBridge.exposeInMainWorld('nothingExport', bridge);

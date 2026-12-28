@@ -67,4 +67,4 @@ publishes `docs/wg/` at `/docs/wg/` and the native film guide at `/docs/film`.
 [Link rules](./.agents/skills/links/SKILL.md)
 
 The [cutover plan](https://github.com/gridaco/nothing/issues/150) records
-the project boundaries and N4 import.
+the project boundaries and native engine import. The [cutover archive](./archive/cutover.md) pins the original records and migration instructions.

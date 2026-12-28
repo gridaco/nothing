@@ -3,7 +3,7 @@ from pathlib import Path
 from runpy import run_path
 
 source = Path(__file__)
-grid = run_path(str(source.with_name("N4GridSans.ttf.py")))
+grid = run_path(str(source.with_name("NothingGridSans.ttf.py")))
 # Original strokes following the Grid Sans pen grid. The intermediate
 # Hangul and kana have distinct outlines so tests can distinguish preedit
 # pictures from accepted syllables and converted kanji.
@@ -23,7 +23,7 @@ witnesses = {
 }
 grid["build"](
     grid["DRAWINGS"] | witnesses,
-    source.with_name("N4Ime.generated.ttf"),
-    "N4 IME Witness",
-    "N4ImeWitness",
+    source.with_name("NothingIme.generated.ttf"),
+    "Nothing IME Witness",
+    "NothingImeWitness",
 )

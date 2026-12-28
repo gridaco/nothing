@@ -1,12 +1,12 @@
 # Layer blending, source blur and RGB grading
 
-Choose the owner by identifying which pixels the operation reads. A blend combines a painted layer with the destination at its position in paint order. A source effect takes its owner's input and passes the result to the next source effect. A backdrop adjustment samples the picture already painted beneath it. Moving the same operation between these positions can change neighboring layers. XML examples (`b95c2ded:n4/format/spec/sequence-xml.md`) · [Backdrop contract](backdrop-blur-spike.md)
+Choose the owner by identifying which pixels the operation reads. A blend combines a painted layer with the destination at its position in paint order. A source effect takes its owner's input and passes the result to the next source effect. A backdrop adjustment samples the picture already painted beneath it. Moving the same operation between these positions can change neighboring layers. XML examples (`39af076a:format/spec/sequence-xml.md`) · [Backdrop contract](backdrop-blur-spike.md)
 
 ## Multiply on a layer
 
 Use `blend="multiply"` to make colored ink respond to the surface beneath it. Moving the ink across a changing picture recomputes the overlap. A child of a spatial parent sees the surrounding destination. An isolated group starts on transparency and can itself blend as one layer.
 
-The compositor resolves in linear light after source coverage. For premultiplied source and destination RGB `s,d` with alphas `a,b`, the result is `s*d + (1−b)*s + (1−a)*d` with alpha `a + (1−a)*b`. A destination copy covers the affected region. An overlapping mark sees previous marks. The regression exercises transparent destinations, partial coverage, paint order and shadow interaction. Blend shader (`c2b8bce08:runtime/engine/src/render/gpu/multiply.wgsl`) · Pixel tests (`b95c2ded:n4/engine/tests/multiply.rs`) · [W3C compositing](https://www.w3.org/TR/compositing-1/#blendingmultiply)
+The compositor resolves in linear light after source coverage. For premultiplied source and destination RGB `s,d` with alphas `a,b`, the result is `s*d + (1−b)*s + (1−a)*d` with alpha `a + (1−a)*b`. A destination copy covers the affected region. An overlapping mark sees previous marks. The regression exercises transparent destinations, partial coverage, paint order and shadow interaction. Blend shader (`c2b8bce08:runtime/engine/src/render/gpu/multiply.wgsl`) · Pixel tests (`39af076a:engine/tests/multiply.rs`) · [W3C compositing](https://www.w3.org/TR/compositing-1/#blendingmultiply)
 
 ## Blur on the source
 

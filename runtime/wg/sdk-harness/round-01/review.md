@@ -71,7 +71,7 @@ def cut(source_frames):
 frame number above a second binary pattern. Comparing decoded bodies found
 [30, 90) and [120, 165) in the 180 pictures. For the first cut the source
 spans were [0, 30), [90, 120), [165, 180). Restoring only [120, 165)
-produced [0, 30), [90, 180). N4 accepted both index files. We rendered
+produced [0, 30), [90, 180). Nothing accepted both index files. We rendered
 every frame with the release CLI in strict mode on Apple silicon
 and checked the visible clock and body in every output. Output 60 showed
 165 in the 75-frame cut and 120 in the 120-frame cut. The original movie's
@@ -144,7 +144,7 @@ assessment for every job.
   transparent image had bars 120, 80 and 160 pixels tall. We did not test
   readability with recipients.
 - Python 3.13 produced the J02 chart and J04 title with the Requests XML
-  fragments and plain input containers. Both passed native `n4 check`.
+  fragments and plain input containers. Both passed native `nothing check`.
   We did not verify recipient edits or visual parity. Small calculations
   and failure branches were exercised separately from the proposed APIs.
 - On a Mac, the Objects J14 encoding of ten

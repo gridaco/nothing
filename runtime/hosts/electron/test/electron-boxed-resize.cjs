@@ -8,7 +8,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 
 const project = mkdtempSync(join(tmpdir(), 'nothing-geometry-resize-'));
 const index = 'composition fps 24/1 size 320x240\n[0,36) V1 card.nothing\n';
-const source = `<scene width='320' height='240' frame-rate='24' background='#FFFFFFFF' xmlns:host='urn:n4:fixture'>
+const source = `<scene width='320' height='240' frame-rate='24' background='#FFFFFFFF' xmlns:host='urn:nothing:fixture'>
   <!-- Preserve host metadata and the authored time units. -->
   <shape translate-x='160' translate-y='116' rotate='90' host:label='Notice sign'>
     <rect width='40' height='40' anchor-u='.5' anchor-v='.5'>
@@ -34,7 +34,7 @@ let holdPicture;
 function interceptPicture(contents) {
   const register = contents.ipc.handle.bind(contents.ipc);
   contents.ipc.handle = (channel, handler) => {
-    if (channel !== 'n4.viewer.editorPreview') return register(channel, handler);
+    if (channel !== 'nothing.viewer.editorPreview') return register(channel, handler);
     register(channel, async (event, ...args) => {
       const picture = await handler(event, ...args);
       if (holdPicture && picture) {
@@ -61,7 +61,7 @@ async function verify(win) {
   const preview = role('preview');
   const hud = role('preview-hud');
   const mode = role('resize-mode');
-  const interval = `document.querySelector('.n4-resize-interval')`;
+  const interval = `document.querySelector('.nothing-resize-interval')`;
   const state = () => js("window.nothingViewer.editor({op:'getState'}).then(reply => reply.result)");
   const pixel = y => js(`[...${preview}.getContext('2d').getImageData(
     Math.floor(160 * ${preview}.width / 320), Math.floor(${y} * ${preview}.height / 240), 1, 1).data]`);
@@ -177,8 +177,12 @@ async function verify(win) {
     for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'Z', modifiers });
   };
   const meta = process.platform === 'darwin' ? 'meta' : 'control';
+  await waitFor(() => js(`Number(${preview}.dataset.revision) === ${before + 1}`), 'No committed picture');
   key([meta]);
   await waitFor(() => bytes() === source, 'One undo did not restore the source bytes');
+  // The autosave write can finish before the viewer has applied the new
+  // revision and re-enabled Redo.
+  await waitFor(() => js(`Number(${preview}.dataset.revision) === ${before + 2}`), 'No undo picture');
   key([meta, 'shift']);
   await waitFor(() => bytes() === edited, 'One redo did not restore the edit');
   console.log('Electron geometry resize rendered two held poses, pinned the opposite edge, saved a compound key edit, and restored source bytes through undo and redo.');

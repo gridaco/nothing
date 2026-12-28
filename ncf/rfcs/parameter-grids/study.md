@@ -2,7 +2,7 @@
 
 **Completed study for [RFC #198](https://github.com/gridaco/nothing/issues/198) · 2026-12-14.** The second edit survived a source-only handoff on a painted head and a folding map. The [decision](README.md#decision) keeps ordinary Level 1 and [defers implementation](README.md#when-to-resume).
 
-“SDK” in these results and the `sdk-*` filenames identifies the local Python experiment that generates and reopens the remapped recipe. The experiment ran independently of the N4 Python package.
+“SDK” in these results and the `sdk-*` filenames identifies the local Python experiment that generates and reopens the remapped recipe. The experiment ran independently of the Nothing Python package.
 
 [Reproduce the comparisons](#reproduce) · [Authoring brief](trial.md) · [Format doctrine](../../DOCTRINE.md#what-a-document-represents)
 
@@ -45,7 +45,7 @@ Bytes cover the complete generated XML at identical indentation, excluding media
 ## Comparing the results
 
 - **Original take.** Holding the new pitch input at zero in the SDK version reproduced all 96 frames of the original Arcade preview byte for byte. This checks the original turn and performance. The nine drawings are a 2D authoring study and give no anatomical accuracy guarantee.
-- [Coordinate checks](numeric.py) reproduced the four [dot](dot.nothing) positions before and after the edit. A proxy contour carries the cheek, ear and route points in local coordinates. An independent rational calculation checked 238 input combinations at each of six stages. The largest absolute error across the direct formula and both ordinary encodings in preview and N4 headless was under 1.14 × 10⁻¹³ local units (tolerance 10⁻⁹). Inputs include exact stops, clamped extremes, midpoints, ±10⁻⁶ beside the new breakpoints, host tracks and backward seeks. The cheek change (+8, −8) contributed (+2, −2) at the midpoint, also with an independent four-unit blink offset.
+- [Coordinate checks](numeric.py) reproduced the four [dot](dot.nothing) positions before and after the edit. A proxy contour carries the cheek, ear and route points in local coordinates. An independent rational calculation checked 238 input combinations at each of six stages. The largest absolute error across the direct formula and both ordinary encodings in preview and Nothing headless was under 1.14 × 10⁻¹³ local units (tolerance 10⁻⁹). Inputs include exact stops, clamped extremes, midpoints, ±10⁻⁶ beside the new breakpoints, host tracks and backward seeks. The cheek change (+8, −8) contributed (+2, −2) at the midpoint, also with an independent four-unit blink offset.
 - [Picture checks](pictures.py) sampled 35 states per subject per renderer at frame 0 with host overrides. The [direct interpreter](table.py) evaluates just the enclosing cell, then hands one constant target per owner to the painter while keeping the original texture grid. Its separate full Level 1 export was byte-identical to the ordinary recipe, so that duplicate was rendered once. The SDK, ordinary and directly evaluated versions matched exactly at all 140 subject, state and renderer combinations. Each comparison uses the same painter on both sides. Both renderers retained the other eight views after the corner edit. Insertion preserved both tested samples. The head expression check combines blink, mouth and jaw.
 - [Source checks](handoff.py) replaced all helper IDs, reversed declaration order, added an independent two-drive product using the same input axes and embedded a quoted `weight-at` example inside a host note. The SDK recovered the rectangle and changed only the intended number. The plain recipe's recognizer declined the extra pair of drives as ambiguous. Its graph lacks the SDK's two intermediate index mappings. A new product consuming a grid helper also stopped the SDK edit. The edited and unedited reordered files were checked in each painter at one third.
 
@@ -61,7 +61,7 @@ This is a study of complete, rectangular, two-input tables of points. The source
 
 ## Reproduce
 
-The run used the readers at `37f8dc5b`, Python 3.12 for the study and Pillow 10.4 with NumPy 1.26 for pixel comparisons on an Apple M2 Pro. Use Python 3.10 or later. Prepare the [preview](../../tools/ncf-preview/README.md#first-build) and [N4 prerequisites](../../../runtime/docs/tests.md#character-and-rig-motion). The native checks and the image comparison need a graphics device. No spatial SDK is required. Run from the repository root with a new output directory.
+The run used the readers at `37f8dc5b`, Python 3.12 for the study and Pillow 10.4 with NumPy 1.26 for pixel comparisons on an Apple M2 Pro. Use Python 3.10 or later. Prepare the [preview](../../tools/ncf-preview/README.md#first-build) and [Nothing prerequisites](../../../runtime/docs/tests.md#character-and-rig-motion). The native checks and the image comparison need a graphics device. No spatial SDK is required. Run from the repository root with a new output directory.
 
 ```sh
 (cd ncf && cargo build --locked --release -p ncf-preview)

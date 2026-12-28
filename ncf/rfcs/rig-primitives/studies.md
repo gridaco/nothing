@@ -30,7 +30,7 @@ keys beyond the last displayed frame. Wren is an original character
 traced from a generated concept, with additional drawn parts. Nothing
 dedicates its rights in Wren’s drawing, film and rendered frames to the
 public domain under [CC0 1.0](../../../runtime/LICENSES/CC0-1.0.txt). Both the
-standalone preview and N4 read the rigs directly. The preview embeds
+standalone preview and Nothing read the rigs directly. The preview embeds
 [shared fonts](../../tools/ncf-preview/README.md#first-build) when built.
 To see the foot plant, run these commands from the repository root.
 
@@ -54,7 +54,7 @@ for a bend, a straight leg and a fold.
 The first two films in [the comparison](https://github.com/gridaco/nothing/issues/195)
 stored the results of a script as keys. Films 03–04 moved the face to
 shape keys. Films 05–06 added bones and springs. For those four films a
-converter still expanded the rig to keys before N4 drew it.
+converter still expanded the rig to keys before Nothing drew it.
 
 The table counts bytes of scene text and all `key` elements in the
 original 288-frame shots. The bust includes the call interface. Linked
@@ -155,13 +155,13 @@ interactive state machines and live broadcasting are outside this work.
 
 ## What the playback checks establish
 
-The preview and [N4](../../../runtime/docs/tests.md#character-and-rig-motion)
+The preview and [Nothing](../../../runtime/docs/tests.md#character-and-rig-motion)
 share the [motion evaluator](../../shared/motion/README.md) and paint
 separately. The [conformance cases](../../conformance/README.md) use
 hand-derived points, colors and errors. Matching renders alone would
 miss a shared error. Mesh edges can differ between painters.
 
-In separate M4 Pro runs, N4 with Metal and GPU artwork took a median
+In separate M4 Pro runs, Nothing with Metal and GPU artwork took a median
 8.08 ms per warm frame for Arcade at 960 × 920 and 79 ms for the full
 pilot at 2520 × 2016. Both include readback and exclude PNG encoding.
 The larger rig exceeded the 33.3 ms budget for 30 fps. A long jump from
@@ -171,4 +171,4 @@ replay spring history. [Measurement method](../../../runtime/docs/performance.md
 The [standalone tracker](../../../bin/face-track/README.md) supplied
 recorded controls in a pilot trial. Live device capture and delivery to
 a running player remain unverified. Interactive rig editing and picking
-in N4 remain [separate work](../../TODO.md#animation).
+in Nothing remain [separate work](../../TODO.md#animation).

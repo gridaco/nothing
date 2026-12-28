@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { nativeExecutables, runtimeManifest } from './targets.mjs';
+import { checkNativeFiles, nativeExecutables, runtimeManifest } from './targets.mjs';
 import { verifyNative } from './verify-native.mjs';
 
 const cargoLockSha256 = hash('sha256', readFileSync(new URL('../../Cargo.lock', import.meta.url)));
@@ -50,6 +50,20 @@ function installation(t, target = 'linux-x64-gnu') {
 }
 
 for (const target of ['darwin-arm64', 'linux-x64-gnu', 'win32-x64']) {
+  test(`${target} tarball requires one descriptor and platform libraries in their expected locations`, t => {
+    const { closure, manifest } = installation(t, target);
+    const paths = closure.map(entry => entry.path);
+    const check = () => checkNativeFiles(paths, manifest.platform);
+    assert.throws(check, /Missing native manifest/);
+    paths.push('native/' + runtimeManifest);
+    check();
+    paths.push(closure.at(-1).path);
+    assert.throws(check, /Duplicate native runtime file/);
+    paths.pop();
+    paths.push(target === 'win32-x64' ? 'native/lib/extra.dll' : 'native/extra.dll');
+    assert.throws(check, /Unexpected native runtime file/);
+  });
+
   for (const name of nativeExecutables) {
     test(`${target} requires ${name} even when every remaining file is recorded`, t => {
       const { root, closure, verify } = installation(t, target);
@@ -75,21 +89,24 @@ for (const target of ['darwin-arm64', 'linux-x64-gnu', 'win32-x64']) {
 
 test('requires the candidate selector to prefer the canonical worker', t => {
   const { directory, runtime, verify } = installation(t);
-  runtime.executable = join(directory, 'n4-host');
+  runtime.executable = join(directory, 'other-host');
   assert.throws(verify, assert.AssertionError);
 });
 
-test('rejects a retired file even when it is recorded in the native inventory', t => {
-  const { directory, closure, verify } = installation(t);
-  for (const name of ['n4', 'n4-host', 'n4-runtime.json', 'ffmpeg-n4-export']) {
-    const file = join(directory, name);
-    writeFileSync(file, name);
-    closure.push({ path: 'native/' + name, architecture: 'x64', bytes: name.length, sha256: hash('sha256', name) });
-    assert.throws(verify, /Unexpected retired runtime file/);
-    closure.pop();
-    rmSync(file);
-  }
-});
+for (const target of ['darwin-arm64', 'linux-x64-gnu', 'win32-x64']) {
+  test(`${target} rejects extra programs and descriptors even when recorded in the native inventory`, t => {
+    const { directory, closure, verify } = installation(t, target);
+    const suffix = target === 'win32-x64' ? '.exe' : '';
+    for (const name of ['other' + suffix, 'other-host' + suffix, 'other-runtime.json', 'ffmpeg-other-export' + suffix]) {
+      const file = join(directory, name);
+      writeFileSync(file, name);
+      closure.push({ path: 'native/' + name, architecture: 'x64', bytes: name.length, sha256: hash('sha256', name) });
+      assert.throws(verify, /Unexpected native runtime file/);
+      closure.pop();
+      rmSync(file);
+    }
+  });
+}
 
 test('rejects mismatched build inputs and empty toolchain details', t => {
   const { build, verify } = installation(t);

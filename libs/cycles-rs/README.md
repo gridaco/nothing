@@ -20,6 +20,13 @@ cargo test --locked --features require-sdk
 CYCLES_RS_TEST_DEVICE=METAL cargo test --locked --features require-sdk --test bridge
 ```
 
+Bridge 3 uses `libcycles_rs.dylib`. When upgrading from a previous
+bridge, move the old `.local/cycles/` aside before provisioning. That
+directory also holds patched sources and CMake targets. Rebuild any
+consumer that linked the old library. The Rust interface is unchanged.
+The [Metal cache patch](patches/0003-publish-complete-metal-shader-caches.patch)
+publishes a device entry once its shader cache is ready for parallel sessions.
+
 The bundle lives under `.local/cycles/install/`. Use `CYCLES_RS_DIR` to select
 an already provisioned bundle built for this wrapper. Keep the bridge library,
 `lib/` dependencies, and `source/` kernel files together. Metal uses the kernel

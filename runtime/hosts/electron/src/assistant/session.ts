@@ -145,9 +145,14 @@ function missingSession(error: unknown, sessionId: string) {
     error.message.includes(`thread not found: ${sessionId}`);
 }
 
-const editorContextURI = 'n4-context://editor/comment';
+const editorContextURI = 'nothing-context://editor/comment';
 const editorContextTextPrefix = 'Nothing editor context captured with this comment\n';
-const savedEditorContextTextPrefix = 'N4 editor context captured with this comment\n';
+
+// Adapters store the emitting client's name in the envelope. Decode the
+// versioned payload on replay without rewriting the agent's transcript.
+const contextURI = /^[a-z][a-z0-9+.-]*-context:\/\/editor\/comment$/;
+const contextHeader = /^[A-Za-z][A-Za-z0-9.-]* editor context captured with this comment\n/;
+const contextWrapper = /^(?:(\S+)\s*)?<context ref="([^"]+)">\s*([\s\S]*?)\s*<\/context>$/;
 
 function promptContent(text: string, comment: EditorComment | undefined, attachments: AssistantFileReference[],
   capabilities: PromptCapabilities | undefined): ContentBlock[] {
@@ -167,10 +172,10 @@ function promptContent(text: string, comment: EditorComment | undefined, attachm
   return prompt;
 }
 
-function replayEditorContext(json: string): AssistantChatPart | undefined {
+function replayEditorContext(json: string, uri?: string): AssistantChatPart | undefined {
   try {
     const { context } = readEditorComment({ text: 'Editor context', context: JSON.parse(json) });
-    return { type: 'data', name: 'n4-editor-context', data: context };
+    return { type: 'data', name: 'nothing-editor-context', data: context, uri };
   } catch {
     return undefined;
   }
@@ -184,7 +189,7 @@ function replayAttachment(name: string, uri?: string | null): AssistantChatPart 
 
 function replayFileReference(uri: string): AssistantChatPart | undefined {
   const data = fileReferenceFromURI(uri);
-  if (data) return { type: 'data', name: 'n4-file-reference', data };
+  if (data) return { type: 'data', name: 'nothing-file-reference', data };
 }
 
 function replayPart(content: ContentBlock, role: AssistantChatMessage['role'], thought: boolean): AssistantChatPart | undefined {
@@ -192,10 +197,11 @@ function replayPart(content: ContentBlock, role: AssistantChatMessage['role'], t
     case 'text': {
       const { text } = content;
       if (role === 'user') {
-        const wrapped = /^(?:n4-context:\/\/editor\/comment\s*)?<context ref="n4-context:\/\/editor\/comment">\s*([\s\S]*?)\s*<\/context>\s*$/.exec(text.trim());
-        if (wrapped) return replayEditorContext(wrapped[1]) ?? { type: 'text', text };
-        const prefix = [editorContextTextPrefix, savedEditorContextTextPrefix].find(value => text.startsWith(value));
-        if (prefix) return replayEditorContext(text.slice(prefix.length)) ?? { type: 'text', text };
+        const wrapped = contextWrapper.exec(text.trim());
+        if (wrapped && contextURI.test(wrapped[2]) && (!wrapped[1] || wrapped[1] === wrapped[2]))
+          return replayEditorContext(wrapped[3], wrapped[2]) ?? { type: 'text', text };
+        const prefix = contextHeader.exec(text);
+        if (prefix) return replayEditorContext(text.slice(prefix[0].length)) ?? { type: 'text', text };
         // The bundled adapters can replay ACP resource links as text mentions.
         const file = /^\[@[\s\S]*\]\((file:\/\/[^)\r\n]+)\)$/.exec(text.trim());
         const attachment = file && replayFileReference(file[1]);
@@ -208,8 +214,8 @@ function replayPart(content: ContentBlock, role: AssistantChatMessage['role'], t
     case 'resource': {
       const { resource } = content;
       if ('text' in resource) {
-        if (role === 'user' && resource.uri === editorContextURI) {
-          const context = replayEditorContext(resource.text);
+        if (role === 'user' && contextURI.test(resource.uri)) {
+          const context = replayEditorContext(resource.text, resource.uri);
           if (context) return context;
         }
         return { type: 'text', text: resource.text };
@@ -226,7 +232,7 @@ function replayPart(content: ContentBlock, role: AssistantChatMessage['role'], t
   }
 }
 
-class SessionReplay {
+export class SessionReplay {
   private readonly messages: AssistantChatMessage[] = [];
   private readonly byId = new Map<string, AssistantChatMessage>();
   private readonly tools = new Map<string, AssistantChatTool>();
@@ -283,12 +289,17 @@ class SessionReplay {
       if (tool.status !== 'completed' && tool.status !== 'failed') tool.interrupted = true;
     // A few adapters replay the resource URI separately from its decoded block.
     for (const message of this.messages) {
-      if (message.role !== 'user' || !message.content.some(part => part.type === 'data' && part.name === 'n4-editor-context')) continue;
+      if (message.role !== 'user') continue;
+      const uris = message.content.flatMap(part =>
+        part.type === 'data' && part.name === 'nothing-editor-context' && part.uri ? [part.uri] : []);
+      if (!uris.length) continue;
       message.content = message.content.flatMap<AssistantChatPart>(part => {
         if (part.type !== 'text') return [part];
-        const marker = `\n${editorContextURI}`;
-        if (part.text.trim() === editorContextURI) return [];
-        if (part.text.endsWith(marker)) return [{ ...part, text: part.text.slice(0, -marker.length).trimEnd() }];
+        for (const uri of uris) {
+          if (part.text.trim() === uri) return [];
+          const marker = `\n${uri}`;
+          if (part.text.endsWith(marker)) return [{ ...part, text: part.text.slice(0, -marker.length).trimEnd() }];
+        }
         return [part];
       });
     }
@@ -315,7 +326,7 @@ export class AssistantSession {
       Writable.toWeb(child.stdin),
       Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
     );
-    const connection = client({ name: 'n4-viewer' })
+    const connection = client({ name: 'nothing-viewer' })
       .onNotification(methods.client.session.update, ({ params }) => this.update(child, params))
       .onRequest(methods.client.session.requestPermission, ({ params, signal }) => this.permission(child, params, signal))
       .connect(stream);
@@ -342,7 +353,7 @@ export class AssistantSession {
   private async initialize(running: RunningSession): Promise<AgentCapabilities | undefined> {
     const result = await running.connection.agent.request(methods.agent.initialize, {
       protocolVersion: PROTOCOL_VERSION,
-      clientInfo: { name: 'n4-viewer', title: 'Nothing', version: '0.0.0' },
+      clientInfo: { name: 'nothing-viewer', title: 'Nothing', version: '0.0.0' },
       clientCapabilities: {},
     });
     if (result.protocolVersion !== PROTOCOL_VERSION) throw new Error(`Unsupported ACP protocol version ${result.protocolVersion}.`);

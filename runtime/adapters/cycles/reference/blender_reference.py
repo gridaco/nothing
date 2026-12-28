@@ -30,7 +30,7 @@ args.out.mkdir(parents=True, exist_ok=True)
 
 
 def B(v):
-    """N4 is Y-up; Blender is Z-up. (x, y, z) -> (x, -z, y)."""
+    """Nothing is Y-up; Blender is Z-up. (x, y, z) -> (x, -z, y)."""
     return Vector((v[0], -v[2], v[1]))
 
 

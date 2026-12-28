@@ -102,7 +102,7 @@ is compelling. Do not expand this to transitions or all-track ripple.
 same 30 fps artwork twice. Which placements request exactly 11/12 s?
 Use an existing inspection snapshot, with no running editor.
 
-**Before** · From `n4/`, with the existing CLI on PATH. The same small
+**Before** · From `runtime/`, with the existing CLI on PATH. The same small
 walk also handles [Mist Cuts](jobs.md#j13-find-every-cut-that-shows-a-drawing).
 This control assumes well-formed, complete input.
 
@@ -112,7 +112,7 @@ import subprocess
 from fractions import Fraction
 
 report = json.loads(subprocess.check_output(
-    ["n4", "inspect", "examples/route-card"]
+    ["nothing", "inspect", "examples/route-card"]
 ))
 target, at = "route.nothing", Fraction(11, 12)
 tick = at * Fraction(*report["fps"])
@@ -169,7 +169,7 @@ expose three distinct jobs. Navigate, transform a time, restrict it to
 actual uses. Only the last two combined answer this question. Prefer
 sharing if a second author otherwise loses a path or rounds a match.
 If the question is simply “where is this asset placed?”, existing
-`n4 inspect PROJECT --placement PATH` supplies structural paths. No new
+`nothing inspect PROJECT --placement PATH` supplies structural paths. No new
 query is justified for that job. A project that cannot be inspected
 offline still needs a source of complete rows.
 

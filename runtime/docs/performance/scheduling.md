@@ -50,7 +50,7 @@ reports the peak process footprint and maximum resident set size separately.
 
 One historical release run on a 32 GB Apple M2 Pro MacBook Pro (Mac14,10,
 macOS 27.0) produced the following timings in milliseconds. The original
-device and revisions are [unverified](../../../performance/baselines/n4/viewer-idle-historical.toml).
+device and revisions are [unverified](../../../performance/baselines/runtime/viewer-idle-historical.toml).
 Use a fresh matched pair for regression decisions.
 
 | Workload | Shared instance p50 / p95 | Separate instances p50 / p95 |

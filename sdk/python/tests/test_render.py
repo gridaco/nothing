@@ -67,7 +67,7 @@ class RenderTests(unittest.TestCase):
         return subprocess.CompletedProcess(args, 0, stderr=b"")
 
     def test_one_strict_batch_retains_order_repeats_and_owned_bytes(self):
-        executable = Path("/path with spaces/n4")
+        executable = Path("/path with spaces/other-cli")
         with patch("subprocess.run", side_effect=self.deliver) as run:
             images = n.render(self.drawing, frames=[2, 0, 1, 2], executable=executable)
         run.assert_called_once()

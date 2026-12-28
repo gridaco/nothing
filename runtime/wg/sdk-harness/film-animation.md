@@ -149,7 +149,7 @@ source archive ran against the installed wheel outside the checkout.
 
 * **[Perfect toast](../../../sdk/python/examples/toast.py).** All three
   versions matched the six rows. Applying the same drawing code gave
-  byte-identical opening drawings for each legal take. N4 on Apple silicon
+  byte-identical opening drawings for each legal take. Nothing on Apple silicon
   with Georgia passed strict rendering of 110 ordered
   requests and 70 seeks. Each seek returned the same PNG. The title
   crop had nine distinct states across its eight-frame fade, held
@@ -231,7 +231,7 @@ how far the courier has traveled. Travel starts at 8.
 | South bridge at the same speed | 1440 | 20 | (520, 520) | 80 |
 
 The film sums straight segment lengths in local space. That calculation
-would be wrong for Bézier control points. N4 measures the rendered
+would be wrong for Bézier control points. Nothing measures the rendered
 contour for [trim](../../../ncf/spec/contour-trim.md#directed-contour-and-distance)
 and [attachment](../../../ncf/spec/attached-drawables.md#locators).
 The SDK exposes no path measurement service.
@@ -263,19 +263,19 @@ Draw a line 53 units to the right and 47 down. Run both tracks from
 0 to 1 over 100 frames. At frame 53 the stripe reached the bend while
 the flag still pointed right. Rounding the fraction to single precision
 before multiplying by the contour length put the flag just short of the
-turn. The [N4 resolver](../../engine/src/render/ncf/attach.rs) now wraps
+turn. The [Nothing resolver](../../engine/src/render/ncf/attach.rs) now wraps
 closed paths and multiplies by length before rounding the distance.
 The [raster tests](../../engine/src/render/ncf/attach.rs) check the nearest
 distinct distance before the turn, the turn itself and a position just
 before a closed seam after 1,048,576 laps. Both tests failed on the
-previous code. The fix requires rebuilding N4.
+previous code. The fix requires rebuilding Nothing.
 
 The release CLI on macOS with Metal turned the flag down at bends at
 50%, 53% and 60%. A fresh install of the private wheel reproduced the
 six editable projects byte for byte. All six strict exports matched the
 original RGBA hashes on the same build and machine. Each Python version
 from 3.11 through 3.15 passed 65 SDK checks, including ten native tests.
-The N4 checks passed with 77 format tests, 132 editor tests and 67
+The Nothing checks passed with 77 format tests, 132 editor tests and 67
 renderer tests in `render::ncf::tests`.
 
 ### Six decisions for contours
@@ -361,7 +361,7 @@ single view can change without touching the artwork.
 
 All six strict exports reproduced from the extracted kit on the same
 Mac. Each Python version from 3.11 to 3.15 passed
-79 SDK checks including 14 native tests. N4 passed 77 format, 132
+79 SDK checks including 14 native tests. Nothing passed 77 format, 132
 editor and 67 renderer tests. The trial addresses 2D framing. Optical
 focus, motion blur and artist usability remain untested here.
 
@@ -455,7 +455,7 @@ Edit a nested drawing by opening the child separately.
 | --- | --- |
 | Without it | Timeline rows suffice for adjacent cuts. Hand-authored sequences also work for overlays. A recut requires coordinating source windows, coverage and opacity. |
 | Ship | Trial [`nothing.edit`](../../../sdk/python/README.md#layer-editable-shots-experimental) internally for timed drawings at a common frame rate. Keep the slide, inset layout and match cut in examples. |
-| Layer | [P06](../ring-1.md#p06) maps time. [P02](../ring-1.md#p02) supplies placement tracks. The editorial library checks spare frames. N4 paints the result using existing NCF semantics. |
+| Layer | [P06](../ring-1.md#p06) maps time. [P02](../ring-1.md#p02) supplies placement tracks. The editorial library checks spare frames. Nothing paints the result using existing NCF semantics. |
 | Name | `Shot` names reusable material. `Composition.place` returns one use. `dissolve` takes two uses because each cut has its own available handles. `scene.cut` still switches cameras within one drawing. |
 | Ergonomics | A coding agent using the installed guide made a 72-frame film with an eight-frame dissolve at 32. Only frames 29–35 changed. With three incoming spare frames, refusal preserved both the hard cut and a previously tried six-frame ramp. Method help now states the half-length rule. |
 | Redesign | Keeping the timeline separate cost the reader an extra step. Revisit a shared writer if a second project needs the same agreement on tracks, markers and duration. Revisit blending when partially transparent moving shots must preserve coverage. |
@@ -463,7 +463,7 @@ Edit a nested drawing by opening the child separately.
 The extracted kit rebuilt all six projects byte for byte. The six
 strict exports reproduced their frame hashes on Apple silicon.
 Python 3.11 through 3.15 each passed 94 SDK checks including 17 native
-tests. N4 passed 77 format, 132 editor and 67 renderer tests.
+tests. Nothing passed 77 format, 132 editor and 67 renderer tests.
 The trial covers picture editing with frozen drawings. It leaves
 mixed rates, imported movies and audio transitions open.
 
@@ -528,7 +528,7 @@ and five repeated seeks. At a constant size the timed groups suffice.
 One value track keeps the design in one place and gives the recipient
 one address for a copy change. In [Night Express](../../../sdk/python/examples/express.py)
 the size track continues through all three names. Patching the second
-key in N4 produced the exact bytes of the alternate Python take.
+key in Nothing produced the exact bytes of the alternate Python take.
 
 [The native test](../../../sdk/python/examples/test_native.py) also changes
 only the number in “Gate 8 open”. The old copy at 11½ and the new
@@ -579,7 +579,7 @@ membership as well as [all four cue intervals](../../../sdk/python/examples/test
 | --- | --- |
 | Without it | Timed groups can swap complete labels. Repeating a prefix and suffix across labels complicates edits. Separate shapes also risk losing shaping across boundaries. |
 | Ship | Trial [held copy and animated size](../../../sdk/python/README.md#change-a-word-in-place-experimental) on text and spans. Retain the existing caption recipes. Keep emphasis, entrance and pause choices local. |
-| Layer | [P02](../ring-1.md#p02) supplies the tracks. [NCF text](../../../ncf/spec/text.md) defines ownership and inheritance. N4 lays out the sampled result. |
+| Layer | [P02](../ring-1.md#p02) supplies the tracks. [NCF text](../../../ncf/spec/text.md) defines ownership and inheritance. Nothing lays out the sampled result. |
 | Name | `value.hold` changes the literal string. `size.linear` and `size.hold` take absolute font sizes. `fill` on the span controls ink. The track's `fill="freeze"` controls the last key. |
 | Ergonomics | Use a single leaf for replacement. Once the line holds spans, key the changing span. A group owns the shared exit. Use two keys for a permanent switch and keep separators in the supplied copy. |
 | Redesign | Preserve the existing property rules. Revisit single-key switches across all discrete properties if authors repeatedly miss the opening key. Revisit selectors when an actual job needs a shaped range that authors cannot choose themselves. |
@@ -587,7 +587,7 @@ membership as well as [all four cue intervals](../../../sdk/python/examples/test
 All 576 strict frames were compared in pairs. Each project rebuilt
 byte for byte from the extracted kit and reproduced its export hashes
 on Apple silicon. Python 3.11 through 3.15 each passed 107
-checks including 20 native cases. N4 passed 77 format, 132 editor,
+checks including 20 native cases. Nothing passed 77 format, 132 editor,
 67 renderer and two additional text tests. Host fonts and scripted
 captions limit the evidence to these inputs. No speech alignment,
 automatic pagination or cross-platform font match was tested.
@@ -662,7 +662,7 @@ left 11 clear columns. The [earlier editor probe](five-edits.md#text-measurement
 can read an advance with spaces. Width alone cannot recover positions
 or tell an author whether the two letters in a ligature can come apart.
 
-The optional [N4 query](../../cli/README.md#measure-one-line-experimental)
+The optional [Nothing query](../../cli/README.md#measure-one-line-experimental)
 shapes one line and checks each piece on its own. The [native tests](../../engine/src/render/ncf/text/measure.rs)
 compare glyphs, scales and positions with the painter and reject a
 contextual substitution. Both Python groupings matched the whole
@@ -713,7 +713,7 @@ the author. BLOOM narrows the stamp letters to keep their serifs apart.
 | --- | --- |
 | Without it | Keep one text node for an intact word. Hand-tune individual positions for a fixed mark. A copy change then needs another spacing pass. |
 | Ship | Keep [measure, draw and follow](../../../sdk/python/README.md#move-the-letters-experimental) experimental. Withdraw the split for any face that fails the native comparison. |
-| Layer | N4 owns shaping and reports advances. Python constructs groups or attaches them to existing contours. The film owns the spring, fit and flower positions. A second reader independently chose Measurement and Evaluator, Construction and Library, Attachment and Library. |
+| Layer | Nothing owns shaping and reports advances. Python constructs groups or attaches them to existing contours. The film owns the spring, fit and flower positions. A second reader independently chose Measurement and Evaluator, Construction and Library, Attachment and Library. |
 | Name | A fresh coding agent first looked for `text.on_path(circle)`. The installed guide led it to `measure(...).follow(...)`. The guide already used this rename, so unaided discovery remains open. |
 | Ergonomics | The agent kept the arc and timing on the first attempt. Drawing the circle took four cubic segments. In BLOOM a constant baseline offset took two identical keys. Check both costs in another production. |
 | Redesign | Keep the four core exports and the file format. A new spelling or face requires measuring again. Live reflow of movable parts, mixed fonts, other scripts and line breaking remain open. |
@@ -724,7 +724,7 @@ Frames 131 through 280 matched across edits, including the full
 channel step at 25 pixels through the additional sequence. Rebuilding
 from the extracted kit reproduced both projects and export hashes.
 Python 3.11 through 3.15 each passed 120 checks, including 23 native
-cases. N4 passed 77 format, 132 editor, 67 renderer and four text tests.
+cases. Nothing passed 77 format, 132 editor, 67 renderer and four text tests.
 
 ## Character performance
 
@@ -757,7 +757,7 @@ up the current child address by action name and the two expected
 frame starts in source order. It refuses a changed schedule or another
 time spelling. It cannot identify a replacement that reuses both
 the name and the starts. Leave revision checking and writing with
-`n4.Project`. On dev8, the recipe reproduced the intended dev7 edits
+`nothing.editor.Project`. On dev8, the recipe reproduced the intended dev7 edits
 byte for byte on both inputs. The timeline still says “Second wave
 begins” at 184. Moving that marker would require a separate decision.
 
@@ -839,7 +839,7 @@ without having to check neighboring plays after every timing change?
 | Without it | Expanded keys work on a fixed grid. A regenerated drawing has to carry the schedule in Python. For a received file a guarded source patch suffices. |
 | Ship | Trial reusable actions for group tracks and delays on a placed copy. Keep the two-play selector local. A library of expressions, rigs, fades and state machines remains outside this trial. |
 | Layer | Python writes the existing NCF declarations. A second reviewer classified play scheduling as Placement with shared track bindings and the copy delay as Timing. They chose Library and Project for the construction and directing choices. The register assigns Format to both persisted promises because another reader must reproduce them. |
-| Name | Keep the NCF words `action` and `play`. The reader found “gesture” in the starter and the placement delay in the installed guide. Prior exposure to N4 terminology limits this discovery result. |
+| Name | Keep the NCF words `action` and `play`. The reader found “gesture” in the starter and the placement delay in the installed guide. Prior exposure to Nothing terminology limits this discovery result. |
 | Ergonomics | A play handle identifies one start. A placement names the action on its frozen source. The robot author rebuilt the shot and composition after editing a frozen source. Try a longer edit before deciding whether replacement needs support. |
 | Redesign | Ordinary property tracks, the four core exports, the editor and native evaluation stay intact. Each group property still accepts one track. A second independent performance on the same property would reopen that limit. |
 
@@ -850,7 +850,7 @@ gesture by giving each play its own placement window.
 
 The extracted kit rebuilt all three projects and reproduced their
 export hashes on Apple silicon. Python 3.11 through 3.15
-each passed 132 checks, including 26 native cases. N4 passed 77 format,
+each passed 132 checks, including 26 native cases. Nothing passed 77 format,
 132 editor, 67 renderer and four text tests. The authoring trial and
 pixel checks leave artist usability open.
 
@@ -1010,7 +1010,7 @@ The [consumer checks](../../../sdk/python/examples/test_recipes.py) and
 the installed wheel. Each Python from 3.11 through 3.15 passed 145
 checks including 28 native cases. The extracted kit rebuilt both
 projects identically and reproduced both export hashes on Apple silicon.
-The N4 format and editor suites passed 77 and 132
+The Nothing format and editor suites passed 77 and 132
 checks respectively.
 
 ## Compositing and mattes
@@ -1125,7 +1125,7 @@ continuous weight. An arbitrary brightness threshold remains untested.
 The installed wheel passed 159 checks including 32 native cases on
 each Python from 3.11 through 3.15. An offline install from the
 extracted kit recreated all five folders byte for byte and reproduced
-the five 144-frame RGBA hashes on Apple silicon. The N4 format
+the five 144-frame RGBA hashes on Apple silicon. The Nothing format
 and editor suites passed 77 and 132 checks respectively.
 
 ## Stable procedural variation
@@ -1153,7 +1153,7 @@ The number travels with the paper through insertions and cuts. Using
 the current list index would renumber the cast. Reject duplicates before
 a dictionary can silently replace one. The drawing pass puts the heart
 on top, samples each path every two frames and writes ordinary NCF keys.
-N4 interpolates between them. Seeking never consumes another random draw.
+Nothing interpolates between them. Seeking never consumes another random draw.
 
 | Change at seed 55 | Existing flights changed out of 56 |
 | --- | ---: |
@@ -1245,7 +1245,7 @@ all 96 frames. Each additional comparison covered 16 distinct frames.
 | --- | --- |
 | Without it | Ordinary Python binds choices to stable names and writes resolved keys. A single shared seed is sufficient for a rerun of an unchanged script. |
 | Ship | Keep the [birthday example](../../../sdk/python/examples/surprise.py). A common random helper would still leave authors responsible for identity, paint order and preserving an earlier take. |
-| Layer | The [Ring 4](rings.md) producer chooses what can vary. The SDK authors editable properties. N4 samples them. No new primitive earned a place. |
+| Layer | The [Ring 4](rings.md) producer chooses what can vary. The SDK authors editable properties. Nothing samples them. No new primitive earned a place. |
 | Name | Keep `flights`, `take` and `tint` in their films. A global `seed` gives no indication of which earlier choices will change. |
 | Ergonomics | Use per-piece plans for a new burst. Extend a saved plan for a revision. Split timing from color only when the brief calls for independent changes. |
 | Redesign | Leave the existing animation calls alone. Reopen if independent producers need to exchange persistent identities or carry choices across a change of generator. |

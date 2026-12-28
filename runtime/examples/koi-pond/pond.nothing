@@ -1,4 +1,4 @@
-<scene width="1920" height="1080" frame-rate="24" background="#EFE5D0FF" xmlns:label="urn:n4:example-label">
+<scene width="1920" height="1080" frame-rate="24" background="#EFE5D0FF" xmlns:label="urn:nothing:example-label">
   <!-- Warm paper, its tone gathered toward the edges. -->
   <shape label:name="Paper">
     <rect anchor-u="0" anchor-v="0" width="1920" height="1080"/>

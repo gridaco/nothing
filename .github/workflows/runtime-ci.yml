@@ -67,7 +67,7 @@ on:
       - "ncf/shared/image/**"
       - "ncf/shared/xml.rs"
       - "third_party/externals/fixtures"
-      - ".github/workflows/n4-ci.yml"
+      - ".github/workflows/runtime-ci.yml"
   pull_request:
     paths:
       - ".gitattributes"
@@ -133,7 +133,7 @@ on:
       - "ncf/shared/image/**"
       - "ncf/shared/xml.rs"
       - "third_party/externals/fixtures"
-      - ".github/workflows/n4-ci.yml"
+      - ".github/workflows/runtime-ci.yml"
   workflow_dispatch:
     inputs:
       windows_native:
@@ -331,7 +331,7 @@ jobs:
           test ! -e engine/examples/verify_frames.rs
           test ! -e engine/examples/verify_frames.inc
           trap 'rm -f engine/examples/verify_frames.rs engine/examples/verify_frames.inc' EXIT
-          PYTHONPATH=performance python3 -B -c 'from pathlib import Path; from build_pair import install_probe; install_probe(Path("."), "runtime")'
+          PYTHONPATH=performance python3 -B -c 'from pathlib import Path; from build_pair import install_probe; install_probe(Path("."))'
           cargo build --locked -p nothing-engine --features device-probe,native-decode --example verify_frames
       - name: Check for a Metal device
         if: runner.os == 'macOS'
@@ -482,6 +482,7 @@ jobs:
           cargo fmt --all --check
           git -C .. submodule update --init --checkout third_party/externals/fixtures
           python3 tools/check-assets.py
+          python3 -B -m unittest discover -s format/migrations
       - name: Check qualification protocols without device timings
         run: |
           rustfmt --edition 2024 --check performance/verify_frames.rs
@@ -520,7 +521,7 @@ jobs:
           .venv/bin/python -IB -m unittest discover -s tools/release
           .venv/bin/python -m pip install --no-deps uv==0.14.0
           .venv/bin/uv build --out-dir "$RUNNER_TEMP/libnothing-dist" ../sdk/python
-          .venv/bin/python -IB tools/release/check_libnothing.py --after v0.9.9 "$RUNNER_TEMP/libnothing-dist"
+          .venv/bin/python -IB tools/release/check_libnothing.py --after v0.9.10 "$RUNNER_TEMP/libnothing-dist"
           .venv/bin/python -m pip install --no-index --no-deps "$RUNNER_TEMP/libnothing-dist/"*.whl
           .venv/bin/python -I -B -m unittest discover -s ../sdk/python/tests
           .venv/bin/python -I -B -m unittest discover -s ../sdk/python/examples -p test_distribution.py

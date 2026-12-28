@@ -9,7 +9,7 @@ import type { ExportStatus } from '../src/client/types.ts';
 import { ViewerExport, type ChooseExportDestination, type ChooseExportPath } from '../src/electron/export.ts';
 
 async function fixture(t: TestContext, name: string, choose: ChooseExportDestination | ChooseExportPath) {
-  const directory = await mkdtemp(join(tmpdir(), 'n4-export-test-'));
+  const directory = await mkdtemp(join(tmpdir(), 'nothing-export-test-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const destination = join(directory, 'Film.mp4');
   const exporter = new ViewerExport(async suggestedName => {

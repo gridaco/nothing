@@ -1,7 +1,7 @@
 # Character rig and motion · Ratification review
 
 **Ratified for Level 1 on 14 December 2026.** The format owner replied
-**GO** to the complete recommendation for [candidate `6dcf5ef771a3`](approved.json)
+**GO** to the complete recommendation for [candidate `6dcf5ef771a3`](#approved-manifest)
 on base `8bfb682c`. The decision adopts 1B, 2, 3 and 4 below.
 [Character performances](../../../spec/performances.md) is the twelfth
 chapter of [character and rig motion](../../../spec/README.md#character-and-rig-motion).
@@ -68,21 +68,21 @@ another author can repeat the edit. The owner chose the version with explicit fa
 | Reader or test | Result |
 | --- | --- |
 | Standalone preview | 101 existing scenes with 1,780 expectations and [four performance cases](../../../conformance/README.md#performances) with 103 more passed. |
-| N4 headless CPU, GPU artwork on Metal, CPU artwork on Metal | Each passed all 105 scenes and 1,883 expectations. |
-| Interruption against independently keyed controls | 60 preview PNG pairs plus eight fresh subframe seeks matched. N4 matched 160 transform probes. All 512 native RGBA frame pairs matched before compression, including both starts. Each A/B pair differed only at local frames 0–3 and 9–11. |
+| Nothing headless CPU, GPU artwork on Metal, CPU artwork on Metal | Each passed all 105 scenes and 1,883 expectations. |
+| Interruption against independently keyed controls | 60 preview PNG pairs plus eight fresh subframe seeks matched. Nothing matched 160 transform probes. All 512 native RGBA frame pairs matched before compression, including both starts. Each A/B pair differed only at local frames 0–3 and 9–11. |
 | Helper controls | 204 Wren poses, 96 double-pointer frames and two reverse seeks passed. The missed landing differed only at 241–248, the stale shadow at 22–41. The fixed arrow differed on all 45 frames. |
-| Regression and delivery | 230 NCF workspace tests, 76 N4 format tests, 13 selected engine tests and 10 native snapshot tests passed. Both readers painted all 27 scenes after fresh extraction. A second native render matched all 2,007 source frames from the first assembly. |
+| Regression and delivery | 230 NCF workspace tests, 76 Nothing format tests, 13 selected engine tests and 10 native snapshot tests passed. Both readers painted all 27 scenes after fresh extraction. A second native render matched all 2,007 source frames from the first assembly. |
 
 The readers share motion math. Independent evidence includes hand-derived
 [bar positions](../../../conformance/performances/04-interruption.expect),
 an authored arm pose sheet, independent spline sampling, a two-link
 triangle solution, pointer direction and contact probes. Pixel equality
-is checked within a painter. The preview and N4 use different edge coverage.
+is checked within a painter. The preview and Nothing use different edge coverage.
 
 The [reader tests](../../../shared/motion/tests/performance.rs) cover
 overlaps, equal starts, fractional contributions, camera and sound
 exclusion, a sprung target, XML formatting and an inline IK whose
-clock could otherwise escape its sequence. [N4's project tests](../../../../runtime/engine/tests/rig_drafts.rs)
+clock could otherwise escape its sequence. [Nothing's project tests](../../../../runtime/engine/tests/rig_drafts.rs)
 exercise prior snapshots, undo, duration and the real final frame of
 a 15-frame project. The review scenes are silent.
 
@@ -128,14 +128,14 @@ file semantics.
 
 The four cases moved into the [Level 1 performance suite](../../../conformance/README.md#performances).
 The nine input and expectation files, 27 editable scenes and 30 bundled
-images have the same hashes as the [approved inputs](approved.json).
+images have the same hashes as the [approved inputs](#approved-manifest).
 Only the bundle's readme changed to describe Level 1. Both readers painted
 all 27 extracted scenes. A fresh native render reproduced all 2,007
 uncompressed review frames byte for byte.
 
-- The preview and N4 headless CPU, CPU artwork on Metal and GPU artwork
+- The preview and Nothing headless CPU, CPU artwork on Metal and GPU artwork
   on Metal each passed 1,883 expectations in 105 cases.
-- The promoted build passed 231 NCF tests, 77 N4 format tests, 14 selected
+- The promoted build passed 231 NCF tests, 77 Nothing format tests, 14 selected
   engine tests and 10 native snapshot tests. The additional checks cover
   older documents whose host metadata now shares a performance spelling.
 - Five new reference articles share three [editable examples](../../../examples/performances/).
@@ -177,8 +177,29 @@ verifies the extracted sources. [The page builder](page.py) writes
 `manifest.json` with the base commit, fixture revision, changed reader
 and conformance source hashes, each bundled file hash and final media hashes.
 The short candidate ID identifies source and scene contents on that base.
-The original experiment was reviewed on a working tree. The [approved manifest](approved.json) preserves the original hashes,
-including the old case paths. To check out the original base after the
+
+## Approved manifest
+
+The candidate ID includes the original source paths. Retrieve the exact
+manifest from the [pinned checkout](../../../../archive/cutover.md) before
+checking the scene, fixture or output hashes. From the repository root run
+
+```sh
+python3 - <<'PYTHON'
+import hashlib, json, subprocess
+before = "81334ab59baf9a8e88e0573a88c667585d92afee"
+data = subprocess.check_output(["git", "show", before + ":ncf/rfcs/rig-primitives/review/approved.json"])
+assert hashlib.sha256(data).hexdigest() == "caf847113e3dfbcef786e17c9be6ddebe9f19e5425d14866438a620acc75c6e9"
+manifest = json.loads(data)
+candidate = manifest.pop("candidate")
+manifest.pop("outputs")
+assert hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest() == candidate
+print(candidate)
+PYTHON
+```
+
+The original experiment was reviewed on a working tree.
+To check out the original base after the
 branch timestamp adjustment, use `b84d24a3`. It has the same Git tree
 (`3ab77fba762aef1f32150b10ce1924a3a11f0807`) as `8bfb682c`.
 The four cases and referenced source moved

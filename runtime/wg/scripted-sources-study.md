@@ -148,17 +148,17 @@ select frames from variable-rate media.
 Blender 5.3 rendered ten silent test pictures numbered 1001–1010.
 FFmpeg 9.0.1 encoded 160 × 96 H.264 video at 30 fps. The trial ran
 on a Mac with Apple silicon at `a2757198`.
-These tests used existing local N4 binaries without rebuilding them.
+These tests used existing local Nothing binaries without rebuilding them.
 
 The [two placements](rfcs/0015-scripted-sources.md#the-timed-source-contract)
 reference a `shot.nothing` containing a single sequence beginning at
 zero with duration `1/3s` and source start `0s`. The first take was a
-flat-color NCF slate. This test uses the existing alpha's `n4` import.
+flat-color NCF slate. This test is shown with the current editor import.
 For the [current package](../../sdk/README.md), change the import to
 `from nothing.editor import Project`.
 
 ```python
-from n4 import Project
+from nothing.editor import Project
 
 shot = Project.open("film").scene("shot.nothing")
 shot.set_attribute([0], "href", "takes/C.mp4")
@@ -177,7 +177,7 @@ shot.write()
   Metal. All ten direct PNGs were distinct. The 12 timeline PNGs matched
   direct indices **0, 1, 2, 3, 5, 6, 2, 3, 5, 6, 7, 8** byte for byte.
   Requests **11, 2, 6, 0, 5, 9, 2** all matched their forward counterparts.
-  The reference is the same encoded movie sampled directly by N4.
+  The reference is the same encoded movie sampled directly by Nothing.
 
 This verifies placement mapping and offline seeking for one movie.
 It does not demonstrate a generator cache, interruption recovery, a live
@@ -206,13 +206,13 @@ An offline builder must import without the CLI or POSIX-only dependencies.
 The editor studied here imported `fcntl` at module load. The
 [checked writer](../../sdk/python/src/nothing/editor.py) now loads it on save. Keep
 native evaluation available as a separate capability. A Blender script
-can then emit a draft using its own interpreter while N4 performs the
+can then emit a draft using its own interpreter while Nothing performs the
 checked project operation in a separate process.
 
 The useful comparison is [where other Python tools put native work](research/video-editor/scripted-graphics-precedents.md#python-and-native-code).
 OpenTimelineIO exposes native objects directly. Pydantic gives authors
 Python definitions and sends a description to a native validator.
-N4 already has two useful descriptions to exchange, scene text and
+Nothing already has two useful descriptions to exchange, scene text and
 timed source requests. The first trial needs neither a Python wrapper
 for every renderer object nor an interpreter inside the editor.
 

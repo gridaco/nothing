@@ -148,7 +148,7 @@ the native catalog independently on an unchanged folder.
 
 ## What ran
 
-CPython 3.13.11, the unchanged dev20 wheel, release N4 on Apple silicon,
+CPython 3.13.11, the unchanged dev20 wheel, release Nothing on Apple silicon,
 Avenir Next, Pillow 13 and FFmpeg. Nine experiment tests,
 246 existing SDK tests and three editor cases passed. All six deliveries
 reopened. Four sound editions each

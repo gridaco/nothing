@@ -21,7 +21,7 @@ VARIANTS = ("stale", "rebound", "reference", "stripped", "shared", "second", "se
 
 
 def render(reader, source, order, dest):
-    if reader == "n4":
+    if reader == "nothing":
         subprocess.run([CLI, "render", source,
                         "--strict", "--frames", ",".join(map(str, order)),
                         "--out", dest], check=True)
@@ -126,7 +126,7 @@ def sheet(path, painter, examples):
 
 def compare(root, frames):
     report = {}
-    for reader in ("n4", "preview"):
+    for reader in ("nothing", "preview"):
         examples = {}
         for case, order in frames.items():
             folder = root / "images" / reader / case
@@ -140,8 +140,8 @@ def compare(root, frames):
             i = max(range(len(rows)),
                     key=lambda j: rows[j]["stale_vs_reference"]["changed_pixels"])
             examples[case] = ([rgba(files[k][i]) for k in VARIANTS[:3]], rows[i])
-        painter = "Nothing strict   /   " + device if reader == "n4" else "NCF standalone preview"
-        sheet(root / ("contact.png" if reader == "n4" else "preview.png"), painter, examples)
+        painter = "Nothing strict   /   " + device if reader == "nothing" else "NCF standalone preview"
+        sheet(root / ("contact.png" if reader == "nothing" else "preview.png"), painter, examples)
     (root / "pictures.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return report
 

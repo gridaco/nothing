@@ -68,7 +68,7 @@ export async function openHome(
     if (!selection.canceled && !home.isDestroyed()) await openProject(selection.filePaths[0], home, intent);
   }
 
-  contents.ipc.handle('n4.home.recent', async event => {
+  contents.ipc.handle('nothing.home.recent', async event => {
     checkOrigin(event);
     return (await recent.list(executable)).map(project => {
       let id = recentIds.get(project.path);
@@ -86,26 +86,26 @@ export async function openHome(
     return project;
   }
 
-  contents.ipc.handle('n4.home.open', event => choose(event, () => pick('open')));
-  contents.ipc.handle('n4.home.create', event => choose(event, () => pick('create')));
-  contents.ipc.handle('n4.home.openRecent', (event, id: unknown) => choose(event, async () => {
+  contents.ipc.handle('nothing.home.open', event => choose(event, () => pick('open')));
+  contents.ipc.handle('nothing.home.create', event => choose(event, () => pick('create')));
+  contents.ipc.handle('nothing.home.openRecent', (event, id: unknown) => choose(event, async () => {
     await openProject(recentPath(id), home, 'recent');
   }));
-  contents.ipc.handle('n4.home.preview.open', (event, id: string) => {
+  contents.ipc.handle('nothing.home.preview.open', (event, id: string) => {
     checkOrigin(event);
     return renderFailureReply(async () => {
       const path = recentPath(id);
       return opening ? 0 : previews.open(id, path);
     });
   });
-  contents.ipc.handle('n4.home.preview.frame', (event, id: unknown, tick: unknown) => {
+  contents.ipc.handle('nothing.home.preview.frame', (event, id: unknown, tick: unknown) => {
     checkOrigin(event);
     if (typeof id !== 'string' || typeof tick !== 'number' || !Number.isSafeInteger(tick) ||
         tick < 0 || tick > 0xffffffff) throw new Error('Invalid cover frame request');
     if (opening) return null;
     return renderFailureReply(() => previews.frame(id, tick));
   });
-  contents.ipc.handle('n4.home.preview.cancel', (event, id: unknown) => {
+  contents.ipc.handle('nothing.home.preview.cancel', (event, id: unknown) => {
     checkOrigin(event);
     if (typeof id !== 'string') throw new Error('Invalid cover cancellation');
     return previews.cancel(id);

@@ -5,6 +5,10 @@ Use a common group or warp for motion the artwork shares. Use an explicit
 SDK rebind when artists can redraw either surface independently. Keep
 Level 1 unchanged. The experiment found no need for a live constraint.
 
+The reader recognizes `urn:nothing:mesh-point:1`. For a saved binding
+from an earlier trial, [convert a copy](../../../../runtime/format/migrations/ncf.md#private-scene-extensions)
+before calling `bindings` or `rebind`.
+
 A ticket has a hole over a harbor. Panning the map moves both together.
 Folding the paper moves the harbor within its triangle. Flexing the ticket
 moves the hole within a different triangle. A shared group leaves the two
@@ -170,15 +174,15 @@ local units. Pixel comparisons required exact RGBA for both public cases.
 - **Pictures.** Seven versions × (6 triangle requests + 8 map requests)
   gave 98 samples per reader. The shared group matched the stale attachment.
   Both repairs matched their respective references. Removing metadata left
-  pixels unchanged. The N4 batch repeated and reversed seeks. The preview
+  pixels unchanged. The Nothing batch repeated and reversed seeks. The preview
   ran separate requests in the same order. Peak stale differences were
-  9 triangle pixels and 13,839 map pixels in N4, 15 and 13,837 in preview.
+  9 triangle pixels and 13,839 map pixels in Nothing, 15 and 13,837 in preview.
 - **Additional character check.** On a private copy of the [original
   handoff](https://github.com/gridaco/nothing/issues/200), the new helper
   preserved the slider, shadow and independent swing edit. The peak local
   error fell from 1.805555 at frame 156 over 240 frames and 2.407407 over
   64 additional poses to below 10⁻⁶ in both sets. Against the independently
-  adjusted mesh reference, 42 strict N4 requests across three versions
+  adjusted mesh reference, 42 strict Nothing requests across three versions
   produced exact agreement after repair. Fifteen standalone diagnostic
   requests across three versions gave at most 1/255 difference in a channel
   and seven changed pixels per repaired frame. These additional samples

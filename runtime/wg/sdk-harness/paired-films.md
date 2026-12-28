@@ -72,7 +72,7 @@ handles, swapped identical camera tracks and clearing all three windows.
   `main.nothing` files differed only by a trailing `.0` on 128 integer
   camera key values each. No tolerance, reordering or whitespace removal
   was needed.
-- **Native checks.** N4 checked all 16 deliveries and inspected the 12
+- **Native checks.** Nothing checked all 16 deliveries and inspected the 12
   project copies with input checking enabled. The guarded take and
   overlapping track probes were checked structurally.
 - **Pictures.** The extended run made 1,136 strict frame requests.
@@ -92,7 +92,7 @@ handles, swapped identical camera tracks and clearing all three windows.
   and slide files and the new 41 files per language. Twelve plain JS
   tests and a consumer of the compiled declarations with thirteen
   expected errors passed. The private kit uses Node 24.14.0, TypeScript
-  7.0.2, saxes 6.0.0, Python 3.13.11 and the dev19 wheel. The N4 debug
+  7.0.2, saxes 6.0.0, Python 3.13.11 and the dev19 wheel. The Nothing debug
   CLI ran on Apple silicon with Arial. Pillow 13.0.0
   measured the decoded pictures.
 

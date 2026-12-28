@@ -1,7 +1,7 @@
-# One row transcribed from n4/docs/performance/scheduling.md.
+# One row transcribed from runtime/docs/performance/scheduling.md.
 # Hardware matches mac-01. The original run recorded no physical machine ID.
 schema = 1
-project = "n4"
+project = "runtime"
 status = "historical-unverified"
 machine = "unknown"
 matching_profile = "mac-01"

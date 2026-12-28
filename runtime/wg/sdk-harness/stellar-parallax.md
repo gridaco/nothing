@@ -66,7 +66,7 @@ The authors converted source offsets with `seconds(offset, 24)` while
 placing [sequences](../../../ncf/spec/sequences.md#resolving-a-composition-at-time-t)
 in frames. Forgetting the 96 leaves valid keys four seconds adrift.
 
-Strict [N4 renders](../ring-1.md#p09) on Apple silicon matched
+Strict [Nothing renders](../ring-1.md#p09) on Apple silicon matched
 the excerpt byte for byte at film frames 3888, 3684, 3360, 3888, 3963
 and 4026, requested in that order. The earlier crossing changed 3888
 and 3963 and preserved 3684 and 4026. The author checked audio
@@ -115,7 +115,7 @@ in top-level inputs measures source density. Time saved is unknown.
 | --- | --- |
 | Without a helper | Named Python functions, timing lists, public drawing handles and a handwritten row writer completed the job. A cumulative distance table translated elapsed time to path progress for both the stroke and its follower. |
 | Ship | Keep the count, eye projection, train, caption emphasis and procedural scenery in the film. Compare a shared time conversion or path sampler on a different production before promoting it. |
-| Owner | Missing SDK access covers [project rows and markers](../ring-1.md#p06) and, separately, the experimental perspective syntax. N4 evaluates pictures. The host chooses the active revision. Asset extraction and audio preparation stayed outside the SDK. |
+| Owner | Missing SDK access covers [project rows and markers](../ring-1.md#p06) and, separately, the experimental perspective syntax. Nothing evaluates pictures. The host chooses the active revision. Asset extraction and audio preparation stayed outside the SDK. |
 | Names | Landings, drift and arrival describe this story. Independent discovery of general names remains unknown. |
 | Ergonomics | The new author changed drift directly but had to repair the fixed flight. Preserve the failed edit and delayed first key as discovery checks. |
 | Adjacent operations | Compare [shot composition](film-animation.md#transitions-and-shot-composition) and [sequence clocks](timing-composition.md#two-revisions) with project rows. Move a reused shot, trim one occurrence and check its captions, markers, sound and untouched occurrence after reopening. |

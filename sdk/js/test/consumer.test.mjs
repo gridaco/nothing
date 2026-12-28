@@ -42,13 +42,13 @@ async function runtimeFixture(context, optionalDependencies) {
 test('The selector requires the exact runtime package and all canonical entry files', async (context) => {
   if (!targets[hostTarget()]) return context.skip('unsupported native target');
   const { resolveRuntime, install } = await runtimeFixture(context, selectorDependencies(runtimeVersion));
-  install({ name: '@nothing-sdk/n4-' + hostTarget() });
+  install({ name: '@nothing-sdk/other-' + hostTarget() });
   assert.throws(resolveRuntime, /runtime is missing/);
   const directory = install();
   const put = (name) => writeFileSync(join(directory, name), '', { mode: 0o755 });
-  put('n4-runtime.json');
-  put(executableName('n4-host'));
-  put(executableName('n4'));
+  put('other-runtime.json');
+  put(executableName('other-host'));
+  put(executableName('other'));
   assert.throws(resolveRuntime, { code: 'ENOENT', path: join(directory, 'nothing-runtime.json') });
   put('nothing-runtime.json');
   assert.throws(resolveRuntime, { code: 'ENOENT', path: join(directory, executableName('nothing')) });
@@ -59,14 +59,14 @@ test('The selector requires the exact runtime package and all canonical entry fi
   assert.deepEqual(resolveRuntime(), { directory, executable, version: runtimeVersion });
 });
 
-test('The selector rejects old, mixed or mismatched dependency pins', async (context) => {
+test('The selector rejects foreign, mixed or mismatched dependency pins', async (context) => {
   if (!targets[hostTarget()]) return context.skip('unsupported native target');
   const canonical = selectorDependencies(runtimeVersion);
   const absentTarget = '@nothing-sdk/runtime-darwin-arm64';
-  const mixed = { ...canonical, '@nothing-sdk/n4-darwin-arm64': runtimeVersion };
+  const mixed = { ...canonical, '@nothing-sdk/other-darwin-arm64': runtimeVersion };
   delete mixed[absentTarget];
-  const retired = Object.fromEntries(Object.keys(canonical).map(name => [name.replace('/runtime-', '/n4-'), runtimeVersion]));
-  for (const deps of [mixed, retired, { ...canonical, [absentTarget]: '0.0.9' },
+  const foreign = Object.fromEntries(Object.keys(canonical).map(name => [name.replace('/runtime-', '/other-'), runtimeVersion]));
+  for (const deps of [mixed, foreign, { ...canonical, [absentTarget]: '0.0.9' },
     { ...canonical, [absentTarget]: '^' + runtimeVersion }]) {
     const { resolveRuntime, install } = await runtimeFixture(context, deps);
     install();

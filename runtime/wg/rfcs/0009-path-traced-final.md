@@ -4,7 +4,7 @@
 
 ## What a creator gets
 
-Three kinds of picture the rasterizer cannot make: a softbox whose size shapes both highlight and shadow edge; parts that light and mirror each other, including a screen whose live artwork glows on its surroundings; and occlusion in those reflections. The creator still edits text, footage, cameras and cuts in N4, and those edits reach the traced picture.
+Three kinds of picture the rasterizer cannot make: a softbox whose size shapes both highlight and shadow edge; parts that light and mirror each other, including a screen whose live artwork glows on its surroundings; and occlusion in those reflections. The creator still edits text, footage, cameras and cuts in Nothing, and those edits reach the traced picture.
 
 1. **Scrub a Draft.** Any drag or playback of a path-traced scene shows the rasterizer's picture from the same lights. It lacks the screen's light, bounced light and occluded reflections.
 2. **Stop on a frame to see Final.** The Draft appears at once and the Final replaces it when traced: about 4.5 s for a 1080p frame at 64 samples with denoising on an M4 Pro. The viewer's title says which is on screen.
@@ -39,10 +39,10 @@ The key covers the scene as authored, so it errs toward tracing again: a keyfram
 | Concern | Rule |
 | --- | --- |
 | Draft or Final | The spatial pass looks the key up. A stored picture is composited as the group; otherwise the rasterizer draws and a request is left behind. `RenderTrace.graphics` counts `path_traced_final` and `path_traced_draft`. |
-| Tracing | `Engine::render_final` resolves the requests: it reads back each live surface, hands one evaluated instant to the path tracer, applies N4's film curve on the CPU and stores the group. It then renders again. |
+| Tracing | `Engine::render_final` resolves the requests: it reads back each live surface, hands one evaluated instant to the path tracer, applies Nothing's film curve on the CPU and stores the group. It then renders again. |
 | Invalidation | An edit outside the scene leaves the key unchanged and re-traces nothing. New artwork, a moved part, light or camera is a new picture, and so is footage or an image replaced on disk under the same name. A copy of the project elsewhere finds the same pictures. |
 | Sample pattern | The seed follows from the recipe and the key, never from render order. |
-| Persistence | Hosts keep pictures in the user cache (`~/Library/Caches/n4/final`, or `NOTHING_FINAL_STORE`). Keys describe content, so a copy of a project finds the same pictures. The cache holds 20 GB (`NOTHING_FINAL_STORE_GB`); beyond that the pictures used longest ago are deleted and would be traced again. A directory named with `--final-store` is never trimmed. |
+| Persistence | Hosts keep pictures in the user cache (`~/Library/Caches/Nothing/final`, or `NOTHING_FINAL_STORE`). Keys describe content, so a copy of a project finds the same pictures. The cache holds 20 GB (`NOTHING_FINAL_STORE_GB`); beyond that the pictures used longest ago are deleted and would be traced again. A directory named with `--final-store` is never trimmed. |
 | Interaction | The transport follows a parked Draft with its Final. Moving on, an export and its cancellation each stop a trace in flight, including one that has not started sampling. Pausing or releasing a drag on a Draft asks for that frame's Final. Draft pictures are not kept in the composed-frame cache. |
 | Colour and alpha | Cycles returns scene-linear premultiplied colour on a transparent film. The group handed to the 2D stack has the same format as the rasterizer's. |
 
@@ -50,7 +50,7 @@ The engine's path tracer sits behind [`render/path_trace.rs`](../../engine/src/r
 
 ## Evidence
 
-One machine: Apple M4 Pro, macOS 26.6, 1080p, Cycles on Metal. [Receipt](../../adapters/cycles/verification/macos-arm64.json) · Script (`b95c2ded:n4/adapters/cycles/tools/qualify.py`)
+One machine: Apple M4 Pro, macOS 26.6, 1080p, Cycles on Metal. [Receipt](../../adapters/cycles/verification/macos-arm64.json) · Script (`39af076a:adapters/cycles/tools/qualify.py`)
 
 | Check | Result |
 | --- | --- |
@@ -66,7 +66,7 @@ One machine: Apple M4 Pro, macOS 26.6, 1080p, Cycles on Metal. [Receipt](../../a
 
 The receipt backs the table above. The other figures in this document (the Blender comparison, the Draft's match on matte surfaces, the 51-frame repeat, held-frame noise, memory and first-start time) were measured once in a standalone study with this bridge on the same machine; nothing tracked reproduces them yet.
 
-In that study the bridge rendered this shot from the importer's data and was compared with Blender 5.3's own Cycles reading the same USD and light rig: mean difference 0.83 of 255 at 4096 samples, brightness within 1.4%. Engine tests cover the Draft count, single tracing, the edits above on a small frame, export, and the transport's Draft-then-Final. `tests/path_trace.rs` (`b95c2ded:n4/engine/tests/path_trace.rs`) · [Bridge tests](../../adapters/cycles/tests/bridge.rs)
+In that study the bridge rendered this shot from the importer's data and was compared with Blender 5.3's own Cycles reading the same USD and light rig: mean difference 0.83 of 255 at 4096 samples, brightness within 1.4%. Engine tests cover the Draft count, single tracing, the edits above on a small frame, export, and the transport's Draft-then-Final. `tests/path_trace.rs` (`39af076a:engine/tests/path_trace.rs`) · [Bridge tests](../../adapters/cycles/tests/bridge.rs)
 
 ## Limits
 
@@ -86,7 +86,7 @@ Cycles is optional. Run these commands from `runtime/`.
 ```sh
 ../libs/cycles-rs/tools/provision.sh
 cargo build --locked --release -p nothing-engine --features cycles --bin nothing
-N4_CYCLES=1 just inspect examples/recorder/studio/main.nothing
+NOTHING_CYCLES=1 just inspect examples/recorder/studio/main.nothing
 ```
 
 The [standalone library](../../../libs/cycles-rs/README.md) owns provisioning. Its script replaces Cycles' precompiled image library with a build that omits HEIF support. The bundle carries dependency notices.

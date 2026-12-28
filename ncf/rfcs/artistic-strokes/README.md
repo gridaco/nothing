@@ -45,7 +45,7 @@ Frame 16 written the three ways, in that order. The keyed twin reproduces the br
 
 ![The reference outline and the brushed scene's last frame](pictures/enso-reference.webp)
 
-The reference outline on the left and the last frame of the brushed scene on the right, both drawn by N4.
+The reference outline on the left and the last frame of the brushed scene on the right, both drawn by Nothing.
 
 What each version costs to change:
 
@@ -89,14 +89,14 @@ All figures below were measured on 2026-12-06 on an Apple M4 Pro under macOS 26.
 
 | Evidence | Result |
 | --- | --- |
-| Cases | 11 scenes and 134 expectations pass in the standalone preview and in N4. Until 2026-12-13 the scatter trial added four scenes and 45 expectations. N4's tests draw with its CPU painter, which runs the same brush code as its GPU painter. Each expected value was derived by hand from the rules and holds over a disc of radius 1.5. |
-| Masked reveal | One more case, 10 expectations, puts the trim on a mask's stroke to uncover a finished mark. N4 runs it. The standalone preview does not draw a stroked mask source. |
+| Cases | 11 scenes and 134 expectations pass in the standalone preview and in Nothing. Until 2026-12-13 the scatter trial added four scenes and 45 expectations. Nothing's tests draw with its CPU painter, which runs the same brush code as its GPU painter. Each expected value was derived by hand from the rules and holds over a disc of radius 1.5. |
+| Masked reveal | One more case, 10 expectations, puts the trim on a mask's stroke to uncover a finished mark. Nothing runs it. The standalone preview does not draw a stroked mask source. |
 | A full box is a band | Both readers compare artwork that inks its whole box against a brute-force sweep of the segment over six contours, among them an S-curve, a hairpin, a reversal and a tight bend that runs into a corner. |
-| The mirror | The last frame of the brushed scene against N4's own drawing of the reference outline: overlap over union 0.99849, mean difference 0.00059 of full ink, 11 pixels differing by more than half. For scale, a second rasterizer drawing the same outline agrees with N4's drawing of it to 0.98806. |
+| The mirror | The last frame of the brushed scene against Nothing's own drawing of the reference outline: overlap over union 0.99849, mean difference 0.00059 of full ink, 11 pixels differing by more than half. For scale, a second rasterizer drawing the same outline agrees with Nothing's drawing of it to 0.98806. |
 | The keyed twin | Against the brushed scene on all 41 frames: 0.99736 at the last frame and at least 0.99518 from frame 4 on. Frames 1 to 3 hold under 900 pixels of ink and score 0.95238, 0.99045 and 0.98803. At most 27 pixels in a frame differ by more than half. |
 | The matte | Against the brushed scene: 0.52175 at frame 8, 0.70820 at 16, 0.84388 at 24, 0.95588 at 32 and 0.99736 at 40. The two agree only once the mark is complete. |
 | Spellings | 33 scene files, 11 in each of three spellings, give 64 pairs of frames that are identical byte for byte. Ten edits touch 49, 51 and 49 source tokens. [Candidates](candidates.md) |
-| Authors | Six authors, twelve scenes, all accepted by N4 at the first attempt and all drawn as briefed. All 24 reading answers are right. [The trial](#the-author-trial) |
+| Authors | Six authors, twelve scenes, all accepted by Nothing at the first attempt and all drawn as briefed. All 24 reading answers are right. [The trial](#the-author-trial) |
 | Private mirrors | A photographed ink ensō reaches 0.9858 inside the band of the mark. One frame of the reference film reaches 0.9808. Four passages of the film, 133 of its 2,935 frames, were then rebuilt in motion and judged by eye beside it. [What stayed private](#what-stayed-private) |
 
 No real reference was mirrored for scatter. The three references are continuous marks. The scatter rules were checked against hand-derived cases only, which is one reason the trial was withdrawn.
@@ -167,7 +167,7 @@ No stretch rule changed in the review. One reader fault was found and fixed whil
 
 **Nearest rival.** The arrow baked as one filled outline gives the same pixels for this still. It loses the route: a change of route redraws twelve curve segments, and the mark cannot be drawn on with a trim. A plain stroke with an attached arrowhead keeps the route and a rigid head, which suits a diagram, and cannot give the inked shaft.
 
-**What the readers showed.** N4 reads an SVG in two places under two profiles. As brush artwork it accepts a `fill` on the root or on a group, a matching `viewBox` and a decimal `width`. As an image paint it refuses all four. It also draws a picture from a raster at the file's own size, so an enlarged picture goes soft where the brushed mark stays sharp. The example's file keeps to what both accept, and its specimen is drawn at the file's own size. The standalone preview accepts all four both ways.
+**What the readers showed.** Nothing reads an SVG in two places under two profiles. As brush artwork it accepts a `fill` on the root or on a group, a matching `viewBox` and a decimal `width`. As an image paint it refuses all four. It also draws a picture from a raster at the file's own size, so an enlarged picture goes soft where the brushed mark stays sharp. The example's file keeps to what both accept, and its specimen is drawn at the file's own size. The standalone preview accepts all four both ways.
 
 ### One brush for a drawing that changes
 
@@ -183,7 +183,7 @@ No stretch rule changed in the review. One reader fault was found and fixed whil
 
 **Nearest rival.** The same four poses baked to keyed filled outlines draw the same picture in 6,449,540 bytes, against 17,068 for the scene and its artwork, and no stroke in them can be moved without baking again. A strip for each stroke of each pose would be 56 files. It would give every mark its own grain, as redrawn chalk has, and one brush cannot: here the drawing boils and the texture does not.
 
-**What the readers showed.** The outside of a sharp corner is one column of artwork swept about the vertex, so grain there is drawn out into smooth arcs. The filament turns on short curves for that reason, and the chapter lists it among its traps. N4 ends a standalone scene where its last track ends, so the track repeats eight times to give 96 frames.
+**What the readers showed.** The outside of a sharp corner is one column of artwork swept about the vertex, so grain there is drawn out into smooth arcs. The filament turns on short curves for that reason, and the chapter lists it among its traps. Nothing ends a standalone scene where its last track ends, so the track repeats eight times to give 96 frames.
 
 ### Stamps and `spacing` stay a trial
 
@@ -230,7 +230,7 @@ The same corner four ways. From the left: the example; a plain stroke of the sam
 
 ![The head four ways](pictures/curl-fold.webp)
 
-**Nearest rivals.** The head four ways. From the left: the example; a plain stroke of the same route and width; and the artwork's bent outline filled under the nonzero rule and under the even-odd rule. The plain stroke leaves a hole in the head, in N4 and in the system renderer that draws the preview's SVG. The bent outline is what a tool draws when it maps the outline and hands it to a fill. Where layers that run forward meet layers that are turned over, their windings cancel under the nonzero rule and the head opens. Under the even-odd rule it opens wherever the count is even. Both are right wherever the artwork does not fold, which is the whole mark outside the head. Painting each layer on its own is a third rival: the 70 percent ink would reach 91 percent under two layers and 99 percent under four, and the disc would vanish under the head.
+**Nearest rivals.** The head four ways. From the left: the example; a plain stroke of the same route and width; and the artwork's bent outline filled under the nonzero rule and under the even-odd rule. The plain stroke leaves a hole in the head, in Nothing and in the system renderer that draws the preview's SVG. The bent outline is what a tool draws when it maps the outline and hands it to a fill. Where layers that run forward meet layers that are turned over, their windings cancel under the nonzero rule and the head opens. Under the even-odd rule it opens wherever the count is even. Both are right wherever the artwork does not fold, which is the whole mark outside the head. Painting each layer on its own is a third rival: the 70 percent ink would reach 91 percent under two layers and 99 percent under four, and the disc would vanish under the head.
 
 The bent outline is drawn by the record's own tool, and the panels fill its one path under each rule.
 
@@ -238,7 +238,7 @@ The bent outline is drawn by the record's own tool, and the panels fill its one 
 python3 -I ncf/rfcs/artistic-strokes/tools/strip.py bend ncf/examples/brush-strokes/assets/bristle-brush.svg --guide "$(python3 -I ncf/rfcs/artistic-strokes/tools/artwork/curl_route.py)" --width 84 --canvas 1280 720
 ```
 
-**The cost.** A reader cannot hand the bent outline to a fill, as the last two panels show. It has to find the set that the folded artwork covers. Both readers do, and building the example found a fault in one. N4 stopped with an internal error on a hook tighter than the curl's, 550 units along its route. The short ramp on which N4's fold line leaves the artwork was smaller there than the spacing of the numbers that hold it. The fault was in N4's bookkeeping and not in the rule, and the standalone preview drew the same scene. It is fixed and tested. For an author the cost is texture. Where the artwork lies over itself one layer covers the gaps of another, so the strip's streaks close up toward solid ink in the head. The published corrections exist to keep artwork readable in a bend, and none is taken. A curl also takes care to draw. A point is covered only where a normal of the route passes through it, so a spiral that stops short leaves its middle open, and 12 of this route's 22 cubics lie within 6 units of the pole to close it.
+**The cost.** A reader cannot hand the bent outline to a fill, as the last two panels show. It has to find the set that the folded artwork covers. Both readers do, and building the example found a fault in one. Nothing stopped with an internal error on a hook tighter than the curl's, 550 units along its route. The short ramp on which Nothing's fold line leaves the artwork was smaller there than the spacing of the numbers that hold it. The fault was in Nothing's bookkeeping and not in the rule, and the standalone preview drew the same scene. It is fixed and tested. For an author the cost is texture. Where the artwork lies over itself one layer covers the gaps of another, so the strip's streaks close up toward solid ink in the head. The published corrections exist to keep artwork readable in a bend, and none is taken. A curl also takes care to draw. A point is covered only where a normal of the route passes through it, so a spiral that stops short leaves its middle open, and 12 of this route's 22 cubics lie within 6 units of the pole to close it.
 
 ### The trim
 
@@ -254,7 +254,7 @@ python3 -I ncf/rfcs/artistic-strokes/tools/strip.py bend ncf/examples/brush-stro
 
 ![Refit on the left and the uncovered twin on the right, at four frames](pictures/write-on-versus.webp)
 
-**Nearest rival.** The same finished mark uncovered: [write-on-uncover.nothing](write-on-uncover.nothing) leaves the brushed stroke untrimmed and puts the same keys on a plain stroke inside an alpha mask. Refit is on the left and the twin on the right, at frames 6, 10, 15 and 22. The twin's moving end is a flat cut through solid ink until the cut reaches the real tail. It is the right tool for revealing a finished picture whose texture must not move, since every streak stays where the finished mark has it. Refit is the right tool for a mark that is whole at every frame. N4 draws the twin. The standalone preview does not draw a stroked mask source.
+**Nearest rival.** The same finished mark uncovered: [write-on-uncover.nothing](write-on-uncover.nothing) leaves the brushed stroke untrimmed and puts the same keys on a plain stroke inside an alpha mask. Refit is on the left and the twin on the right, at frames 6, 10, 15 and 22. The twin's moving end is a flat cut through solid ink until the cut reaches the real tail. It is the right tool for revealing a finished picture whose texture must not move, since every streak stays where the finished mark has it. Refit is the right tool for a mark that is whole at every frame. Nothing draws the twin. The standalone preview does not draw a stroked mask source.
 
 **The cost, as drawn.** The head and the streaks stretch while the mark grows, most visibly in the slow last frames, and the landing frames flatten the head. Detail shorter than about 50 along the strip did not survive the squeeze to a fifth, so the strip's grain is long. Both are now among the chapter's traps.
 
@@ -285,7 +285,7 @@ Opaque ink marks a point or does not. The tonal proposal lets ink mark a point p
 3. **Where parts of the mark meet, the largest tone counts once.** This is the fold rule at every tone. A wash that crosses itself does not darken.
 4. **Scattered copies take SVG ink only.** How translucent copies build up stays with the trial.
 
-Each was chosen among the published answers in the [precedents](precedents.md#tonal-artwork), and the format owner approved them for Level 2 from [the wash](../../examples/brush-strokes/wash.nothing). N4 draws tonal artwork, and six [cases](../../conformance/brush-strokes/tonal/) with 57 observations hold it. The standalone preview reports PNG artwork. Luminance and the picture's own colors are the alternatives the proposal sets aside, because the published readings by lightness run opposite ways and own colors are open item 4.
+Each was chosen among the published answers in the [precedents](precedents.md#tonal-artwork), and the format owner approved them for Level 2 from [the wash](../../examples/brush-strokes/wash.nothing). Nothing draws tonal artwork, and six [cases](../../conformance/brush-strokes/tonal/) with 57 observations hold it. The standalone preview reports PNG artwork. Luminance and the picture's own colors are the alternatives the proposal sets aside, because the published readings by lightness run opposite ways and own colors are open item 4.
 
 ## The width profile proposal of 2026-12-12
 
@@ -296,7 +296,7 @@ Until this proposal a brushed mark was as wide as its artwork drew it, so every 
 3. **Fitted to each piece, as the artwork is.** A trim refits the profile with the artwork, so a growing mark keeps its taper at its end.
 4. **On a stretch brush only, with held keys.** A plain band of varying width needs caps and joins for it, and scattered copies stay with the trial. A malformed list is diagnosed, not fixed up.
 
-Each was chosen among the published answers in the [precedents](precedents.md#width-along-a-piece), and the format owner approved them for Level 2 from [the bamboo](../../examples/brush-strokes/bamboo.nothing). N4 draws the profile, and five [cases](../../conformance/brush-strokes/profile/) with 54 observations hold it. The standalone preview reports it. Two widths for the two sides, a repeating profile, positions by length and smooth interpolation are set aside for later, each as a value of its own.
+Each was chosen among the published answers in the [precedents](precedents.md#width-along-a-piece), and the format owner approved them for Level 2 from [the bamboo](../../examples/brush-strokes/bamboo.nothing). Nothing draws the profile, and five [cases](../../conformance/brush-strokes/profile/) with 54 observations hold it. The standalone preview reports it. Two widths for the two sides, a repeating profile, positions by length and smooth interpolation are set aside for later, each as a value of its own.
 
 ## The protected ends proposal of 2026-12-12
 
@@ -307,7 +307,7 @@ A brush file often draws a head and a tail that must keep their shape, such as t
 3. **One factor for a short piece.** Below the length of the two ends, both shrink together until they meet, as CSS reduces border image widths.
 4. **A middle that is never empty, and held keys.** Slices that leave no artwork between them are diagnosed. `slice` has no effect on scattered copies.
 
-Each was chosen among the published answers in the [precedents](precedents.md#protected-ends), and the format owner approved them for Level 2 from [the bars](../../examples/brush-strokes/bars.nothing). N4 draws protected ends, and six [cases](../../conformance/brush-strokes/slice/) with 67 observations hold them. The standalone preview reports them. Anchors inside the artwork, slices given as percentages and ends with a length of their own are set aside for later.
+Each was chosen among the published answers in the [precedents](precedents.md#protected-ends), and the format owner approved them for Level 2 from [the bars](../../examples/brush-strokes/bars.nothing). Nothing draws protected ends, and six [cases](../../conformance/brush-strokes/slice/) with 67 observations hold them. The standalone preview reports them. Anchors inside the artwork, slices given as percentages and ends with a length of their own are set aside for later.
 
 ## The loop proposal of 2026-12-12
 
@@ -316,9 +316,9 @@ A ring painted by hand runs on past where it landed, and its tail lies over its 
 1. **The trim's span, past one lap.** On a single closed contour, a brushed span of more than one lap is one piece that begins at the fractional part of `start` and runs on past its start. No name is added, and the Level 1 rule now covers exactly one lap.
 2. **One mark.** The passes are laid once, by the rules for any piece. A corner at the seam turns the artwork column, and tones take the largest.
 3. **Plain strokes unchanged.** A plain stroke still paints its closed band once.
-4. **A limit on laps.** A reader may limit the laps of one piece and reports a span beyond it. N4 allows 64.
+4. **A limit on laps.** A reader may limit the laps of one piece and reports a span beyond it. Nothing allows 64.
 
-Each was chosen among the published answers in the [precedents](precedents.md#closing-a-loop), and the format owner approved them for Level 2 from [the circled spot](../../examples/brush-strokes/circled.nothing). N4 draws it, and four [cases](../../conformance/brush-strokes/loop/) with 33 observations hold it. The standalone preview reports it. A starting offset, open item 10, stays open: the fractional part of `start` already says where a lap begins.
+Each was chosen among the published answers in the [precedents](precedents.md#closing-a-loop), and the format owner approved them for Level 2 from [the circled spot](../../examples/brush-strokes/circled.nothing). Nothing draws it, and four [cases](../../conformance/brush-strokes/loop/) with 33 observations hold it. The standalone preview reports it. A starting offset, open item 10, stays open: the fractional part of `start` already says where a lap begins.
 
 ## The approval for Level 2
 
@@ -326,7 +326,7 @@ On 2026-12-12 the format owner approved the four proposals above from [the wash]
 
 - **The loop rule's change to Level 1 stands.** A brushed span of more than one lap, which Level 1 drew as one lap, runs on past its start at Level 2, and a reader of Level 1 alone reports it.
 - **The names are kept as written.** `stroke-profile-widths`, `stroke-profile-positions` and `slice` are no longer provisional. As core names they are no longer free for a host's own metadata.
-- **N4 was the only reader at the first approval.** The standalone preview then read Level 1 and reported each of the four additions by name. A second implementation remained open work. [TODO](../../TODO.md)
+- **Nothing was the only reader at the first approval.** The standalone preview then read Level 1 and reported each of the four additions by name. A second implementation remained open work. [TODO](../../TODO.md)
 
 The approval changed no proposed rule and no reader. The standalone preview implemented all four rules on 2026-12-13. [Current reader support](../../AGENT_READINESS.md#level-2-brushes)
 
@@ -363,10 +363,10 @@ In the withdrawn first pass, copies were anchored to the piece, `spacing` took s
 | A whole lap had no stated start once a trim wraps. | It begins at the fractional part of `start`. Cases 04 and 15 hold it. |
 | A scattered copy meant for the exact end of a piece fell either side of it by rounding. | A copy within a 10⁻⁵ share of the length sits on the end, and a lap drops the copy that would land on its start again. |
 | Artwork with `opacity`, `defs`, a stroked path or a scaling `viewBox` drew differently in a viewer than in a reader. | Each is diagnosed at the brush. The profile lists what is read. |
-| Fills built from parts that only share an edge showed seams in Skia, and many parts meeting at one point lost coverage. | Both readers build a mark from parts that overlap. The N4 notes record it. |
+| Fills built from parts that only share an edge showed seams in Skia, and many parts meeting at one point lost coverage. | Both readers build a mark from parts that overlap. The Nothing notes record it. |
 | The standalone preview turned an `orient="auto"` drawable to 0° when it sat a rounding step before the end of a curve. | Fixed in the preview. It affected attached drawables as well as scattered copies. |
-| N4 started the contour of a `circle` and an `ellipse` at the top. The format starts it at the rightmost point. | Fixed in N4. A trim on a circle now measures from the same point in both readers. Case 04 holds it, and fails with the old start. |
-| N4 could not read some traced artwork. Skia returned no union for an outline that met the artwork box, or lay inside another, and ran for more than a thousand segments without a crossing. The [film passages](#the-film-in-motion) found it. | N4 resolves the artwork's outlines itself when Skia returns none. Its tests hold the resolver to the fill rules and to Skia's answer where Skia gives one. The standalone preview resolves artwork another way and read every strip of the film study. |
+| Nothing started the contour of a `circle` and an `ellipse` at the top. The format starts it at the rightmost point. | Fixed in Nothing. A trim on a circle now measures from the same point in both readers. Case 04 holds it, and fails with the old start. |
+| Nothing could not read some traced artwork. Skia returned no union for an outline that met the artwork box, or lay inside another, and ran for more than a thousand segments without a crossing. The [film passages](#the-film-in-motion) found it. | Nothing resolves the artwork's outlines itself when Skia returns none. Its tests hold the resolver to the fill rules and to Skia's answer where Skia gives one. The standalone preview resolves artwork another way and read every strip of the film study. |
 
 ## What stayed private
 
@@ -375,7 +375,7 @@ Two more mirrors were made from real artwork and are not in the repository. Thei
 - **An ink ensō on paper**, from a photograph published under CC BY-SA 3.0. The strip was traced from the photograph along a ring guide with `strip.py trace`. The brushed scene's last frame against the photograph, inside the band the mark occupies, has an overlap over union of 0.9858, with 0.68% of the band's pixels disagreeing.
 - **The reference film** named in the issue. The film is its studio's work, and the materials the studio shares are for educational and personal use only. First a swept ribbon was traced from one frame into a strip, along a guide through eight points. That strip stretched along the guide has an overlap over union of 0.9808 against the frame. A second scene rebuilt the look of the shot from three stretched strokes on the one path: a blurred glow, the body and a bright core. Then four passages were [rebuilt in motion](#the-film-in-motion).
 
-Both figures were re-measured with the readers as they now stand. The studies, their sources and their scripts are kept outside version control under N4's private study folder. So is a still that draws five published placement rules on one frame of the film. [Drawn on one frame](precedents.md#drawn-on-one-frame)
+Both figures were re-measured with the readers as they now stand. The studies, their sources and their scripts are kept outside version control under Nothing's private study folder. So is a still that draws five published placement rules on one frame of the film. [Drawn on one frame](precedents.md#drawn-on-one-frame)
 
 On 2026-12-11 five passages from four more of the studio's films were mirrored in motion on the same terms, to ask which tool a designer would choose for each element and what the format lacked. Their findings are in the precedents. [Five passages in motion](precedents.md#five-passages-in-motion)
 
@@ -383,7 +383,7 @@ On 2026-12-12 three of those passages were rebuilt on the same terms with the fo
 
 ### The film in motion
 
-After the first pass, four passages of the film were rebuilt as scenes and played beside it. They hold 133 of the film's 2,935 frames. Three of them run on from one another and cover its first 112 frames. The format owner set the bar: a rebuild is judged by eye beside the film, without a pixel score. Each passage was written with the brush, and again without it as outlines traced from the film and keyed a pose at a time. N4 drew every version.
+After the first pass, four passages of the film were rebuilt as scenes and played beside it. They hold 133 of the film's 2,935 frames. Three of them run on from one another and cover its first 112 frames. The format owner set the bar: a rebuild is judged by eye beside the film, without a pixel score. Each passage was written with the brush, and again without it as outlines traced from the film and keyed a pose at a time. Nothing drew every version.
 
 | Passage | Frames | Written with the brush | What the film does |
 | --- | --- | --- | --- |
@@ -401,7 +401,7 @@ What the passages say about the format:
 - **Stretching pulls the grain on long strokes.** It is the one flaw of the single strip, on the long rings. Laid end to end at its own proportions by an adapter outside the format, the same chalk has no such flaw. Repeated artwork is open item 2. The chalk began as a picture and was traced into the profile, so a picture as artwork, open item 6, would save that step.
 - **One tone a stroke.** A mark with a dim tail, a body and a bright core is three strokes on one path, each with its own strip, and a trim is repeated on all three. Colored artwork would make it one.
 - **The ribbon was not drawn again.** It was written with a strip a pose. A width profile and protected ends would let it keep one strip while its width follows the perspective. That is a guess until it is drawn.
-- **A texture that stays still while the mark moves is a mask.** The film hatches its trail with ticks fixed to the screen. A field of lines under an alpha mask of the brushed stroke draws that today, in N4.
+- **A texture that stays still while the mark moves is a mask.** The film hatches its trail with ticks fixed to the screen. A field of lines under an alpha mask of the brushed stroke draws that today, in Nothing.
 - **Most of the film is not brushwork.** Two more shots that were studied draw even hairlines with dots, which are plain strokes. Most of the rest is painted and three-dimensional imagery.
 
 ## Open
@@ -412,7 +412,7 @@ The [film passages](#the-film-in-motion) lean on repeated artwork and on a pictu
 
 ## What the readers do not do
 
-The standalone preview fits outlines to 0.01 local units. N4 tightens the fit under magnification. Both build at most 16,777,216 points for one stroke. Both read the Level 1 and Level 2 artwork profiles and reject unsupported files. The standalone preview does not draw a stroked mask source, so it cannot run [enso-matte.nothing](enso-matte.nothing) or the masked case. `strip.py` reads filled paths and decodes images through ffmpeg. Its `bake` command handles one brushed stroke on a static open path.
+The standalone preview fits outlines to 0.01 local units. Nothing tightens the fit under magnification. Both build at most 16,777,216 points for one stroke. Both read the Level 1 and Level 2 artwork profiles and reject unsupported files. The standalone preview does not draw a stroked mask source, so it cannot run [enso-matte.nothing](enso-matte.nothing) or the masked case. `strip.py` reads filled paths and decodes images through ffmpeg. Its `bake` command handles one brushed stroke on a static open path.
 
 ## Dropped drafts
 

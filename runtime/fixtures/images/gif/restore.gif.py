@@ -1,4 +1,4 @@
-"""Rebuild N4's original CC0 8×4 GIF disposal and palette fixture with Python 3."""
+"""Rebuild Nothing's original CC0 8×4 GIF disposal and palette fixture with Python 3."""
 
 from pathlib import Path
 from struct import pack

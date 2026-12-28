@@ -1,6 +1,6 @@
 # Inspecting motion and editing source footage
 
-**Working-group discussion note · December 2026.** A separate toolkit could let an agent inspect an ordinary movie, measure motion, and audition conventional edits against the original footage. For an editable N4 film, the same toolkit could consume N4’s public API to ask where a particular layer moved. The project boundary and the meaning of a shared track are open for discussion.
+**Working-group discussion note · December 2026.** A separate toolkit could let an agent inspect an ordinary movie, measure motion, and audition conventional edits against the original footage. For an editable Nothing film, the same toolkit could consume Nothing’s public API to ask where a particular layer moved. The project boundary and the meaning of a shared track are open for discussion.
 
 ## What the film reviews revealed
 
@@ -27,18 +27,18 @@ Agent-facing editors already connect some of these operations. Cuttingfloor docu
 
 ## A separate toolkit with track providers
 
-The case for an independent project is that its everyday input could be someone else’s MP4. Atlas layout, crop magnification, image differences, trails, and cut auditions can all evolve independently of the N4 engine or film format. In this framing, **the toolkit calls N4** when a source has authored structure. An agent inspecting ordinary footage can work directly with a decoder and a vision library.
+The case for an independent project is that its everyday input could be someone else’s MP4. Atlas layout, crop magnification, image differences, trails, and cut auditions can all evolve independently of the Nothing engine or film format. In this framing, **the toolkit calls Nothing** when a source has authored structure. An agent inspecting ordinary footage can work directly with a decoder and a vision library.
 
 Consider overlaying the path of the dollar tile in a reference movie and an editable recreation:
 
 | Track provider | What the caller selects | What a sample means |
 | --- | --- | --- |
 | Computer vision | A point or region on a particular decoded frame | An estimate of where the visible feature went. A cut, occlusion, or poor match can end the track. A reviewer can supply a fresh seed. |
-| N4 animation | A particular placement of a layer and a point in its local coordinates | Where the engine evaluates that point in the composition at the requested time. The placement matters when artwork is reused. The point can still have a position while another layer hides it. |
+| Nothing animation | A particular placement of a layer and a point in its local coordinates | Where the engine evaluates that point in the composition at the requested time. The placement matters when artwork is reused. The point can still have a position while another layer hides it. |
 
 The same trail overlay or position plot could consume either result. To compare them, the reader needs the source and target identity, the sampling times and their clocks, the picture coordinate system and dimensions, and how each sample was obtained. A gap in an estimated track, a hand correction, and an authored point behind an occluder carry different information. A feature measured at half resolution also needs mapping back into the source picture before the paths can be compared.
 
-N4 already renders ordered frame samples with receipts. Its render API distinguishes a source’s own clock from an enclosing composition’s clock. Its editor supports occurrence-specific layer geometry and hit testing. These are concrete starting points for an N4 provider. A batch trajectory query remains a possibility. PNGs and timestamped rows would let agents pipe results into familiar image and plotting tools. [N4 render requests](../../../spec/render-requests.md) · [Editor session](../../../spec/editor-session.md) · [CLI](../../../cli/README.md)
+Nothing already renders ordered frame samples with receipts. Its render API distinguishes a source’s own clock from an enclosing composition’s clock. Its editor supports occurrence-specific layer geometry and hit testing. These are concrete starting points for a Nothing provider. A batch trajectory query remains a possibility. PNGs and timestamped rows would let agents pipe results into familiar image and plotting tools. [Nothing render requests](../../../spec/render-requests.md) · [Editor session](../../../spec/editor-session.md) · [CLI](../../../cli/README.md)
 
 ## Two editorial uses
 

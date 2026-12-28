@@ -1,4 +1,4 @@
-// Author the review slates. All movement comes from N4's rendered scene frames.
+// Author the review slates. All movement comes from Nothing's rendered scene frames.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'

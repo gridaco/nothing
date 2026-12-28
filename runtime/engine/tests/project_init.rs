@@ -70,7 +70,12 @@ fn assert_starter(project: &Path) {
     }
     let exports = fs::read_dir(project.join("exports")).expect("missing exports directory");
     assert_eq!(exports.count(), 0, "exports should start empty");
-    assert!(!project.join(".agents/skills/n4-film/SKILL.md").exists());
+    assert_eq!(
+        fs::read_dir(project.join(".agents/skills"))
+            .unwrap()
+            .count(),
+        1
+    );
     assert!(!project.join("CLAUDE.md").exists());
     assert!(!project.join(".claude").exists());
     assert!(!project.join(".git").exists());
@@ -265,10 +270,10 @@ fn existing_project_retains_its_bundled_skill() -> anyhow::Result<()> {
     let project = tempfile::tempdir()?;
     nothing_engine::init_project(project.path())?;
     let canonical = project.path().join(".agents/skills/nothing-film");
-    let legacy = canonical.with_file_name("n4-film");
+    let legacy = canonical.with_file_name("original-film");
     fs::rename(&canonical, &legacy)?;
     let instructions =
-        b"Read [.agents/skills/n4-film/SKILL.md](.agents/skills/n4-film/SKILL.md).\n";
+        b"Read [.agents/skills/original-film/SKILL.md](.agents/skills/original-film/SKILL.md).\n";
     let agents = project.path().join("AGENTS.md");
     fs::write(&agents, instructions)?;
     let skill = legacy.join("SKILL.md");
@@ -338,7 +343,7 @@ fn cli_admits_only_the_current_authoring_formats() {
     for (name, bytes) in [
         ("edit.json", "{}"),
         ("scene.xml", "<scene/>"),
-        ("composition.n4", ""),
+        ("composition.other", ""),
     ] {
         let path = project.path().join(name);
         fs::write(&path, bytes).unwrap();

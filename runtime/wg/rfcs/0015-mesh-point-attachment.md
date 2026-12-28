@@ -1,4 +1,4 @@
-# RFC 0015 — Mesh-point attachment and rebinding in the N4 authoring SDK
+# RFC 0015 — Mesh-point attachment and rebinding in the Nothing authoring SDK
 
 **Deferred · 15 December 2026.** [Original discussion #200](https://github.com/gridaco/nothing/issues/200) · [SDK follow-up #201](https://github.com/gridaco/nothing/issues/201) · [Authoring backlog](../todos/editor.md#mesh-point-attachment)
 

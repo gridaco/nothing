@@ -11,14 +11,14 @@
 Adopt the following behaviors for an unpublished development wheel of
 `libnothing` (`import nothing`). They are the promises the trial tests.
 Public stability, a general scene model and the choice of native transport
-remain open. The existing `n4` package and its files stay independent.
+remain open. The existing editor package and its files stay independent.
 
 | Owner | Commitment | What would falsify it |
 | --- | --- | --- |
 | Python author | Build and revise a local drawing, then capture an immutable NCF result. | A later edit changes the retained result, or construction needs an engine, active document or file write. |
 | NCF | Carry editable keys, parentage and the pin's independent placement. | A recipient needs the Python recipe to move the edge and preserve the relationship. |
 | Source | Accept a batch on a declared local clock, call ordinary Python with exact seconds, return results in requested order. | A cold cover needs the lead-in, a bad index runs part of the batch, or repeated requests lose their positions. |
-| N4 | Evaluate the authored revision through a strict native render. | A frame silently disappears, needs a substitute, or shows an earlier revision. |
+| Nothing | Evaluate the authored revision through a strict native render. | A frame silently disappears, needs a substitute, or shows an earlier revision. |
 | Film owner | Choose what to save, where it goes and when to replace it. | Requesting pictures implicitly edits the open film or commits the author's work. |
 
 Arbitrary Python runs only when called by the author. Source results may
@@ -139,7 +139,7 @@ built just 16 circles. The example explicitly retains the cover when
 writing the 48 separate stills. A repeated source request alone calls
 the recipe again.
 
-Both example films exported with strict N4 rendering at 320 × 200,
+Both example films exported with strict Nothing rendering at 320 × 200,
 24 fps and 48 frames each. All 96 decoded movie timestamps matched
 the intended grid. The native frame bytes matched each export's
 encoder-input digest. The 48 wave pictures were distinct. All 768
@@ -149,7 +149,7 @@ decoded dot positions were within 0.28 pixels of the formula. Frame
 As a separate check, [the plate adapter](../../../sdk/python/examples/plates.py)
 took ten recorded reference PNGs from the [earlier Blender trial](sources.md#s13).
 It produced the same bytes for all 12 forward frames and seven mixed
-seeks as the previously recorded N4 cuts. Withholding picture 1006
+seeks as the previously recorded Nothing cuts. Withholding picture 1006
 failed a second open. Overwriting 1003 at the same path left the first
 take unchanged because the adapter had read all ten files. This is
 explicit retention by the example. It demonstrates neither automatic

@@ -5,7 +5,7 @@ use nothing_engine::editor::{EditorError, EditorSession, Saving};
 use serde_json::{Value, json};
 use std::{fs, path::PathBuf};
 
-const SOURCE: &str = r##"<scene width='64' height='48' frame-rate='24' xmlns:host='urn:n4:fixture'>
+const SOURCE: &str = r##"<scene width='64' height='48' frame-rate='24' xmlns:host='urn:nothing:fixture'>
   <!-- Keep the quotes, numeric spelling, namespace, and unrelated artwork. -->
   <shape host:label='Card &amp; plate' translate-x='2.00'>
     <rect anchor-u='0' anchor-v='0' offset-x='6' offset-y='4' width='6' height='5'/>
@@ -381,7 +381,7 @@ fn keyed_inspector_uses_the_occurrence_and_inline_cut_clock() -> Result<()> {
         &master,
         "composition fps 24/1 size 64x48\n[6,14) V1 art.nothing in 2\n",
     )?;
-    let authored = r##"<scene width='64' height='48' frame-rate='48' xmlns:host='urn:n4:fixture'>
+    let authored = r##"<scene width='64' height='48' frame-rate='48' xmlns:host='urn:nothing:fixture'>
   <sequence begin='4f' dur='12f' source-start='1/16s'>
     <shape translate-x='0'>
       <rect anchor-u='0' anchor-v='0' offset-x='6' offset-y='4' width='6' height='5'/>
@@ -740,7 +740,7 @@ fn collapsed_box_keeps_the_visible_axis_handle_and_typed_dimensions() -> Result<
 }
 
 const KEYED_MOVE_TRACK: &str = "    <animate attributeName='translate-x' fill='freeze'>\n      <key frame='0' value='20' ease='linear'/>\n      <key time='0.500s' value='44' ease='linear' host:label='Keep this key'/>\n      <key frame='24' value='68'/>\n    </animate>\n";
-const KEYED_MOVE_SOURCE: &str = r##"<scene width='160' height='96' frame-rate='24' xmlns:host='urn:n4:fixture'>
+const KEYED_MOVE_SOURCE: &str = r##"<scene width='160' height='96' frame-rate='24' xmlns:host='urn:nothing:fixture'>
   <!-- Preserve the authored clock, comments, mask, and metadata. -->
   <shape host:label='Moving card' translate-x='20.00' translate-y='30'>
     <rect anchor-u='0' anchor-v='0' width='20' height='16'/>
@@ -1200,7 +1200,7 @@ fn placement_trim_owns_the_draft_until_point_edits_can_commit() -> Result<()> {
 fn hud_pivot_edit_holds_the_parked_picture_and_preserves_the_authored_key() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("pivot.nothing");
-    let source = r##"<scene width='160' height='110' frame-rate='24' xmlns:host='urn:n4:fixture'>
+    let source = r##"<scene width='160' height='110' frame-rate='24' xmlns:host='urn:nothing:fixture'>
   <group translate-x='10' scale-x='2' scale-y='2'>
     <shape translate-x='30' translate-y='30' rotate='90'>
       <rect anchor-u='0' anchor-v='0' width='18' height='10'/>

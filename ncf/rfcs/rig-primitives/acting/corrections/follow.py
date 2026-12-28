@@ -77,7 +77,7 @@ def native(binary, scene):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preview", type=Path, default=NCF / "target/release/ncf-preview")
-    parser.add_argument("--nothing", dest="n4", metavar="EXECUTABLE", type=Path, help="Also compare Nothing headless rig_cases probes")
+    parser.add_argument("--nothing", metavar="EXECUTABLE", type=Path, help="Also compare Nothing headless rig_cases probes")
     parser.add_argument("--out", type=Path, default=NCF / "target/performers/foot")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -92,11 +92,11 @@ if __name__ == "__main__":
         assert (frames["stale"] == frames["copied"]) == (f in (21, 42)), ("stale", f)
         assert (frames["before"] == frames["copied"]) == (f in (21, 42)), ("before", f)
         print(f"Frame {f} matched the two-key reference.", flush=True)
-    if args.n4:
-        samples = {name: native(args.n4, scene) for name, scene in scenes.items()}
+    if args.nothing:
+        samples = {name: native(args.nothing, scene) for name, scene in scenes.items()}
         assert samples["shared"] == samples["copied"] == samples["follow"]
         changed = sum(a != b for a, b in zip(samples["stale"], samples["copied"]))
         assert changed > 0
         print(
-            f"N4 matched all {len(samples['copied'])} probe blocks. {changed} detected the stale shadow."
+            f"Nothing matched all {len(samples['copied'])} probe blocks. {changed} detected the stale shadow."
         )

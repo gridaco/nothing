@@ -4,6 +4,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readdir,
   realpath,
   rename,
   rm,
@@ -130,6 +131,26 @@ async function tutorial(body) {
 }
 
 try {
+  // Next serves every file under public. Catch stale generated copies
+  // after a route move without deleting another directory on the user's disk.
+  for (const [current, example] of [
+    [destination, "wren.zip"],
+    [docs, "examples/wren.md"],
+  ]) {
+    const parent = dirname(current);
+    await mkdir(parent, { recursive: true });
+    for (const entry of await readdir(parent, { withFileTypes: true })) {
+      const path = join(parent, entry.name);
+      if (path === current || !entry.isDirectory()) continue;
+      try {
+        await lstat(join(path, example));
+      } catch (error) {
+        if (error.code === "ENOENT") continue;
+        throw error;
+      }
+      throw new Error(`Move the stale film output at ${path} before building`);
+    }
+  }
   // Put the tutorial and the films ahead of the independent trial records.
   await put(
     join(articles, "meta.json"),
@@ -201,10 +222,6 @@ ${body}`
   ]) {
     await rm(to, { recursive: true, force: true });
     await rename(from, to);
-  }
-  // Clear generated output left by builds before the film URL move.
-  for (const old of ["content/docs/n4", "public/n4"]) {
-    await rm(join(website, old), { recursive: true, force: true });
   }
 } finally {
   await rm(staging, { recursive: true, force: true });

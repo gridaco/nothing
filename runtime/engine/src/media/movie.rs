@@ -1531,7 +1531,7 @@ mod tests {
     #[ignore = "manual 1080p decoder measurement with an external sample"]
     fn measure_media_requests() -> Result<()> {
         use std::time::Instant;
-        let file = std::env::var_os("N4_MEDIA_SAMPLE").context("set N4_MEDIA_SAMPLE")?;
+        let file = std::env::var_os("NOTHING_MEDIA_SAMPLE").context("set NOTHING_MEDIA_SAMPLE")?;
         let start = Instant::now();
         let video = IndexedVideo::open(Path::new(&file), 1920, 1080, FrameRate(30, 1))?;
         println!("index_ms={:.2}", start.elapsed().as_secs_f64() * 1000.);

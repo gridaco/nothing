@@ -11,7 +11,7 @@ const manifest = join(project, 'ncf-fonts.json');
 const artwork = join(project, 'title.nothing');
 const missing = 'Nothing Harness Missing Face';
 const replacement = 'Nothing Harness Other Missing Face';
-const pinned = 'N4 Grid Sans';
+const pinned = 'Nothing Grid Sans';
 
 function replaceFile(path, contents) {
   const pending = path + '.tmp';
@@ -23,7 +23,7 @@ function binding(family) {
   return JSON.stringify([{ family, weight: 400, path: 'grid.ttf' }]);
 }
 
-copyFileSync(resolve(__dirname, '../../../fixtures/fonts/N4GridSans.ttf'), join(project, 'grid.ttf'));
+copyFileSync(resolve(__dirname, '../../../fixtures/fonts/NothingGridSans.ttf'), join(project, 'grid.ttf'));
 replaceFile(manifest, binding(pinned));
 const scene = `<scene width="320" height="180">
   <shape>
@@ -64,7 +64,7 @@ async function verify(win) {
     'the initial composition picture');
   await waitFor(() => js(`${visible} && ${warning}.textContent.trim() === '1 missing font'`),
     'a visible missing-font warning on open');
-  await waitFor(() => js(`document.querySelector('.n4-media-picture')?.width > 1`),
+  await waitFor(() => js(`document.querySelector('.nothing-media-picture')?.width > 1`),
     'the initial media poster');
 
   await js(`${warning}.click()`);
@@ -96,8 +96,9 @@ async function verify(win) {
     'the accepted revision after repairing the manifest');
   await waitFor(() => js(`!(${visible}) && !${details}?.open`),
     'the warning and dialog to clear after the font is resolved');
-  assert.equal(await js(`${details}.textContent.includes(${JSON.stringify(replacement)})`), false,
-    'The cleared dialog should no longer contain the resolved family');
+  // The dialog clears its list in the asynchronous close event.
+  await waitFor(() => js(`!${details}.textContent.includes(${JSON.stringify(replacement)})`),
+    'the closed dialog to drop the resolved family');
   await waitFor(() => js(`${timeline}?.dataset.thumbnailsReady === 'true'`),
     'the accepted revision filmstrip');
 }

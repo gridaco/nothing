@@ -16,7 +16,7 @@ values and selected native frames.
 
 **[Regression results](#regression-results) · Internal dev31.** The two
 writer discrepancies and four defined native cases pass. Compound
-alignment has an N4 trial and still needs a format decision. The audit
+alignment has a Nothing trial and still needs a format decision. The audit
 below preserves the observations from dev30, including failing cases.
 
 **Initial audit · Internal dev30 · 18 December 2026**
@@ -68,7 +68,7 @@ The [Python comparison](test_direction.py) runs the [typed TS consumer](../js/te
 and checks both outputs against explicit expected edits. Equality
 between writers alone could hide the same mistake twice.
 
-| Case | Pass in both writers | N4 result |
+| Case | Pass in both writers | Nothing result |
 | --- | --- | --- |
 | Discover controls | Read 24 fps, hop, unkeyed blink, range 0–1 and base 0. Changing the input leaves the previous lookup intact. The parent advertises neither child control. | — |
 | Delay one copy | Place the same 48 frames twice. Delay only the right hop by 6f. Keep the left link untouched. | Pass. Move both play starts in a separate right drawing to 6f and 30f for comparison. |
@@ -88,7 +88,7 @@ requires additional evidence beyond these PNGs.
 ## Family results
 
 Read each row as **pass** for the public call, saved edit, refusal and
-retry, N4 admission and selected picture comparison. Typing passed
+retry, Nothing admission and selected picture comparison. Typing passed
 except for the Python cross-unit play. The TS lettering row covers
 spaces. The [exceptions](#initial-gaps) give the failed typing and tab
 results by stage. A frame match covers the selected picture only.
@@ -117,7 +117,7 @@ remain accounted for when either list changes.
 | Placement | scenes.placement station.return_trip station.cut_points retakes.handoff_source_windows | scenes.board | Refuse an empty crop. Parent 6 maps to child 7 at 48 fps. Exclude 18 and preserve the return. In the TS cut frame 8 matches board 6 at 24 fps. Both [Station cuts](station.py) preserve the return at frame 32 after a rejected replacement and retry. |
 | Direction | direction.discovery direction.known_clock direction.saved_inputs bird_pair.independent_uses bird_pair.source_preserved films.wave | direction.saved_inputs films.wave | Local controls, independent overrides and precise time ordering. Remove 14 nonzero delays across 15 middle placements. All paws rise at frame 54. Preserve frames 6, 39, 40, 95, 96 and 110. |
 | Morphs | rigs.morphs peach.each_eye_pose_matters peach.same_mistimed_blink_in_both_projects peach.eyes_match_but_smile_lost_its_target | Outside | Change only the halfway horizontal radius. At 6 the eye matches a plain ellipse with radii 7 and 11. [Peach](peach.py) preserves the blink at 14 and recovery at 66. Compare both eyes against static controls at 55. |
-| Deformation | rigs.deformation | Outside | Reject a foreign bone and bad final weights. At 6 the handle moves up two and the tip four. A morph can collapse the rest map after freezing. N4 names the bone. Restoring .5 scale recovers the same curve. |
+| Deformation | rigs.deformation | Outside | Reject a foreign bone and bad final weights. At 6 the handle moves up two and the tip four. A morph can collapse the rest map after freezing. Nothing names the bone. Restoring .5 scale recovers the same curve. |
 | Constraints | rigs.constraints retakes.gentle_target | Outside | Edit the catch's local mix at 8. Compare scene frame 20 with constant .75 IK and the same angle correction. |
 | Response | rigs.response | Outside | Reject duplicate reset times across units. Only the spring output leaves discovery. At reset 12 the dot returns to its resting position. |
 | Poses | rigs.poses | Outside | Keep an ordered highlight in the composite after a failed relink. With zero fade, frame 12 matches the lid plus the highlight drawn directly. |
@@ -171,18 +171,18 @@ then explicit refusal. Keep legal NCF expressible in the writers.
 
 | Operation | Open | Evaluation, picture or mix | Owner, severity and next comparison |
 | --- | --- | --- | --- |
-| [Nine-stop ramp](../../runtime/wg/sdk-harness/authoring-playback.md#the-nine-stop-ramp) | Pass on record | Fail on record. Skipped in this run because the isolated Metal process previously crashed. | N4 GPU painter, critical. Reproduce in a separate process with a bounded failure and compare the plateau against eight stops and CPU. Only safe controls run in the suite. |
-| [Diamond key](../python/harness/graphics_limits.py) | Pass | Fail at frame 2 | N4 paint, high. Match a defined diamond while retaining the moving left tile. Replacing the key restores rendering. |
-| [Clipped backdrop](../python/harness/graphics_limits.py) | Fail | — | N4 compositing, high. Compare the intended glass with a local mask. Adding isolation can erase the blur. |
-| [Animated gain with active sound](../python/parity/test_audio.py) | Fail | — | N4 audio, high. Compare affected PCM with a sample-aligned ramp and retain the other voice. Static gain is a separate pass. |
-| [Compound alignment](../python/harness/graphics_limits.py) | Pass | Fail to draw. Missing agreed interior for the compound case. | NCF graphics then N4, medium. Settle the hole rule before choosing expected pixels. Simple inside and outside pass in N4. |
+| [Nine-stop ramp](../../runtime/wg/sdk-harness/authoring-playback.md#the-nine-stop-ramp) | Pass on record | Fail on record. Skipped in this run because the isolated Metal process previously crashed. | Nothing GPU painter, critical. Reproduce in a separate process with a bounded failure and compare the plateau against eight stops and CPU. Only safe controls run in the suite. |
+| [Diamond key](../python/harness/graphics_limits.py) | Pass | Fail at frame 2 | Nothing paint, high. Match a defined diamond while retaining the moving left tile. Replacing the key restores rendering. |
+| [Clipped backdrop](../python/harness/graphics_limits.py) | Fail | — | Nothing compositing, high. Compare the intended glass with a local mask. Adding isolation can erase the blur. |
+| [Animated gain with active sound](../python/parity/test_audio.py) | Fail | — | Nothing audio, high. Compare affected PCM with a sample-aligned ramp and retain the other voice. Static gain is a separate pass. |
+| [Compound alignment](../python/harness/graphics_limits.py) | Pass | Fail to draw. Missing agreed interior for the compound case. | NCF graphics then Nothing, medium. Settle the hole rule before choosing expected pixels. Simple inside and outside pass in Nothing. |
 
 An absent sampled vertex at 11, an unsized root and a singular rest map
 are **passing diagnostics**. Each has a repaired or neighboring valid
 result. The [host overwrite case](../../runtime/wg/sdk-harness/delivery-review.md#which-replacement-wins)
 was **skipped** here because it changes external files and exercises
 host reload outside the selected NCF operations. The recorded cold seek
-failure remains with N4 media replacement. Keep distinct staged paths.
+failure remains with Nothing media replacement. Keep distinct staged paths.
 
 ### Evidence boundaries
 
@@ -195,7 +195,7 @@ failure remains with N4 media replacement. Keep distinct staged paths.
 - **PCM and transport.** Pass for the [nested PCM windows and backdrop
   playback versus direct seek](../../runtime/engine/tests/ncf_cutover.rs).
   These are separate native fixtures. Live transport of the new edits
-  is **missing**. N4 playback should compare an advancing cut with a
+  is **missing**. Nothing playback should compare an advancing cut with a
   cold seek on the same revised child before making that claim. Medium
   priority. A strict frame batch exercises neither real-time scheduling
   nor audio playback.
@@ -209,13 +209,13 @@ failure remains with N4 media replacement. Keep distinct staged paths.
 checkout. The original private run used NCF 0.9.0, CPython 3.13.11 with the
 0.9.9.dev30 wheel (SHA-256 prefix `4b93bdec5554`), mypy 1.18.2,
 Node 24.14.0, TypeScript 7.0.2, libnothing 0.9.9-dev.30 and release
-N4 (`ed1675bc03c3`) on Apple silicon.
+Nothing (`ed1675bc03c3`) on Apple silicon.
 
 The 31 shared tests passed portably on CPython 3.11–3.15 and with
 admission and strict pictures on 3.13 using both release and debug
-(`b4df41d2a8ca`) N4. That count includes five matrix checks. The
+(`b4df41d2a8ca`) Nothing. That count includes five matrix checks. The
 73 Python parity tests, 79 [development harness](../python/harness/README.md)
-cases with pictures and preview, two swing tests, 25 N4 cutover tests
+cases with pictures and preview, two swing tests, 25 Nothing cutover tests
 and the exact parameter timing test passed separately.
 
 The local [18-case comparison](../../runtime/wg/sdk-harness/behavioral-parity.md)
@@ -242,7 +242,8 @@ without a receipt. Skia counts implicit end stops before choosing its
 Graphite storage-buffer path above eight stops. The pinned validator
 rejects that path's storage pointer argument.
 
-The [N4 painter of that time](https://github.com/gridaco/nothing/blob/7db5728a1b7f57d76cdf1247d59822c109eb2928/runtime/engine/src/render/ncf/paint/ramp.rs)
+The [earlier painter](../../archive/cutover.md#retrieve-the-original-records)
+(`7db5728a1b7f57d76cdf1247d59822c109eb2928:runtime/engine/src/render/ncf/paint/ramp.rs`)
 searched an ordered table for long GPU ramps. It stored the actual offsets
 and straight colors, interpolated between neighbors and premultiplied once.
 The CPU and short ramps kept Skia interpolation. The SDK adds no stop cap.
@@ -270,7 +271,7 @@ purple at the midpoint. The receipt must identify the requested painter.
 | [Python play](test_scenes.py) | Pass. Both `retime(start=seconds(5, 4))` and assignment of `seconds(1, 2)` after frame 24 type-check. Invalid edits leave the drawing intact. A read now exposes either unit. Narrow to `int` before frame arithmetic. |
 | [TypeScript board](../js/test/board.ts) | Pass. Text and span preserve literal tabs. At 6 the revised sign matches the Python control with four spaces per tab. Line breaks and tabs in a font attribute still fail before insertion. |
 
-**Compound strokes · N4 trial.** For all-closed subpaths use the
+**Compound strokes · Nothing trial.** For all-closed subpaths use the
 [sampled interior](../../runtime/docs/tests.md) and the trimmed stroke band.
 An even-odd hole and a same-winding nonzero interior give different
 results. Wholly open paths stay centered. Mixed paths require center.
@@ -284,7 +285,7 @@ We used the [shared checks](README.md#check-semantic-edits), the
 [development harness](../python/harness/README.md) with motion, pictures
 and preview, and [native checks](../../runtime/docs/tests.md). SHA-256 prefixes
 were `44f1e97b7177` for the wheel, `fee5d4f3c3fb` for the npm archive and
-`04e01d6de62f` for release N4. The matrix still counted 747 Python L1,
+`04e01d6de62f` for release Nothing. The matrix still counted 747 Python L1,
 26 L2 and 104 TS L1 observations.
 
 - CPython 3.11–3.15 each passed 301 package, 39 portable harness,

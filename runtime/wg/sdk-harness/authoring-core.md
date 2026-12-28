@@ -64,7 +64,7 @@ failed. Those are builder promises. Each design must pass [T1–T3](behavioral-p
    illustrates generating language surfaces from shared descriptions.
    It does not determine these edit semantics.
 2. **Existing reader responsibilities.** [NCF motion](../../../ncf/shared/motion/src/lib.rs)
-   samples and validates rigs. [N4 format](../../format/README.md) checks
+   samples and validates rigs. [Nothing format](../../format/README.md) checks
    project sources and preserves text when editing. They have different
    responsibilities from a new in-memory builder. Keep the linked-file
    check and [entry-bound text measurement](inspection.md#will-the-label-fit)
@@ -126,7 +126,7 @@ independent results before counting costs. Compare clean install and
 cold first snapshot, repeated edits and capture of the 45 placements,
 peak retained memory, artifact size, supported hosts and the work to
 change one rule and its diagnostics. Check [upgrade and rollback](compatibility.md#upgrade-and-rollback)
-on the same N4 line. A repeated timing defect can justify one shared
+on the same Nothing line. A repeated timing defect can justify one shared
 calculation. Prefer a shared builder only if it removes recurring
 state-related defects or material maintenance cost and preserves those
 installation and authoring expectations. If neither case materializes,

@@ -12,7 +12,7 @@ function viewerWire(): ViewerWire {
   // Hold one missed hint so the next mount reconciles with disk.
   const listeners = new Set<() => void>();
   let pending = false;
-  ipcRenderer.on('n4.viewer.inputsChanged', () => {
+  ipcRenderer.on('nothing.viewer.inputsChanged', () => {
     pending = listeners.size === 0;
     for (const listener of listeners) listener();
   });
@@ -25,33 +25,33 @@ function viewerWire(): ViewerWire {
       }
       return () => { listeners.delete(listener); };
     },
-    inspect: () => ipcRenderer.invoke('n4.viewer.inspect'),
-    openingPicture: request => ipcRenderer.invoke('n4.viewer.openingPicture', request),
-    inspectCurrent: () => ipcRenderer.invoke('n4.viewer.inspectCurrent'),
-    close: () => ipcRenderer.invoke('n4.viewer.close'),
-    reopen: frame => ipcRenderer.invoke('n4.viewer.reopen', ...(frame === undefined ? [] : [frame])),
+    inspect: () => ipcRenderer.invoke('nothing.viewer.inspect'),
+    openingPicture: request => ipcRenderer.invoke('nothing.viewer.openingPicture', request),
+    inspectCurrent: () => ipcRenderer.invoke('nothing.viewer.inspectCurrent'),
+    close: () => ipcRenderer.invoke('nothing.viewer.close'),
+    reopen: frame => ipcRenderer.invoke('nothing.viewer.reopen', ...(frame === undefined ? [] : [frame])),
     seek: (f, g, previewOnly, target, draft) => ipcRenderer.invoke(
-      'n4.viewer.seek', f, g, ...(previewOnly === undefined ? [] : [previewOnly]), ...pictures(target, draft),
+      'nothing.viewer.seek', f, g, ...(previewOnly === undefined ? [] : [previewOnly]), ...pictures(target, draft),
     ),
-    clearSkim: generation => ipcRenderer.invoke('n4.viewer.clearSkim', generation),
-    audition: request => ipcRenderer.invoke('n4.viewer.audition', request),
-    audioLevels: () => ipcRenderer.invoke('n4.viewer.audioLevels'),
-    setPictureTarget: target => ipcRenderer.invoke('n4.viewer.setPictureTarget', target),
+    clearSkim: generation => ipcRenderer.invoke('nothing.viewer.clearSkim', generation),
+    audition: request => ipcRenderer.invoke('nothing.viewer.audition', request),
+    audioLevels: () => ipcRenderer.invoke('nothing.viewer.audioLevels'),
+    setPictureTarget: target => ipcRenderer.invoke('nothing.viewer.setPictureTarget', target),
     thumbnail: (frame, generation, placement) => ipcRenderer.invoke(
-      'n4.viewer.thumbnail', frame, generation, ...(placement === undefined ? [] : [placement]),
+      'nothing.viewer.thumbnail', frame, generation, ...(placement === undefined ? [] : [placement]),
     ),
-    setLoopPlayback: (enabled, sessionId) => ipcRenderer.invoke('n4.viewer.setLoopPlayback', enabled, sessionId),
-    play: (f, g, target, range, draft) => ipcRenderer.invoke('n4.viewer.play', f, g, ...(range ?? []), ...pictures(target, draft)),
-    next: g => ipcRenderer.invoke('n4.viewer.next', g),
-    pause: g => ipcRenderer.invoke('n4.viewer.pause', g),
-    presented: (f, g) => ipcRenderer.invoke('n4.viewer.presented', f, g),
-    editor: command => ipcRenderer.invoke('n4.viewer.editor', command),
+    setLoopPlayback: (enabled, sessionId) => ipcRenderer.invoke('nothing.viewer.setLoopPlayback', enabled, sessionId),
+    play: (f, g, target, range, draft) => ipcRenderer.invoke('nothing.viewer.play', f, g, ...(range ?? []), ...pictures(target, draft)),
+    next: g => ipcRenderer.invoke('nothing.viewer.next', g),
+    pause: g => ipcRenderer.invoke('nothing.viewer.pause', g),
+    presented: (f, g) => ipcRenderer.invoke('nothing.viewer.presented', f, g),
+    editor: command => ipcRenderer.invoke('nothing.viewer.editor', command),
     editorPreview: (revision, frame, gesture, after, measure, draft) => ipcRenderer.invoke(
-      'n4.viewer.editorPreview', revision, frame, gesture, after, ...(measure || draft ? [!!measure, !!draft] : []),
+      'nothing.viewer.editorPreview', revision, frame, gesture, after, ...(measure || draft ? [!!measure, !!draft] : []),
     ),
-    hud: (revision, frame, view) => ipcRenderer.invoke('n4.viewer.hud', revision, frame, ...(view === undefined ? [] : [view])),
+    hud: (revision, frame, view) => ipcRenderer.invoke('nothing.viewer.hud', revision, frame, ...(view === undefined ? [] : [view])),
     pathForFile: file => webUtils.getPathForFile(file),
-    mediaPicture: (source, frame, width) => ipcRenderer.invoke('n4.viewer.mediaPicture', source, frame, width),
+    mediaPicture: (source, frame, width) => ipcRenderer.invoke('nothing.viewer.mediaPicture', source, frame, width),
   };
   return bridge;
 }

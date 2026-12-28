@@ -27,7 +27,7 @@ on the moving shadow in all three copies. The reflected rig reverses
 the signed [angle curves](../../../spec/correctives.md#world-angle)
 so the elbow and knee keep their original corrections.
 
-N4 checks all 204 Wren poses and both pointers over 96 frames plus two
+Nothing checks all 204 Wren poses and both pointers over 96 frames plus two
 backward seeks. Invisible markers in temporary copies expose the joint
 maps and corrective weights. The check constructs the left knee from
 the two bone lengths, hip and target. A separate horizontal follower

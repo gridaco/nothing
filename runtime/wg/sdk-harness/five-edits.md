@@ -10,7 +10,7 @@ Names and package boundaries remain open.
 
 | Edit | Strongest alternative | Recommendation |
 | --- | --- | --- |
-| Fit longer copy | Fixed breaks and an explicit preview | Investigate optional access to existing N4 layout |
+| Fit longer copy | Fixed breaks and an explicit preview | Investigate optional access to existing Nothing layout |
 | Swap visible groups | Hold keys on a fresh group | Try a shared visibility recipe with new authors |
 | Move the click | Add a signed offset to each pose | Keep relative timing local and separate it from easing |
 | Repaginate a translation pair | Slice a fixed list | Try breaks by stable word ID across productions |
@@ -26,7 +26,7 @@ bubble. This is a margin choice for this shot.
 # Before, keep the previous break after three words.
 coffee.draw(("Actually, I need", "two very large coffees."))
 
-# After, ask N4 about the candidate lines in one batch.
+# After, ask Nothing about the candidate lines in one batch.
 from fit import samples, fit_reply, rule_start
 from host_bounds import host_bounds
 

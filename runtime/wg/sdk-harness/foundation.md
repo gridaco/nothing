@@ -93,7 +93,7 @@ three subjects for [P13](../ring-1.md#p13).
 - At 24 fps, put a child ruler point at ½ s. A parent showing child
   [0,12) projects no such point. Slip to [12,24) and it appears at
   film frame 0 with the original seconds address. Slip back and it
-  disappears. We checked `n4 inspect --check-inputs` on all three.
+  disappears. We checked `nothing inspect --check-inputs` on all three.
   The [format reader](../../format/tests/markers.rs) can still read
   the child's own marker independently.
 
@@ -227,7 +227,7 @@ Keep both rectangles editable. Give the union one stroke and one backdrop
 blur. No new shader operation is required for this edge.
 
 In the [two-pane test](../../../sdk/python/harness/glass.py) each pane is
-32 units wide. N4 matched a single 64-unit rectangle at contact and a
+32 units wide. Nothing matched a single 64-unit rectangle at contact and a
 56-unit rectangle during overlap. The independently stroked pair differed
 at both instants. The clear controls also differed. At frames 0, 3 and 4,
 the panes were apart and the union matched two separately painted panes.
@@ -282,7 +282,7 @@ and public decision remain pending.
 
 ## Repeat the review
 
-From `n4/` run `python3.13 -IB wg/sdk-harness/check_ledger.py`. The
+From `runtime/` run `python3.13 -IB wg/sdk-harness/check_ledger.py`. The
 checker verifies the inventory join, one comparison per heading,
 references to both rings, route vocabulary, access map, rule unions
 and the exclusion check. It cannot judge the evidence or derivations.

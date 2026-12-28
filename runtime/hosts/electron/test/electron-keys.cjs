@@ -15,7 +15,7 @@ const untouched = `    <animate attributeName='opacity' fill='freeze'>
       <key time='0.250s' value='1' ease='hold'/>
       <key time='1/3s' value='1'/>
     </animate>`;
-const original = `<scene width='320' height='180' frame-rate='24' background='#FFFFFFFF' xmlns:host='urn:n4:fixture'>
+const original = `<scene width='320' height='180' frame-rate='24' background='#FFFFFFFF' xmlns:host='urn:nothing:fixture'>
   <!-- Keep the existing track and exact seconds spellings. -->
   <shape host:label='Keyed card'>
     <rect anchor-u='0' anchor-v='0' offset-x='28.000' offset-y='32' width='64' height='50'/>

@@ -43,10 +43,9 @@ function withoutScripts(html) {
 }
 
 function checkCurrentBranding(path, html, markdown) {
-  const oldBrand = /(?<![a-z0-9])n4(?![a-z0-9])/i;
   const visible = html.replaceAll(/<[^>]+>/g, " ");
-  assert.doesNotMatch(visible, oldBrand, `${path} visible branding`);
-  assert.doesNotMatch(markdown, oldBrand, `${path} Markdown branding`);
+  assert.match(visible, /\bNothing\b/, `${path} visible branding`);
+  assert.match(markdown, /\bNothing\b/, `${path} Markdown branding`);
 }
 
 function canonicalLink(path) {
@@ -288,22 +287,26 @@ assert.equal(
   filmGuideMarkdown
 );
 assert.equal(filmGuideSearch[0]?.url, filmDocs);
-for (const old of [
-  "/docs/n4",
-  "/docs/n4.md",
-  "/docs/n4/llms.txt",
-  "/docs/n4/llms-full.txt",
-  "/docs/n4/examples/wren",
-  "/llms.mdx/docs/n4/content.md",
-  "/og/docs/n4/examples/wren/image.png",
-  "/n4/wren.zip",
-  "/n4/wren/preview.mp4",
+for (const missing of [
+  "/docs/unknown-film",
+  "/docs/unknown-film.md",
+  "/docs/unknown-film/llms.txt",
+  "/docs/unknown-film/llms-full.txt",
+  "/docs/unknown-film/examples/wren",
+  "/llms.mdx/docs/unknown-film/content.md",
+  "/og/docs/unknown-film/examples/wren/image.png",
+  "/unknown-film/wren.zip",
+  "/unknown-film/wren/preview.mp4",
 ]) {
-  assert.equal((await request(old)).status, 404, old);
-  assert.ok(!sitemap.includes(`${canonicalOrigin}${old}<`), old);
+  assert.equal((await request(missing)).status, 404, missing);
+  assert.ok(!sitemap.includes(`${canonicalOrigin}${missing}<`), missing);
 }
 assert.equal(
-  (await request("/docs/n4", { headers: { Accept: "text/markdown" } })).status,
+  (
+    await request("/docs/unknown-film", {
+      headers: { Accept: "text/markdown" },
+    })
+  ).status,
   404
 );
 

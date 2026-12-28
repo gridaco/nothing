@@ -21,17 +21,27 @@ export interface PanelDivider {
 
 const step = 16;
 
-function stored(key: string) {
-  try {
-    const value = Number(localStorage.getItem(key));
-    return Number.isFinite(value) && value > 0 ? value : undefined;
-  } catch {
-    return undefined;
+// An imported profile can have the same pane under an earlier app name.
+// Keep ambiguous or invalid entries intact. A new preference always wins.
+export function storedPanelSize(storage: Storage, property: string) {
+  const suffix = '.layout' + property;
+  const key = 'nothing' + suffix;
+  let value = storage.getItem(key);
+  if (value === null) {
+    const earlier = Object.keys(storage).filter(name => name.endsWith(suffix));
+    if (earlier.length !== 1) return;
+    value = storage.getItem(earlier[0]);
+    if (value !== null && Number.isFinite(Number(value)) && Number(value) > 0) {
+      storage.setItem(key, value);
+      storage.removeItem(earlier[0]);
+    }
   }
+  const size = Number(value);
+  return Number.isFinite(size) && size > 0 ? size : undefined;
 }
 
 export function mountPanelDivider(layout: HTMLElement, divider: HTMLElement, panel: PanelDivider) {
-  const key = panel.remember ? 'n4.layout' + panel.property : undefined;
+  const key = panel.remember ? 'nothing.layout' + panel.property : undefined;
   const size = () => panel.axis === 'width' ? panel.pane.clientWidth : panel.pane.clientHeight;
   let drag: { id: number; at: number; size: number } | undefined;
 
@@ -50,8 +60,12 @@ export function mountPanelDivider(layout: HTMLElement, divider: HTMLElement, pan
     updateAccessibleSize();
   }
 
-  const earlier = key ? stored(key) : undefined;
-  if (earlier !== undefined) layout.style.setProperty(panel.property, earlier + 'px');
+  if (key) {
+    try {
+      const earlier = storedPanelSize(localStorage, panel.property);
+      if (earlier !== undefined) layout.style.setProperty(panel.property, earlier + 'px');
+    } catch { /* Storage is optional. */ }
+  }
 
   const lifetime = new AbortController();
   const { signal } = lifetime;

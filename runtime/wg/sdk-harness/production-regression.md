@@ -6,7 +6,7 @@
 **Both productions passed.** The [independent production](afterglow.md)
 followed this regression. The authoring scripts ran unchanged.
 The PIP! checker that edits a saved
-drawing needed one import change, from `n4.Project` to
+drawing needed one change to import
 `nothing.editor.Project`. The Stellar review still accepted `trim`.
 Switching that call to `crop` reproduced all 58 review files.
 No film required a format migration or a new SDK operation.
@@ -88,14 +88,14 @@ before delivery. The repaired mix kept both tails.
 ## Repeating the checks
 
 This run used CPython 3.13.11, the [M14C wheel and release CLI](../../../sdk/parity/semantics.md#regression-results),
-Apple silicon, FFmpeg and ffprobe. Fifteen strict N4 exports
+Apple silicon, FFmpeg and ffprobe. Fifteen strict Nothing exports
 covered 10,488 frames including repeated material. All decoded video
 timestamps, stream lengths and stereo 48 kHz profiles passed. The
 side-by-side review is an additional composite. Historical picture
 comparisons cover the saved samples and passages specified above.
 
 For a repeat on this machine, compare the `rgba_sha256` field of
-`n4 export --strict` before checking the encoded streams.
+`nothing export --strict` before checking the encoded streams.
 
 | Native export | SHA-256 of the frames supplied to the encoder |
 | --- | --- |
@@ -105,9 +105,9 @@ For a repeat on this machine, compare the `rgba_sha256` field of
 | PIP! booked spot, both deliveries | `a42d9efef189fc452d1a7397c9c7e59204b6ec37ae26f4de0e199fbc0952effa` |
 | PIP! portrait display | `aac6f0079b8f61ebe2548d25ae08d780786689abb7122cafe9b14c3f319b4826` |
 
-From `n4/` with the installed wheel, [fixtures](../../fixtures/README.md)
-and release N4 available, run the public-input regression with
-`N4_BIN="$PWD/target/release/n4" python -IB ../sdk/python/harness/check.py --pictures`.
+From `runtime/` with the installed wheel, [fixtures](../../fixtures/README.md)
+and release Nothing available, run the public-input regression with
+`NOTHING_BIN="$PWD/target/release/nothing" python -IB ../sdk/python/harness/check.py --pictures`.
 The [harness](../../../sdk/python/harness/README.md) also supports motion
 and preview checks. The private films, render batches and full receipts
 stay outside Git. Reuse the original frozen inputs for production trials.

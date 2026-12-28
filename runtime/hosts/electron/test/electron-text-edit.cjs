@@ -10,17 +10,17 @@ const project = mkdtempSync(join(tmpdir(), 'nothing-ncf-text-'));
 const artwork = join(project, 'title.nothing');
 const index = 'composition fps 24/1 size 640x360\n[0,60) V1 title.nothing\n';
 const initialCopy = 'AB CD EF GH';
-const original = `<scene width='640' height='360' background='#F7F4EEFF' xmlns:host='urn:n4:fixture'>
+const original = `<scene width='640' height='360' background='#F7F4EEFF' xmlns:host='urn:nothing:fixture'>
   <!-- Text edits keep the rest of the authored scene as written. -->
   <shape host:label='Wrapped title' translate-x='14'>
-    <text x='92' y='109' font-family='N4 Grid Sans' font-size='50' inline-size='143' line-height='65'>${initialCopy}</text>
+    <text x='92' y='109' font-family='Nothing Grid Sans' font-size='50' inline-size='143' line-height='65'>${initialCopy}</text>
     <fill><paint><solid color='#16130FFF'/></paint></fill>
   </shape>
 </scene>
 `;
-copyFileSync(resolve(__dirname, '../../../fixtures/fonts/N4GridSans.ttf'), join(project, 'grid.ttf'));
+copyFileSync(resolve(__dirname, '../../../fixtures/fonts/NothingGridSans.ttf'), join(project, 'grid.ttf'));
 writeFileSync(join(project, 'ncf-fonts.json'), JSON.stringify([
-  { family: 'N4 Grid Sans', weight: 400, path: 'grid.ttf' },
+  { family: 'Nothing Grid Sans', weight: 400, path: 'grid.ttf' },
 ]));
 writeFileSync(join(project, 'composition.timeline'), index);
 writeFileSync(artwork, original);

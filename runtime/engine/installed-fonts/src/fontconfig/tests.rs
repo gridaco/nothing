@@ -32,11 +32,11 @@ impl Folder {
                 <accept><family>Aileron</family></accept>
             </alias>
             <match>
-                <edit name="family" mode="append_last"><string>N4 Axis Sans</string></edit>
+                <edit name="family" mode="append_last"><string>Nothing Axis Sans</string></edit>
                 <edit name="lang"><string>und</string></edit>
             </match>"#,
         );
-        folder.add("1.ttf", &Font::grid_sans("N4 Grid Sans", 700).file());
+        folder.add("1.ttf", &Font::grid_sans("Nothing Grid Sans", 700).file());
         folder.add("2.ttc", &variable_and_regular());
         folder.add("3.otf", aileron());
         folder
@@ -75,8 +75,8 @@ impl Folder {
 /// fonts in such a file if the first one is variable.
 fn variable_and_regular() -> Vec<u8> {
     collection(&[
-        Font::grid_sans("N4 Axis Sans", 400).with_style(700),
-        Font::grid_sans("N4 Grid Sans", 400),
+        Font::grid_sans("Nothing Axis Sans", 400).with_style(700),
+        Font::grid_sans("Nothing Grid Sans", 400),
     ])
 }
 
@@ -101,9 +101,9 @@ fn the_families_follow_the_default_in_their_order() {
         .map(|font| (font.family().to_owned(), font.read().unwrap().index))
         .collect();
     let expected = [
-        ("N4 Axis Sans", 1 << 16),
-        ("N4 Grid Sans", 0),
-        ("N4 Axis Sans", 1 << 16),
+        ("Nothing Axis Sans", 1 << 16),
+        ("Nothing Grid Sans", 0),
+        ("Nothing Axis Sans", 1 << 16),
         ("Aileron", 0),
         // The last font has two names.
         ("Aileron", 0),
@@ -118,7 +118,10 @@ fn the_families_follow_the_default_in_their_order() {
 fn a_variable_font_stands_at_its_defaults_or_at_a_style() {
     let folder = Folder::new();
     for (weight, index, value) in [(400, 0, 400.), (700, 1 << 16, 700.)] {
-        let font = folder.fonts().of_family("N4 Axis Sans", weight).unwrap();
+        let font = folder
+            .fonts()
+            .of_family("Nothing Axis Sans", weight)
+            .unwrap();
         let data = font.read().unwrap();
         assert_eq!((data.index, data.axes), (index, vec![weight_axis(value)]));
     }
@@ -129,8 +132,8 @@ fn both_halves_of_a_position_count() {
     let files = [
         variable_and_regular(),
         collection(&[
-            Font::grid_sans("N4 Grid Sans", 400),
-            Font::grid_sans("N4 Axis Sans", 400).with_style(700),
+            Font::grid_sans("Nothing Grid Sans", 400),
+            Font::grid_sans("Nothing Axis Sans", 400).with_style(700),
         ]),
     ];
     for (variable, file) in files.iter().enumerate() {
@@ -166,22 +169,26 @@ fn a_rule_can_name_the_family_for_a_character() {
             <test name="slant"><int>0</int></test>
             <test name="width"><int>100</int></test>
             <edit name="family" mode="append_last" binding="strong">
-                <string>N4 Dark Sans</string>
+                <string>Nothing Dark Sans</string>
             </edit>
         </match>
         <match>
             <test name="charset" compare="contains"><charset><int>0x61</int></charset></test>
             <edit name="family" mode="assign" binding="strong">
-                <string>N4 Late Sans</string>
+                <string>Nothing Late Sans</string>
             </edit>
         </match>"#,
     );
-    for family in ["N4 Grid Sans", "N4 Dark Sans", "N4 Late Sans"] {
+    for family in [
+        "Nothing Grid Sans",
+        "Nothing Dark Sans",
+        "Nothing Late Sans",
+    ] {
         folder.add(family, &Font::grid_sans(family, 400).file());
     }
     let fonts = folder.fonts();
-    let font = fonts.with_character("N4 Grid Sans", 400, 'a').unwrap();
-    assert_eq!(font.family(), "N4 Dark Sans");
+    let font = fonts.with_character("Nothing Grid Sans", 400, 'a').unwrap();
+    assert_eq!(font.family(), "Nothing Dark Sans");
 }
 
 /// Many systems have such a rule for families without a bold font.
@@ -193,10 +200,10 @@ fn a_font_that_a_rule_makes_bolder_is_another_one() {
             <edit name="embolden" mode="assign"><bool>true</bool></edit>
         </match>"#,
     );
-    folder.add("1.ttf", &Font::grid_sans("N4 Grid Sans", 400).file());
+    folder.add("1.ttf", &Font::grid_sans("Nothing Grid Sans", 400).file());
     let fonts = folder.fonts();
     let [regular, bolder] =
-        [400, 700].map(|weight| fonts.of_family("N4 Grid Sans", weight).unwrap());
+        [400, 700].map(|weight| fonts.of_family("Nothing Grid Sans", weight).unwrap());
     assert_ne!(regular, bolder);
     assert_eq!(regular.read().unwrap(), bolder.read().unwrap());
 }
@@ -205,11 +212,11 @@ fn a_font_that_a_rule_makes_bolder_is_another_one() {
 #[test]
 fn the_newer_version_answers() {
     let folder = Folder::empty("");
-    let version = |number| Font::grid_sans("N4 Grid Sans", 400).with_version(number);
+    let version = |number| Font::grid_sans("Nothing Grid Sans", 400).with_version(number);
     for (name, number) in [("1.ttf", 1), ("2.ttf", 3), ("3.ttf", 2)] {
         folder.add(name, &version(number).file());
     }
-    let found = folder.fonts().of_family("N4 Grid Sans", 400).unwrap();
+    let found = folder.fonts().of_family("Nothing Grid Sans", 400).unwrap();
     assert!(found.read().unwrap().bytes == version(3).file());
 }
 
@@ -217,11 +224,11 @@ fn the_newer_version_answers() {
 #[test]
 fn a_family_answers_upright_and_in_normal_width() {
     let folder = Folder::empty("");
-    let font = || Font::grid_sans("N4 Grid Sans", 400);
+    let font = || Font::grid_sans("Nothing Grid Sans", 400);
     folder.add("1.ttf", &font().narrow().file());
     folder.add("2.ttf", &font().slanted().file());
     folder.add("3.ttf", &font().file());
-    let found = folder.fonts().of_family("N4 Grid Sans", 400).unwrap();
+    let found = folder.fonts().of_family("Nothing Grid Sans", 400).unwrap();
     assert!(found.read().unwrap().bytes == font().file());
 }
 
@@ -235,9 +242,9 @@ fn a_font_that_comes_later_needs_a_new_value() {
     fonts.set_modified(a_while_ago).unwrap();
 
     let before = folder.fonts();
-    folder.add("4.ttf", &Font::grid_sans("N4 Late Sans", 400).file());
-    assert_eq!(before.of_family("N4 Late Sans", 400), None);
-    assert!(folder.fonts().of_family("N4 Late Sans", 400).is_some());
+    folder.add("4.ttf", &Font::grid_sans("Nothing Late Sans", 400).file());
+    assert_eq!(before.of_family("Nothing Late Sans", 400), None);
+    assert!(folder.fonts().of_family("Nothing Late Sans", 400).is_some());
 }
 
 #[test]
@@ -279,7 +286,7 @@ fn a_file_can_lie_under_a_root() {
     fonts.root = root.as_os_str().as_bytes().to_owned();
     let file_of = |family| fonts.of_family(family, 400).unwrap().file;
     assert_eq!(file_of("Aileron"), below);
-    assert_eq!(file_of("N4 Grid Sans"), folder.path("fonts/2.ttc"));
+    assert_eq!(file_of("Nothing Grid Sans"), folder.path("fonts/2.ttc"));
 }
 
 #[test]

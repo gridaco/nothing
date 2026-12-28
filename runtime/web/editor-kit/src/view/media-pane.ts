@@ -76,17 +76,17 @@ const posterTries = 3;
 
 export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: (error: unknown) => void) {
   const root = document.createElement('div');
-  root.className = 'n4-media';
+  root.className = 'nothing-media';
   const header = document.createElement('div');
-  header.className = 'n4-media-header';
+  header.className = 'nothing-media-header';
   const heading = document.createElement('span');
-  heading.className = 'n4-media-title';
+  heading.className = 'nothing-media-title';
   heading.textContent = 'Media';
   const count = document.createElement('span');
-  count.className = 'n4-media-count';
+  count.className = 'nothing-media-count';
   header.append(heading, count);
   const list = document.createElement('div');
-  list.className = 'n4-media-list';
+  list.className = 'nothing-media-list';
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', 'Media');
   root.append(header, list);
@@ -241,16 +241,16 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
       const of = items.filter(item => item.kind === kind);
       if (!of.length) continue;
       const group = document.createElement('div');
-      group.className = 'n4-media-group';
+      group.className = 'nothing-media-group';
       group.setAttribute('aria-hidden', 'true');
       const name = document.createElement('span');
       name.textContent = title;
       const size = document.createElement('span');
-      size.className = 'n4-media-count';
+      size.className = 'nothing-media-count';
       size.textContent = String(of.length);
       group.append(name, size);
       const grid = document.createElement('div');
-      grid.className = 'n4-media-grid';
+      grid.className = 'nothing-media-grid';
       list.append(group, grid);
       for (const item of of) grid.append(entry(item));
     }
@@ -259,7 +259,7 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
     if (focused) tiles.find(tile => tile.item.source === focused)?.row.focus({ preventScroll: true });
     if (!items.length) {
       const empty = document.createElement('div');
-      empty.className = 'n4-media-empty';
+      empty.className = 'nothing-media-empty';
       empty.textContent = 'Drop files here or on the film to bring them in.';
       list.append(empty);
     }
@@ -268,7 +268,7 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
   }
   function entry(item: MediaItem) {
     const row = document.createElement('div');
-    row.className = 'n4-media-item';
+    row.className = 'nothing-media-item';
     row.setAttribute('role', 'option');
     row.dataset.kind = item.kind;
     row.dataset.source = item.source;
@@ -279,24 +279,24 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
       row.setAttribute('aria-label', `${label}, composition`);
     }
     const frame = document.createElement('div');
-    frame.className = 'n4-media-poster';
+    frame.className = 'nothing-media-poster';
     const canvas = document.createElement('canvas');
-    canvas.className = 'n4-media-picture';
+    canvas.className = 'nothing-media-picture';
     canvas.width = canvas.height = 1;
     const line = document.createElement('i');
-    line.className = 'n4-media-skimmer';
+    line.className = 'nothing-media-skimmer';
     frame.append(canvas, line);
     if (item.frames !== undefined) {
       const length = document.createElement('span');
-      length.className = 'n4-media-length';
+      length.className = 'nothing-media-length';
       length.textContent = formatElapsedTime(item.frames, media.fps);
       frame.append(length);
     }
     const name = document.createElement('span');
-    name.className = 'n4-media-name';
+    name.className = 'nothing-media-name';
     name.textContent = label;
     const facts = document.createElement('span');
-    facts.className = 'n4-media-detail';
+    facts.className = 'nothing-media-detail';
     facts.textContent = detail(item);
     row.append(frame, name, facts);
     const tile = { item, row, canvas };
@@ -354,7 +354,7 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
       if (Math.hypot(event.clientX - drag.from[0], event.clientY - drag.from[1]) < dragThreshold) return;
       // The name goes with the pointer. Where it would land is drawn by what it is over.
       const chip = document.createElement('div');
-      chip.className = 'n4-media-chip';
+      chip.className = 'nothing-media-chip';
       chip.textContent = displayName(drag.item);
       document.body.append(chip);
       drag.chip = chip;
@@ -415,7 +415,7 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
     /** Read the tile at the pointer and the source frame actually shown there. */
     itemAt(client: [number, number]) {
       if (drag) return;
-      const row = document.elementFromPoint(...client)?.closest('.n4-media-item');
+      const row = document.elementFromPoint(...client)?.closest('.nothing-media-item');
       const tile = tiles.find(tile => tile.row === row);
       if (tile) return {
         item: tile.item,

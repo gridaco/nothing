@@ -45,14 +45,14 @@ supported owners only. None of this machinery runs in an installed wheel.
 The [native picture check](../../../sdk/python/parity/test_pictures.py)
 places the pin on the new third point at frame 12. Frames 12, 11 and
 12 match separate drawings with explicit coordinates. Move the pin to
-that point at 11 and the file passes `n4 check` on this build. Rendering
+that point at 11 and the file passes `nothing check` on this build. Rendering
 11 with `--strict` rejects it. A Python check against all authored shapes
-cannot know which one a different clock selects. Keep evaluation with N4.
+cannot know which one a different clock selects. Keep evaluation with Nothing.
 
 ## Where the promises stop
 
 - [Audio probes](../../../sdk/python/parity/test_audio.py) use silence.
-  NCF can store animated gain. N4 requires static gain for sequences
+  NCF can store animated gain. Nothing requires static gain for sequences
   carrying audio, including their enclosing sequences. Audio-only NCF
   references use stereo 48 kHz PCM WAV. A half-sample slip failed and
   a one-sample slip passed. Changing only the resource to mono or
@@ -73,10 +73,10 @@ cannot know which one a different clock selects. Keep evaluation with N4.
 
 ## Installed evidence
 
-The [private package checks](../../RELEASING.md#libnothing-and-the-n4-version)
+The [private package checks](../../RELEASING.md#libnothing-and-the-runtime-version)
 compared the wheel and source archive with this working tree. Rebuilding
 the wheel offline from the archive with uv 0.9.26 reproduced every byte.
-The N4 tag `n4-v0.9.8` served as a numbering reference. This trial
+Native release 0.9.8 served as a numbering reference. This trial
 neither reserves a version nor establishes release ancestry.
 
 | Local check | Result |

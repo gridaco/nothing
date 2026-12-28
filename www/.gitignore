@@ -6,13 +6,10 @@
 /public/format/
 /content/docs/film/
 /public/film/
-/content/docs/n4/
-/public/n4/
 /content/docs/sdk/
 /public/sdk/
 /.sdk-staging-*/
 /.film-staging-*/
-/.n4-staging-*/
 /.format-staging-*/
 
 # test & build

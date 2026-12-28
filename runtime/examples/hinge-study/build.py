@@ -133,7 +133,7 @@ def chapter_page(number, entry):
     for row, line in enumerate(excerpt(ROOT / source)):
         body.append(label(620, 303 + row * 27, line, mono=True, size=17))
     body.append(label(57, 680, observation, size=21))
-    # Keep all static type together so N4 can cache it throughout the shot.
+    # Keep all static type together so Nothing can cache it throughout the shot.
     body.append(f'<sequence href="../{source}" begin="0f" dur="{CHAPTER_FRAMES}f"'
                 ' source-start="0s" translate-x="52" translate-y="273"/>')
     return ('<scene width="1280" height="720" frame-rate="24" background="#000000FF">\n'

@@ -768,7 +768,7 @@ mod tests {
         let project = temp.path().join("project.nothing");
         let font = temp.path().join("title.ttf");
         let original = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../fixtures/fonts/N4GridSans.generated.ttf");
+            .join("../fixtures/fonts/NothingGridSans.generated.ttf");
         fs::copy(&original, &font)?;
         fs::write(
             temp.path().join("ncf-fonts.json"),
@@ -778,7 +778,7 @@ mod tests {
             &project,
             r##"<scene width="64" height="32" frame-rate="24" background="#000000FF">
                 <sequence begin="4f" dur="4f" source-start="0s">
-                    <shape><text font-family="Title" font-size="16" x="2" y="18">N4</text>
+                    <shape><text font-family="Title" font-size="16" x="2" y="18">Hi</text>
                     <fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
                 </sequence>
             </scene>"##,

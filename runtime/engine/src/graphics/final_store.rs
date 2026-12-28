@@ -9,13 +9,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 /// Bump when the meaning of a stored picture changes.
-const FORMAT: u64 = 2;
-/// What traces the pictures. It is part of every key, so pictures from another Cycles release or
+const FORMAT: u64 = 3;
+/// What traces the pictures. It is part of every disk key, so pictures from another Cycles release or
 /// another bridge are not mistaken for this one's. It must equal the bridge crate's `REVISION`.
-pub(crate) const TRACER: &str = "cycles 5.3.0, n4 bridge 2";
-const MAGIC: &[u8; 8] = b"N4FINAL1";
-/// How many masks follow the color. Nothing writes any, but the number has its
-/// place in the files that people have.
+pub(crate) const TRACER: &str = "cycles 5.3.0, cycles-rs bridge 3";
+const MAGIC: &[u8; 8] = b"NTFINAL3";
+/// Number of masks following the color. This version writes only the color.
 const MASKS: u32 = 0;
 /// The bytes before the color.
 const HEADER: usize = 20;
@@ -24,15 +23,26 @@ const MEMORY_BUDGET: usize = 1 << 30;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct FinalKey(pub u64);
 
-/// FNV-1a. Unlike the standard hasher its output is fixed across runs, so keys can name files.
+impl FinalKey {
+    /// The disk format and tracer version invalidate derived pictures without
+    /// changing the sample pattern of an existing film.
+    fn filename(self) -> String {
+        let mut hash = StableHasher(0xcbf29ce484222325);
+        hash.write_u64(FORMAT);
+        hash.write(TRACER.as_bytes());
+        hash.write_u64(self.0);
+        format!("{:016x}.nothing-final", hash.finish())
+    }
+}
+
+/// FNV-1a over the picture inputs. The low bits also seed Cycles.
 pub(crate) struct StableHasher(u64);
 
 impl StableHasher {
     pub(crate) fn new() -> Self {
-        let mut hasher = Self(0xcbf2_9ce4_8422_2325);
-        hasher.write_u64(FORMAT);
-        hasher.write(TRACER.as_bytes());
-        hasher
+        // Freeze the initial state used for sampling in the second store
+        // format. Changing it also changes mesh digests and every rendered frame.
+        Self(0x5d3e1cd233b149d3)
     }
 }
 
@@ -164,7 +174,7 @@ impl FinalStore {
             .filter_map(|entry| {
                 let path = entry.ok()?.path();
                 let data = std::fs::metadata(&path).ok()?;
-                (path.extension()? == "n4final").then_some((
+                (path.extension()? == "nothing-final").then_some((
                     data.modified().ok()?,
                     data.len(),
                     path,
@@ -187,9 +197,7 @@ impl FinalStore {
     }
 
     fn path(&self, key: FinalKey) -> Option<PathBuf> {
-        self.directory
-            .as_ref()
-            .map(|d| d.join(format!("{:016x}.n4final", key.0)))
+        self.directory.as_ref().map(|d| d.join(key.filename()))
     }
 
     /// The picture for `key`, provided it has the size its scene asks for. A file is only
@@ -321,7 +329,7 @@ mod tests {
         assert_eq!(picture.size, [2, 1]);
         assert_eq!(picture.rgba, [1, 2, 3, 4, 5, 6, 7, 8]);
         // A header that lies about what follows is rejected, not followed.
-        let lying = directory.path().join(format!("{:016x}.n4final", 0x99));
+        let lying = directory.path().join(FinalKey(0x99).filename());
         for fields in [[0x8000_0000u32, 0x8000_0000, 0], [1, 1, 1], [1, 2, 0]] {
             let mut bytes = MAGIC.to_vec();
             for field in fields {
@@ -331,11 +339,15 @@ mod tests {
             std::fs::write(&lying, bytes)?;
             assert!(read(&lying).is_err(), "{fields:?}");
         }
-        // Keys name files, so the digest is the same in every run, build and process. This value
-        // changes only with FORMAT or TRACER, which is when stored pictures must stop matching.
+        // The scene digest survives disk format changes. Only the filename
+        // should change on a FORMAT or TRACER bump.
         let mut a = StableHasher::new();
         a.write(b"scene");
         assert_eq!(a.finish(), 0xc5297a94d30ac431);
+        assert_eq!(
+            FinalKey(a.finish()).filename(),
+            "e7317037aec2d206.nothing-final"
+        );
         Ok(())
     }
 
@@ -350,7 +362,7 @@ mod tests {
         let mut store = FinalStore::default();
         store.persist_in(directory.path().to_path_buf(), 400)?;
         let age = |key: u64, seconds: u64| -> Result<()> {
-            let path = directory.path().join(format!("{key:016x}.n4final"));
+            let path = directory.path().join(FinalKey(key).filename());
             let then = std::time::SystemTime::now() - std::time::Duration::from_secs(seconds);
             Ok(std::fs::File::options()
                 .write(true)
@@ -370,14 +382,9 @@ mod tests {
             .map(|e| e.unwrap().file_name().into_string().unwrap())
             .collect();
         left.sort();
-        assert_eq!(
-            left,
-            [
-                "0000000000000001.n4final",
-                "0000000000000004.n4final",
-                "0000000000000005.n4final"
-            ]
-        );
+        let mut expected = [1, 4, 5].map(|key| FinalKey(key).filename());
+        expected.sort();
+        assert_eq!(left, expected);
         // What this process still holds in memory is unaffected; the deleted file is a miss
         // only for a process that never read it.
         assert!(reader.get(FinalKey(2), [5, 4]).is_none());

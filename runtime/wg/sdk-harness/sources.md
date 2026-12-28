@@ -158,7 +158,7 @@ timing. It does not establish visibility through arbitrary masks or occlusion.
 **External shot · project brief and reproduced media trial.**
 The [v1 proposal](../rfcs/0005-video-editor-v1.md) calls for externally
 produced shots. In the [Blender trial](../scripted-sources-study.md#current-operation-tested)
-ten pictures were encoded into one 30 fps movie. N4 matched all 12 direct
+ten pictures were encoded into one 30 fps movie. Nothing matched all 12 direct
 references in cut order and seven out-of-order requests with Blender closed.
 The reference was the same movie sampled directly. This established time
 mapping for that input. J14 adds an incomplete delivery. The earlier trial

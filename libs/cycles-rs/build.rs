@@ -23,7 +23,7 @@ fn main() {
     }
 
     for path in [
-        "libn4cycles.dylib",
+        "libcycles_rs.dylib",
         "lib/libOpenImageIO.dylib",
         "source/kernel/device/metal/kernel.metal",
     ] {
@@ -35,11 +35,11 @@ fn main() {
     }
 
     let dir = dir.canonicalize().expect("resolve Cycles bundle");
-    let library = dir.join("libn4cycles.dylib");
+    let library = dir.join("libcycles_rs.dylib");
     println!("cargo::rerun-if-changed={}", library.display());
     println!("cargo::rustc-cfg=cycles_sdk");
     println!("cargo::rustc-link-search=native={}", dir.display());
-    println!("cargo::rustc-link-lib=dylib=n4cycles");
+    println!("cargo::rustc-link-lib=dylib=cycles_rs");
     println!("cargo::metadata=libdir={}", dir.display());
     // Consumers use DEP_CYCLES_RS_LIBDIR for their executable rpath.
     println!("cargo::rustc-link-arg=-Wl,-rpath,{}", dir.display());

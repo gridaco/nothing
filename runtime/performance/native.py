@@ -8,12 +8,10 @@ import signal
 import subprocess
 import time
 
-from build_pair import HERE, output, require, save
+from build_pair import HERE, engine_names, output, require, save, workspace_in
 from playback import score
 
 FLAGS = ["--inspector", "--playback-trial", "--playback-start", "first-usable", "--mute-monitor"]
-PLAYERS = {"nothing-player", "n4-player"}
-RUNTIME_COMMANDS = PLAYERS | {"nothing", "nothing-host", "nothing-device", "n4", "n4-host", "n4-device"}
 
 
 def compile_conditions(destination):
@@ -22,13 +20,14 @@ def compile_conditions(destination):
                     "-o", destination], check=True)
 
 
-def activity(snapshot, parent):
+def activity(snapshot, parent, engines=("nothing",)):
+    commands = {name + suffix for name in engines for suffix in ("", "-host", "-device", "-player")}
     jobs = []
     for line in snapshot.splitlines():
         pid, ppid, usage, command = line.split(None, 3)
         jobs.append((int(pid), int(ppid), float(usage), Path(command).name))
     player = next((pid for pid, ppid, _, name in jobs
-                   if name in PLAYERS and ppid == parent), None)
+                   if name == "nothing-player" and ppid == parent), None)
     busy = decoders = 0
     for pid, ppid, usage, name in jobs:
         if pid == player:
@@ -39,13 +38,13 @@ def activity(snapshot, parent):
             decoders += 1
         elif name in ("cargo", "clang", "rustc", "ninja", "ffmpeg", "verify_frames",
                       "frame_cost", "render_runtime_probe") or (
-                name in RUNTIME_COMMANDS and usage > 20):
+                name in commands and usage > 20):
             busy += 1
     return player, busy, decoders
 
 
-def observe(helper, parent=None):
-    player, busy, decoders = activity(output("ps", "-axo", "pid=,ppid=,%cpu=,comm="), parent)
+def observe(helper, engines, parent=None):
+    player, busy, decoders = activity(output("ps", "-axo", "pid=,ppid=,%cpu=,comm="), parent, engines)
     state = json.loads(output(helper, *([str(player)] if player else [])))
     state["player_decoders"] = decoders
     power = output("pmset", "-g", "batt").splitlines()[0]
@@ -63,7 +62,8 @@ def eligible(state, power, baseline):
 
 
 def play(folder, helper, pair, project, order, power, timeout):
-    baseline = observe(helper)
+    engines = engine_names(pair)
+    baseline = observe(helper, engines)
     save(folder / "before.json", baseline)
     eligible(baseline, power, baseline)
     scores = []
@@ -72,15 +72,14 @@ def play(folder, helper, pair, project, order, power, timeout):
         tag = f"{index}{side}"
         report = folder / (tag + ".json")
         checkout = pair / side
-        workspace = checkout / ("runtime" if (checkout / "runtime").is_dir() else "n4")
-        # The evidence format saves this executable name even for a current build.
-        args = ["/usr/bin/time", "-l", str(checkout / "n4-player"), str(project),
+        workspace = workspace_in(checkout)
+        args = ["/usr/bin/time", "-l", str(checkout / "nothing-player"), str(project),
                 *FLAGS, "--report", str(report)]
         save(folder / (tag + ".argv"), args)
         log = folder / (tag + ".err")
         with (folder / (tag + ".jsonl")).open("x") as observations:
             def sample(parent=None):
-                state = observe(helper, parent)
+                state = observe(helper, engines, parent)
                 print(json.dumps(state), file=observations, flush=True)
                 eligible(state, power, baseline)
                 return state

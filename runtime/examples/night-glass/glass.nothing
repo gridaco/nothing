@@ -1,4 +1,4 @@
-<scene width="960" height="540" frame-rate="30" background="#E6E1D4FF" xmlns:label="urn:n4:example-label">
+<scene width="960" height="540" frame-rate="30" background="#E6E1D4FF" xmlns:label="urn:nothing:example-label">
   <shape>
     <rect anchor-u="0" anchor-v="0" offset-x="54" offset-y="82" width="852" height="374" corner-radius="28"/>
     <fill>

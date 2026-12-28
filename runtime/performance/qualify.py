@@ -10,7 +10,7 @@ import platform
 import time
 import tomllib
 
-from build_pair import HERE, ROOT, PROBE, output, require, save, sha
+from build_pair import HERE, ROOT, PROBE, engine_names, output, require, save, sha
 from frames import capture, compare
 from native import FLAGS, compile_conditions, play
 from playback import score
@@ -50,8 +50,8 @@ def input_id(project, manifest=None):
 def check_pair(pair):
     receipt = load(pair / "pair.json")
     profile = ROOT / "performance/machines" / (receipt["machine"] + ".toml")
-    require(receipt["schema"] == 2 and sha(profile) == receipt["profile_sha256"],
-            "incompatible pair or profile")
+    require(receipt["schema"] == 3 and sha(profile) == receipt["profile_sha256"],
+            "incompatible pair or profile; rebuild both sides or use the archived builder")
     require(sha(HERE / "build_pair.py") == receipt["builder_sha256"], "different builder")
     hw = tomllib.loads(profile.read_text())["hardware"]
     actual = output("sysctl", "-n", "hw.model", "hw.memsize", "hw.ncpu",
@@ -60,7 +60,7 @@ def check_pair(pair):
                        hw["chip"]] and platform.machine() == hw["architecture"],
             "hardware differs from profile")
     for side in "AB":
-        for binary in ("n4-player", "verify_frames"):
+        for binary in ("nothing-player", "verify_frames"):
             require(sha(pair / side / binary) == receipt[side][binary], f"{side} binary changed")
         require(sha(PROBE) == receipt[side]["probe"], "frame reader differs")
     return sha(pair / "pair.json")
@@ -106,9 +106,9 @@ def confirm(case, plan):
     require(read_plan(case) == plan, "plan changed")
     require(identity(case, Path(plan["pair"]), Path(plan["project"])) == plan["identity"],
             "pair, input, environment or protocol changed")
+    prefixes = tuple(name.upper() + "_" for name in engine_names(Path(plan["pair"])))
     for name in os.environ:
-        # The archived engine in a comparison can still read its original overrides.
-        require(not name.startswith(("NOTHING_", "N4_", "WGPU_", "SDL_", "DYLD_")), f"unset {name}")
+        require(not name.startswith((*prefixes, "WGPU_", "SDL_", "DYLD_")), f"unset {name}")
 
 
 def sequence(plan, block):
@@ -139,7 +139,7 @@ def validate_block(raw, record, plan):
         path = raw / (tag + ".json")
         report = load(path)
         if timing:
-            player = Path(plan["pair"]) / tag[1] / "n4-player"
+            player = Path(plan["pair"]) / tag[1] / "nothing-player"
             args = ["/usr/bin/time", "-l", str(player), plan["project"], *FLAGS, "--report", str(path)]
             require(load(raw / (tag + ".argv")) == args, "wrong playback command")
             verified = score(report)

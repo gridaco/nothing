@@ -278,7 +278,7 @@ hover and `clearHover` follow the editor session contract.
 
 An `editor` interaction can return `result.feedback` with the resulting state and `change: null`. A rejection has `kind: "rejection"`, a stable `code`, and a display-ready `message`. Read feedback from the originating reply. The host owns presentation and dismissal. Command failures continue to use `editorError`. [Editor contract](editor-session.md)
 
-`export` starts from the accepted document and validates the requested revision when supplied. `exportstatus` and `cancelexport` address the session's export job independently of the document revision, including when a marker commit advances it. Native export regression (`b95c2ded:n4/web/editor-kit/test/native-watch.mjs`)
+`export` starts from the accepted document and validates the requested revision when supplied. `exportstatus` and `cancelexport` address the session's export job independently of the document revision, including when a marker commit advances it. Native export regression (`39af076a:web/editor-kit/test/native-watch.mjs`)
 
 An export ends playback: `next` replies `playing: false`. A picture that was
 already sent can still be acknowledged. `seek` works while an export runs, so
@@ -306,7 +306,7 @@ For profiling, `measure: true` adds setup, composition, and GPU submission and r
 
 ## Live project reload
 
-The sidecar sends an `inputsChanged` event for possible changes to project inputs, including files observed during a rejected load. The TypeScript client exposes it through `session.onProjectChange(listener)`. The hint leaves the accepted revision unchanged. The watcher polls every 250 ms and waits a quiet interval after a change. An active export defers the notice. For USD, the watcher observes the root asset path. Reload manually after changing only a nested USD dependency. [Watcher](../engine/src/project_watch.rs) · Native watch test (`b95c2ded:n4/web/editor-kit/test/native-watch.mjs`)
+The sidecar sends an `inputsChanged` event for possible changes to project inputs, including files observed during a rejected load. The TypeScript client exposes it through `session.onProjectChange(listener)`. The hint leaves the accepted revision unchanged. The watcher polls every 250 ms and waits a quiet interval after a change. An active export defers the notice. For USD, the watcher observes the root asset path. Reload manually after changing only a nested USD dependency. [Watcher](../engine/src/project_watch.rs) · Native watch test (`39af076a:web/editor-kit/test/native-watch.mjs`)
 
 Use `reopen` for a read-only session and the editor's `reload` command for an editable session. A successful transition returns the new inspection, the accepted parked picture, and the change together. A rejected reload keeps the previously accepted inspection and parked picture. A candidate is rejected if a file can't be read, or if the parked frame can't be painted. Without consent that also goes for an edit at a frame that needs a shader. Mending any file of a rejected candidate gives the next `inputsChanged`. Uncached frames from replaced footage can still depend on the original media bytes. [Native reopen regression](../web/editor-kit/test/native-contract.mjs)
 

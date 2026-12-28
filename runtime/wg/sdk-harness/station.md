@@ -71,7 +71,7 @@ must validate the entire index. The schedule alone cannot answer a
 project-wide query. For each written revision use a fresh
 [inspection](../ring-1.md#p07). The scratch drawing is named
 `sign.nothing`. The supplied reports are the JSON results of
-`n4 inspect PROJECT` on those copies.
+`nothing inspect PROJECT` on those copies.
 
 ```python
 from fractions import Fraction as F
@@ -330,7 +330,7 @@ selector into a general delivery engine.
 
 **Control evidence · 15 December 2026.** Python 3.13, the private
 [`libnothing 0.0.0.dev1` trial](trial-01.md#what-ran) and the prebuilt
-release N4 CLI. All 21 before blocks ran with fixture or synthetic inputs. The
+release Nothing CLI. All 21 before blocks ran with fixture or synthetic inputs. The
 21 after blocks and this walkthrough are design sketches. Syntax checks
 do not establish their behavior. No renderer, GPU, external application,
 artist handoff or proposed SDK implementation was exercised in this pass.
@@ -341,7 +341,7 @@ artist handoff or proposed SDK implementation was exercised in this pass.
   The nested index began with `[0,6) V1 ../plate.nothing` and
   `[6,12) V1 ../plate.nothing in 2`, followed by a still to 114. The
   second placement had point markers at 4f and 7f. A fresh
-  `n4 inspect PROJECT` read each copy. The table reports actual
+  `nothing inspect PROJECT` read each copy. The table reports actual
   `duration` and projected `exactStart` values. The query examples
   use these placements. The proposed queries themselves did not run.
 

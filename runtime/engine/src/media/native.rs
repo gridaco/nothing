@@ -5,11 +5,11 @@ use std::ffi::{CString, c_char, c_int, c_void};
 use std::ptr::NonNull;
 
 unsafe extern "C" {
-    fn n4_decoder_open(path: *const c_char, threads: c_int, out: *mut *mut c_void) -> c_int;
+    fn nothing_decoder_open(path: *const c_char, threads: c_int, out: *mut *mut c_void) -> c_int;
     #[cfg(test)]
-    fn n4_decoder_retained(decoder: *const c_void) -> usize;
-    fn n4_decoder_close(decoder: *mut c_void);
-    fn n4_decoder_read(
+    fn nothing_decoder_retained(decoder: *const c_void) -> usize;
+    fn nothing_decoder_close(decoder: *mut c_void);
+    fn nothing_decoder_read(
         decoder: *mut c_void,
         pts: i64,
         seek_pts: i64,
@@ -36,8 +36,10 @@ impl MovieCursor {
         let path = CString::new(movie.path.as_os_str().as_encoded_bytes())?;
         let filters = movie.filter.as_deref().map(CString::new).transpose()?;
         let mut raw = std::ptr::null_mut();
-        av_result(unsafe { n4_decoder_open(path.as_ptr(), movie.decode_threads.into(), &mut raw) })
-            .with_context(|| format!("open video decoder for {}", movie.path.display()))?;
+        av_result(unsafe {
+            nothing_decoder_open(path.as_ptr(), movie.decode_threads.into(), &mut raw)
+        })
+        .with_context(|| format!("open video decoder for {}", movie.path.display()))?;
         Ok(Self {
             decoder: NonNull::new(raw).context("FFmpeg returned an empty decoder")?,
             filters,
@@ -59,7 +61,7 @@ impl MovieCursor {
             .context("FFmpeg output exceeds frame size limit")?;
         let filters = self.filters.as_ref();
         let result = unsafe {
-            n4_decoder_read(
+            nothing_decoder_read(
                 self.decoder.as_ptr(),
                 pts,
                 seek_pts.unwrap_or(i64::MIN),
@@ -85,7 +87,7 @@ impl MovieCursor {
 
 impl Drop for MovieCursor {
     fn drop(&mut self) {
-        unsafe { n4_decoder_close(self.decoder.as_ptr()) };
+        unsafe { nothing_decoder_close(self.decoder.as_ptr()) };
     }
 }
 
@@ -205,7 +207,7 @@ mod tests {
         assert_eq!(next(&cursor), 2, "old preroll must have been evicted");
         movie(&video).decode(&video.index, video.frame_bytes, 20, 1024, &mut cursor)?;
         assert_eq!(
-            unsafe { n4_decoder_retained(cursor.as_ref().unwrap().decoder.as_ptr()) },
+            unsafe { nothing_decoder_retained(cursor.as_ref().unwrap().decoder.as_ptr()) },
             0,
             "a reduced or too-small window must release the charged storage"
         );
@@ -241,7 +243,7 @@ mod tests {
                     .cursors
                     .iter()
                     .map(|cursor| unsafe {
-                        n4_decoder_retained(movie_cursor(cursor).decoder.as_ptr())
+                        nothing_decoder_retained(movie_cursor(cursor).decoder.as_ptr())
                     })
                     .sum();
                 peak_preroll = peak_preroll.max(retained);
@@ -303,7 +305,7 @@ mod tests {
                 let preroll: usize = reader
                     .cursors
                     .iter()
-                    .map(|c| unsafe { n4_decoder_retained(movie_cursor(c).decoder.as_ptr()) })
+                    .map(|c| unsafe { nothing_decoder_retained(movie_cursor(c).decoder.as_ptr()) })
                     .sum();
                 assert!(preroll <= reader.preroll_limit && reader.bytes + preroll <= reader.limit);
             }
@@ -321,7 +323,7 @@ mod tests {
     #[test]
     #[ignore = "manual exact-pixel check with an external 1080p SDR sample"]
     fn sample_random_access_matches_from_start_decode() -> Result<()> {
-        let path = std::env::var_os("N4_MEDIA_SAMPLE").context("set N4_MEDIA_SAMPLE")?;
+        let path = std::env::var_os("NOTHING_MEDIA_SAMPLE").context("set NOTHING_MEDIA_SAMPLE")?;
         let video = IndexedVideo::open(Path::new(&path), 1920, 1080, FrameRate(30, 1))?;
         let last = u32::try_from(video.index.pts.len() - 1)?;
         ensure!(last >= 30, "source must have at least 31 pictures");
@@ -437,7 +439,7 @@ mod tests {
                 let (pixels, _) = reader.read(&video, i)?;
                 let cursor = movie_cursor(reader.cursors.back().unwrap());
                 assert!(
-                    unsafe { n4_decoder_retained(cursor.decoder.as_ptr()) } + reader.bytes
+                    unsafe { nothing_decoder_retained(cursor.decoder.as_ptr()) } + reader.bytes
                         <= reader.limit
                 );
                 let start = i as usize * video.frame_bytes;

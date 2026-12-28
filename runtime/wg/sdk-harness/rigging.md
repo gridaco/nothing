@@ -65,10 +65,10 @@ transforms or rebuild an unrelated part of the scene.
 | --- | --- | --- |
 | Time several changes together. Duplicated property tracks drift on a retake. | A group declares a weight. Each affected property owns its absolute target values. The reader adds contributions. | Use `group.morph`, `weight.linear` and `property.target`. Keep `set_key` for timing values and the returned target's `set` for a pose value. A property can have keys or targets. Colors and held values keep their earlier APIs. |
 | Bend a path, sleeve or textured grid. Regenerating every point per frame loses the binding. | A skin binds rows of weights to named groups. A warp deforms meshes together. The renderer evaluates the rest pose and current maps. | Use `skin(*bones, weights=...)`, then `rebind` on that binding. Keep `mesh` for triangle connectivity. `warp` counts cells and accepts explicit control points. Shape handles and mesh handles share the binding operation. |
-| Reach a prop and follow it. Precomputed angles break when the goal moves. | Named groups supply pivots. The chain owner declares IK. Receivers declare aim or follow. N4 solves at sample time. | Use `ik((a, b), tip=..., target=..., bend=...)`, `aim` and `follow`. Each returns a keyable `mix`. Existing rotation keys supply the underlying pose. Locators still follow geometry. |
+| Reach a prop and follow it. Precomputed angles break when the goal moves. | Named groups supply pivots. The chain owner declares IK. Receivers declare aim or follow. Nothing solves at sample time. | Use `ik((a, b), tip=..., target=..., bend=...)`, `aim` and `follow`. Each returns a keyable `mix`. Existing rotation keys supply the underlying pose. Locators still follow geometry. |
 | Keep volume at a sharp bend. Extra hand-timed corrections miss an IK retake. | A morph can read a joint angle or another weight through a curve, or combine inputs by product or minimum. Keep these sources exclusive and acyclic. | `drive_angle`, `drive_weight` and `combine` name what supplies the weight. Use `pose` with linked groups and a fade for drawing replacement. Change the part list or fade without rewriting keys. |
-| Settle a moving part. A Python simulation would require identical history on every seek. | Bone springs turn a chain. Morph springs write weights from weighted inputs. N4 owns the integration and restart rules. | Choose `spring` or `morph_spring` by output. Keep existing property targets on the artwork. Supply scalar or per-link settings and frame or second resets. |
-| Direct two copies differently. Copying a drawing forks future artwork fixes. | A bounded morph exposes a parameter. Referenced placements carry independent constant or timed inputs alongside action delays. | Add `parameter` beside `delay`. Checked shots validate names and times. External `.nothing` references defer source-dependent checks to N4. Clearing one assignment preserves its neighbors. |
+| Settle a moving part. A Python simulation would require identical history on every seek. | Bone springs turn a chain. Morph springs write weights from weighted inputs. Nothing owns the integration and restart rules. | Choose `spring` or `morph_spring` by output. Keep existing property targets on the artwork. Supply scalar or per-link settings and frame or second resets. |
+| Direct two copies differently. Copying a drawing forks future artwork fixes. | A bounded morph exposes a parameter. Referenced placements carry independent constant or timed inputs alongside action delays. | Add `parameter` beside `delay`. Checked shots validate names and times. External `.nothing` references defer source-dependent checks to Nothing. Clearing one assignment preserves its neighbors. |
 
 ## Evidence
 
@@ -85,7 +85,7 @@ transforms or rebuild an unrelated part of the scene.
   Frame 26, the foot plant, stayed identical. The original drawing stayed
   byte-identical. To delay only the second play, edit that play at its
   source. The [earlier studies](../../../sdk/python/experiments/rig/README.md)
-  also replayed successfully with N4 and the standalone previewer. Renaming
+  also replayed successfully with Nothing and the standalone previewer. Renaming
   Wren's knee control and its 21 targets preserved 30 requested pictures
   in each reader. Disabling the corrective changed frame 18. The pose grid
   and mesh repair still need the receiving artist's registration evidence.

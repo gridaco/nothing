@@ -113,7 +113,7 @@ def native(binary, folder):
         a, b, *_ = edit[f]["shapes"][hand]["maps"][index]
         assert abs(degrees(atan2(b, a)) - expect) < 1e-6, (f, index, a, b)
     assert edit[210]["pixels"] == [[[254, 180, 141, 255]] * 4, [[254, 244, 234, 255]] * 4]
-    print("N4 matched the hand, sleeve, ponytail and foot on 22 probes including a backward seek.")
+    print("Nothing matched the hand, sleeve, ponytail and foot on 22 probes including a backward seek.")
 
     # At f210 Wren on the left has opened her hand while the right still curls it.
     pair = [dict(frame=210, shapes=[], pixels=[[555, 498], [720 + 555, 498]], render=True)]
@@ -127,4 +127,4 @@ def native(binary, folder):
             assert abs(degrees(atan2(b, a)) - peak) < 1e-6
         if scene == "duet":
             assert shared[210]["pixels"] == edit[210]["pixels"]
-    print("N4 sampled the two hands independently and both wrists followed one edit.")
+    print("Nothing sampled the two hands independently and both wrists followed one edit.")

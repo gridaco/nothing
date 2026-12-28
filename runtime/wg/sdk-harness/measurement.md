@@ -68,7 +68,7 @@ text and pieces, [standalone render](../../../sdk/python/RENDER.md) failed
 for the unavailable alias. With the colliding Arial name it succeeded
 and returned different pictures from the bound entry. `measure` reads
 fonts without validating the film. Save the drawing with its bindings
-and sample that actual entry in N4.
+and sample that actual entry in Nothing.
 
 ## The second spelling
 
@@ -259,7 +259,7 @@ count. A sequence of successful calls has no implicit rollback.
 
 | Contract | Without it | Internal decision | Owner | Vocabulary | Revision and repair | Adjacent changes and reversal |
 | --- | --- | --- | --- | --- | --- | --- |
-| Bound line · D25 | Place a temporary label and read its local bounds. The CLI also supplies raw starts. | Keep the strict, optional single-line query. | Ring 1 [P14](../ring-1.md#p14) in N4. Python checks and presents the answer. | `nothing.typography.measure(entry=…)` and `advance`. `width` would confuse ink, layout and travel. | Restore a missing face, query each cut again and render there. | Keep fit and cache policy with the film. Reopen for a supported positioned-glyph mismatch or a required intact-only measurement before placement. |
+| Bound line · D25 | Place a temporary label and read its local bounds. The CLI also supplies raw starts. | Keep the strict, optional single-line query. | Ring 1 [P14](../ring-1.md#p14) in Nothing. Python checks and presents the answer. | `nothing.typography.measure(entry=…)` and `advance`. `width` would confuse ink, layout and travel. | Restore a missing face, query each cut again and render there. | Keep fit and cache policy with the film. Reopen for a supported positioned-glyph mismatch or a required intact-only measurement before placement. |
 | Editable copy and size · D40–41 | Switch whole groups and reposition neighbors manually. | Retain literal held copy and inherited size on text and spans. | Ring 1 [P01–02](../ring-1.md#p01) and the reader's layout. | `text` adds, `value.hold` switches and `size` changes layout. | Keep the track to revise one key. Animate the leaf when a span owns the copy. | Use group scale for emphasis that must leave the spacing fixed. Revisit if an author needs a single saved node with independent transforms per word. |
 | Moving type · D42–43 | Independent text for a known split. A rigid label needs one follower. | Keep grouping and normalized spacing in the optional Python library. | Shared trial over P14 and P01–03. Native shaping decides which splits work. | `draw`, `follow` and `by="word"`. A group holds positioned text children. | Regenerate from new copy, preserve motion by intent and retry placement on a valid parent. | Defer mutable selectors, raw Python cluster records and physical tracking. Reopen when a second author needs information the returned pieces cannot provide. |
 | Timed route · D49, D20 | Sum local distances or key vertex indices for one marker. | Keep the checked tuple as a recipe. Keep trail pairing and cues local. | Python calculation over supplied points. P03 locates the actual follower. | `nothing.recipes.vertex_progress(points)`, `vertex` for index and `along` for distance. | Compute before insertion and revise both tracks. Preserve repeats. | Reopen for sampled curves or a recipient who must retime both through one saved relationship. No universal geometry service. |
@@ -313,7 +313,7 @@ for _ in range(2):
 Dev21 passed 33 portable cases and 247 package tests on each CPython
 3.11–3.15. The 3.13 combined run passed 64 Python cases with Metal and
 standalone preview, plus two Rust motion tests. Both native measurement
-tests passed with `cargo test --locked -p n4-engine --lib render::ncf::text::measure::tests`.
+tests passed with `cargo test --locked -p nothing-engine --lib render::ncf::text::measure::tests`.
 The warp reproduction was still open at the end of M12D.
 
 ## M13D results

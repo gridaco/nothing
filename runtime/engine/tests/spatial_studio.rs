@@ -26,7 +26,11 @@ fn presented(controller: &mut Controller, expected: u32) -> Result<Frame> {
 fn cached_finals(directory: &Path) -> Result<usize> {
     Ok(std::fs::read_dir(directory)?
         .filter_map(|entry| entry.ok())
-        .filter(|file| file.path().extension().is_some_and(|ext| ext == "n4final"))
+        .filter(|file| {
+            file.path()
+                .extension()
+                .is_some_and(|ext| ext == "nothing-final")
+        })
         .count())
 }
 
@@ -105,6 +109,18 @@ fn recorder_viewer_follows_steps_and_caches_only_completed_finals() -> Result<()
     assert_eq!(reused.trace.graphics.path_traced_final, 1);
     assert!(reused.trace.reused_composite);
     assert_eq!(reused.rgba, final_frame.rgba);
+    assert_eq!(cached_finals(directory)?, 1);
+    // A new transport has no composited frames. It must read the completed
+    // picture on disk directly, without scheduling another sampling pass.
+    drop(cache);
+    drop(controller);
+    let project = Project::load(&scene)?;
+    let mut reopened = Controller::new(duration, project.fps);
+    reopened.attach_transport(Transport::open(project)?)?;
+    reopened.step(1)?;
+    let restored = presented(&mut reopened, 1)?;
+    assert_eq!(restored.trace.graphics.path_traced_final, 1);
+    assert_eq!(restored.rgba, final_frame.rgba);
     assert_eq!(cached_finals(directory)?, 1);
     println!("Recorder frame 1 presented {previews} progressive pictures before its Final");
     Ok(())

@@ -4,30 +4,30 @@ import type { ViewerMenuAction, ViewerMenuState } from '../main/menu.ts';
 import type { AssistantAgent, AssistantLauncher } from '../assistant/types.ts';
 
 exposeViewerWire();
-contextBridge.exposeInMainWorld('openNothingExport', () => ipcRenderer.invoke('n4.viewer.openExport'));
+contextBridge.exposeInMainWorld('openNothingExport', () => ipcRenderer.invoke('nothing.viewer.openExport'));
 contextBridge.exposeInMainWorld('onNothingExportToMedia', (listener: (path: string) => void) => {
   const receive = (_event: Electron.IpcRendererEvent, path: string) => listener(path);
-  ipcRenderer.on('n4.viewer.addExportToMedia', receive);
-  return () => { ipcRenderer.removeListener('n4.viewer.addExportToMedia', receive); };
+  ipcRenderer.on('nothing.viewer.addExportToMedia', receive);
+  return () => { ipcRenderer.removeListener('nothing.viewer.addExportToMedia', receive); };
 });
-contextBridge.exposeInMainWorld('reportNothingViewerStartup', (error?: string) => ipcRenderer.send('n4.viewer.initialized', error));
+contextBridge.exposeInMainWorld('reportNothingViewerStartup', (error?: string) => ipcRenderer.send('nothing.viewer.initialized', error));
 contextBridge.exposeInMainWorld('nothingViewerMenu', {
-  update: (state: ViewerMenuState) => ipcRenderer.send('n4.viewer.menuState', state),
+  update: (state: ViewerMenuState) => ipcRenderer.send('nothing.viewer.menuState', state),
   subscribe(listener: (action: ViewerMenuAction) => void) {
     const receive = (_event: Electron.IpcRendererEvent, action: ViewerMenuAction) => listener(action);
-    ipcRenderer.on('n4.viewer.menuAction', receive);
-    return () => { ipcRenderer.removeListener('n4.viewer.menuAction', receive); };
+    ipcRenderer.on('nothing.viewer.menuAction', receive);
+    return () => { ipcRenderer.removeListener('nothing.viewer.menuAction', receive); };
   },
 });
 const assistant: AssistantLauncher = {
-  open: () => ipcRenderer.invoke('n4.viewer.openAssistant'),
-  hasChat: () => ipcRenderer.invoke('n4.viewer.hasAssistantChat'),
-  sendComment: comment => ipcRenderer.invoke('n4.viewer.assistantComment', comment),
-  preferredAgent: () => ipcRenderer.invoke('n4.viewer.assistantAgent'),
+  open: () => ipcRenderer.invoke('nothing.viewer.openAssistant'),
+  hasChat: () => ipcRenderer.invoke('nothing.viewer.hasAssistantChat'),
+  sendComment: comment => ipcRenderer.invoke('nothing.viewer.assistantComment', comment),
+  preferredAgent: () => ipcRenderer.invoke('nothing.viewer.assistantAgent'),
   subscribe(listener) {
     const receive = (_event: Electron.IpcRendererEvent, agent: AssistantAgent) => listener(agent);
-    ipcRenderer.on('n4.viewer.assistantAgentChanged', receive);
-    return () => { ipcRenderer.removeListener('n4.viewer.assistantAgentChanged', receive); };
+    ipcRenderer.on('nothing.viewer.assistantAgentChanged', receive);
+    return () => { ipcRenderer.removeListener('nothing.viewer.assistantAgentChanged', receive); };
   },
 };
 contextBridge.exposeInMainWorld('nothingAssistantLauncher', assistant);

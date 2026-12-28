@@ -9,7 +9,7 @@
 Keep the controls in [Ring 1](../ring-1.md). The file must retain
 where the author placed a cue, what the artwork follows and which
 clock owns each change. The author chooses the gesture, the amount of
-overshoot and the cut. N4 resolves the picture and the sound. No new
+overshoot and the cut. Nothing resolves the picture and the sound. No new
 notification, path follower or character toolkit enters the trial.
 
 ## Two revisions
@@ -67,10 +67,10 @@ to the smallest operation which keeps the next edit possible.
 | Job and fallback | Promise and owner | Call, alternatives and effect on earlier work |
 | --- | --- | --- |
 | Keep a cue on the clock. Rounding to a frame changes the next rate conversion. | P02 stores each key's unit. Compare exact instants at the scene rate. | Retain integer frames. Use `seconds(1, 2)` instead of guessing the meaning of a float. `set_key(at=...)` edits the original address. `frame=` still works. |
-| Ease in, hold, interrupt, resume. A sampled script loses intervals and the interrupted motion. | P02 stores outgoing ease, repeats and the separate contributions. N4 resolves precedence and play fades. | Keep `linear` and `hold`. Use `animate(ease=...)` for a spline or mixed intervals. Require `overlap=True` for an additional contribution. Keep its returned handle. Ambiguous property edits fail. |
-| Restyle one word or release a child style to its moving parent. Splitting runs into drawings loses shaping and reflow. | P01 preserves literal text and nested spans. P02 keys the style where supplied. N4 lays out the result. | `span` nests, `append` resumes plain copy. Keep `value.hold` on leaves. `baseline_x` moves the text geometry. `x` moves the assembled drawable. Single-line measurement remains separate. |
+| Ease in, hold, interrupt, resume. A sampled script loses intervals and the interrupted motion. | P02 stores outgoing ease, repeats and the separate contributions. Nothing resolves precedence and play fades. | Keep `linear` and `hold`. Use `animate(ease=...)` for a spline or mixed intervals. Require `overlap=True` for an additional contribution. Keep its returned handle. Ambiguous property edits fail. |
+| Restyle one word or release a child style to its moving parent. Splitting runs into drawings loses shaping and reflow. | P01 preserves literal text and nested spans. P02 keys the style where supplied. Nothing lays out the result. | `span` nests, `append` resumes plain copy. Keep `value.hold` on leaves. `baseline_x` moves the text geometry. `x` moves the assembled drawable. Single-line measurement remains separate. |
 | Carry a badge or a filmed inset. Copying the path or tracking screen coordinates loses the host. | P03 resolves bounds, length or vertex against the nearest host. Attached children keep document order. | Use `host.attached(...)` to add a shape, group or sequence. Use `item.locate(...)` to change its locator. Existing contour and bounds calls still work. `orient="auto"` belongs on the wheels. |
-| Reveal one layer, a stack or a texture. Duplicating an outline loses painted coverage. | P10 keeps one local mask source per owner. A clip refers to named painted meshes on the same timeline. N4 samples coverage and backdrop. | Call `mask()` on the shape, group or sequence. Hold `mask.mode` to switch interpretation. Keep the checked shot stack for a shared matte. Use `clip(mesh)` for a paint reference. Include mesh points and triangles here because a clip has no other legal source. |
+| Reveal one layer, a stack or a texture. Duplicating an outline loses painted coverage. | P10 keeps one local mask source per owner. A clip refers to named painted meshes on the same timeline. Nothing samples coverage and backdrop. | Call `mask()` on the shape, group or sequence. Hold `mask.mode` to switch interpretation. Keep the checked shot stack for a shared matte. Use `clip(mesh)` for a paint reference. Include mesh points and triangles here because a clip has no other legal source. |
 | Slip footage without retiming its reveal. Rebuilding each frame or flattening a stack discards the in-point. | P06 maps an active parent window to source time. Placement properties including gain use parent time. Loading, length checks for external files and mixing stay with the reader. | `sequence(path, ...)` places media or NCF. Omit the path to draw on `.content`. `trim(source_start=...)` revises one use. Keep `Composition.place` for packaged shots, frame coverage and dissolves. |
 
 Withdraw or narrow an operation if a valid change needs private access,
@@ -136,7 +136,7 @@ Keep the handwritten controls for context, omission and edit validation.
   `ik.mix`, `morph.weight` and `warp.points`. Skinning, parameters,
   constraints, corrective poses and all morph operations remain separate
   work. A painted mesh here has fixed topology.
-- NCF permits animated gain. The [N4 audio reader](../../engine/src/project/ncf_audio.rs)
+- NCF permits animated gain. The [Nothing audio reader](../../engine/src/project/ncf_audio.rs)
   requires static gain for audio. A stereo 48 kHz PCM test file passed
   check and strict export with a static value. Adding a gain track made
   both reject the project. A silent sequence covers writing that track.

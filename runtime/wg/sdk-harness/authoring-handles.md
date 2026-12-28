@@ -159,7 +159,7 @@ Refuse a collision or reversal before inserting the child. Retry at
 The author predicted the partial insertion. Carrying the creator's rate
 gave a clean result for every row. Supplying 24 for a 12 fps parent
 reintroduced the extra group. We checked both lights before, at and
-after the cues across 74 N4 requests, including both endpoint values
+after the cues across 74 Nothing requests, including both endpoint values
 and repeat seeks. The 24000/1001 cue cannot convert to an integer frame.
 It remains a valid seconds key.
 
@@ -311,16 +311,16 @@ authoring speed measurement was collected.
 
 ## Verification
 
-From `n4/`, use the [installed wheel commands](../../../sdk/python/harness/README.md)
+From `runtime/`, use the [installed wheel commands](../../../sdk/python/harness/README.md)
 and run `python -IB -m unittest discover -s ../sdk/python/tests`. On
 0.9.9.dev21, 247 package tests and 28 portable harness cases passed on
 each CPython 3.11–3.15. The combined harness on 3.13 passed 53 Python
-cases including the portable set and two Rust tests, using the N4
+cases including the portable set and two Rust tests, using the Nothing
 renderer on Apple silicon and the standalone NCF previewer.
 
 The existing private TypeScript spike and dev21 replayed the
 [18 paired cases and the precision regression](authoring-review.md)
-with Node 24, CPython 3.13, Pillow 13 and the local N4 renderer. The
+with Node 24, CPython 3.13, Pillow 13 and the local Nothing renderer. The
 paired film comparison checked 41 files per writer and all 45 edits
 of each kind. The right eye was open at 12, closed at 13 and open
 again on the return seek. The [surface scan](../../../sdk/python/experiments/inspect_surface.py)
@@ -343,7 +343,7 @@ examples retain the track and the second play separately.
 
 The recording indicator matched all nine original files, including
 revisions at 24, 24000/1001, 12 and 10 fps and the untouched still.
-All 74 strict N4 frame requests passed, including backward seeks.
+All 74 strict Nothing frame requests passed, including backward seeks.
 The inline refusal and retry worked at a nonzero source head. JavaScript
 has only timed groups in this subset and reports an exact ratio. Python
 returns a `Fraction` or `None`. Equal rates grant no access to another
@@ -355,8 +355,8 @@ All three failed on dev24. The starter script was byte-identical.
 To compare [dev21](api-review.md#comparison-and-rollback) and dev22,
 use each private build with its matching callers in a separate environment.
 Run the [handle checks](../../../sdk/python/harness/test_handles.py) on
-the current wheel. Leave the dev20 artist kit alone. The original `n4`
-Python import and root JS runtime export were deliberately retired in
+the current wheel. Leave the dev20 artist kit alone. The original
+Python editor import and root JS runtime export were deliberately retired in
 dev22. The [package guide](../../../sdk/README.md) names both entry points.
 
 **Checks.** Each CPython 3.11–3.15 passed 252 package tests, 37 portable

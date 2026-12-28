@@ -48,7 +48,7 @@ Earlier excerpts stay independent. Rebuilding the excerpt keeps both
 references aligned. Each index changed on just two lines. Of 57 files,
 54 were unchanged, two indexes changed and one drawing gave way to a movie.
 
-N4 previously checked a direct movie's duration without advancing to
+Nothing previously checked a direct movie's duration without advancing to
 the placement in-point. A late cut could pass preflight and ask for a
 frame beyond the end. [Media preflight](../../engine/src/media/assets.rs)
 now checks the same start as playback. The regression uses seven frames
@@ -84,14 +84,14 @@ needed.
 
 The license travels in both deliveries. Four paintings used to make
 the movie also travel with the revised cut so the artist can return to
-them. N4 no longer opens them through the movie. The producer owns the
+them. Nothing no longer opens them through the movie. The producer owns the
 source files behind an encoded take.
 
 The sky producer used the same operations in reverse. Open the window
 as a standalone drawing. Collect just its 11 inputs from a trusted
 folder. Preserve the old sky under another name, then layer the aurora
 over it in a new drawing. The resulting 13 inputs, including the index,
-matched every file N4 read from the original producer's broader copy.
+matched every file Nothing read from the original producer's broader copy.
 
 ```python
 root = original.resolve()
@@ -107,7 +107,7 @@ SHA-256 for each supplied file, then rechecks dependencies and font
 availability. A child index can use `../` within the delivery. Uses
 are keyed by the opened edit's definition IDs, so the excerpt calls
 `uses("../takes/meteor.mp4")`. The API includes disabled occurrences
-and uses N4's clipped in-points for nested cuts. It cannot tell whether
+and uses Nothing's clipped in-points for nested cuts. It cannot tell whether
 a foreground painting hides a particular pixel.
 
 The [reader tests](../../../sdk/python/parity/test_delivery.py) exercise
@@ -135,7 +135,7 @@ freshness and approval. Concurrent writers and crash recovery remain open.
 | Question | Decision |
 | --- | --- |
 | Ship | Keep the three operations experimental in the private wheel. A second production and an independent recipient still matter. |
-| Owner | The timeline revises placements. A library stages files. N4 resolves, checks and renders. The producer vouches for its material. The host chooses a candidate. |
+| Owner | The timeline revises placements. A library stages files. Nothing resolves, checks and renders. The producer vouches for its material. The host chooses a candidate. |
 | Names | `replace_source` acts on every direct use. `inspect` reads one entry. `deliver` writes a fresh folder and returns a receipt. Keep them off the four core imports. |
 | Ergonomics | One file table from `Timeline.files()`, a mapping of extra destinations to local files and explicit standalone entry points. Check an exact source clock with the same `source_time` used in authoring. |
 | Without it | Rebuilding rows by hand risks losing a marker or the late in-point. Copying a directory and checking the main index misses alternate entry points. Keep simple byte export available. |
@@ -149,7 +149,7 @@ freshness and approval. Concurrent writers and crash recovery remain open.
   marker occurrences matched. Sixty strict frame requests included both
   sides of the cuts, repeated seeks and the return before the first shot.
   The sampled excerpt matched its parent. Only the intended samples changed.
-- N4 exported the revised final 720 frames at 1920 × 1080, 24 fps with
+- Nothing exported the revised final 720 frames at 1920 × 1080, 24 fps with
   no diagnostics. FFmpeg decoded identical signed 16-bit train audio from
   the old and new endings. The complete film was checked and sampled.
   The export comparison covers the ending.

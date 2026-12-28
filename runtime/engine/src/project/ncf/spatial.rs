@@ -11,7 +11,7 @@ use nothing_format::{
 use roxmltree::Node;
 use std::path::PathBuf;
 
-const NS: &str = "https://nothing.graphics/ns/n4-spatial-trial";
+const NS: &str = "https://nothing.graphics/ns/spatial-trial";
 const POSITION: [&str; 3] = ["position-x", "position-y", "position-z"];
 const ROTATION: [&str; 3] = ["rotate-x", "rotate-y", "roll"];
 

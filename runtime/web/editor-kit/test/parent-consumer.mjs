@@ -100,11 +100,11 @@ try {
         height: lane.height + 'px' });
       track.textContent = lane.label;
       rowHeaders.append(track);
-      const root = timeline.querySelector('.n4-timeline-surface');
+      const root = timeline.querySelector('.nothing-timeline-surface');
       if (sized !== initialTimeline || track.getBoundingClientRect().height !== 48 || sizedLayout.heights.row !== 24 ||
           track.getBoundingClientRect().top - root.getBoundingClientRect().top !== sizedLayout.bodyTop ||
           rows.rulerHeight !== 36 || sizedLayout.gutter !== 0 ||
-          timeline.querySelector('.n4-timeline-sidebar, .n4-timeline-actions, .n4-timeline-header'))
+          timeline.querySelector('.nothing-timeline-sidebar, .nothing-timeline-actions, .nothing-timeline-header'))
         throw Error('The canvas plot did not align with the host track headers');
       const rulerCanvas = timeline.querySelector('canvas[data-role=timeline]');
       await until(() => {
@@ -314,7 +314,7 @@ try {
       plotCanvas.parentElement.dispatchEvent(new PointerEvent('pointerleave', {pointerType: 'mouse', ...skimPoint}));
       if (skimTimeline.skimFrame !== 70 || skimmer.hidden)
         throw Error('The mounted timeline lost the skim when the host took the pointer');
-      const surfaceLeft = timeline.querySelector('.n4-timeline-surface').getBoundingClientRect().left;
+      const surfaceLeft = timeline.querySelector('.nothing-timeline-surface').getBoundingClientRect().left;
       const cueX = surfaceLeft + skimTimeline.frameToX(24) - Math.min(15, skimTimeline.layout().pixelsPerFrame / 2);
       editor.setTimelineSkim([cueX, plotBox.top + 18]);
       await until(() => painted === 24, 'The held skim did not snap at the accepted host target');
@@ -395,7 +395,7 @@ try {
         if (!clip) return false;
         const canvas = timeline.querySelector('canvas[data-role=timeline]');
         const box = canvas.getBoundingClientRect();
-        const bounds = canvas.closest('.n4-timeline-surface').getBoundingClientRect();
+        const bounds = canvas.closest('.nothing-timeline-surface').getBoundingClientRect();
         const x = (bounds.left + clip.right - 3 - box.left) * canvas.width / box.width;
         const y = (bounds.top + row.top + row.height / 2 - box.top) * canvas.height / box.height;
         const pixel = canvas.getContext('2d').getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
@@ -529,7 +529,7 @@ try {
         place.track === 'V1' && place.path.includes(item.source));
       for (const alternate of [false, true]) {
         const primary = commit.layout().rows.find(row => row.label === 'V1');
-        const surface = timeline.querySelector('.n4-timeline-surface').getBoundingClientRect();
+        const surface = timeline.querySelector('.nothing-timeline-surface').getBoundingClientRect();
         const pointer = {clientX: surface.left + commit.frameToX(20.5), clientY: surface.top + primary.top + 10};
         await media.drop(item, pointer, alternate);
         const drop = commands.findLast(command => command.op === 'placeMedia');

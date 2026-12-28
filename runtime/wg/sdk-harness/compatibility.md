@@ -8,7 +8,7 @@ is `nothing`, with native project editing under `nothing.editor`. JavaScript
 uses `libnothing` and `libnothing/runtime`. There are no old import aliases.
 The historical comparisons below apply to the named wheels. Replaying
 [private dev21](api-review.md#comparison-and-rollback) requires the saved
-wheel, its callers and the [historical version base](../../RELEASING.md#libnothing-and-the-n4-version).
+wheel, its callers and the [historical version base](../../RELEASING.md#libnothing-and-the-runtime-version).
 For the current packages, follow the [native runtime setup](../../../sdk/README.md#locate-the-native-runtime).
 
 The [M8 review](artist-handoff.md#what-the-build-proved) records the
@@ -22,7 +22,7 @@ inputs and saved bytes are unchanged. Keep the M8 control on dev20.
 The scope below records M4B. The later [M7A and M7B trial](project-time.md)
 adds experimental project authoring in `nothing.timeline` and retains
 the separate editor import. [M7C](delivery.md) adds `nothing.delivery`
-in dev17. Its optional inspection and handoff calls require N4 with
+in dev17. Its optional inspection and handoff calls require Nothing with
 `inspect --check-inputs`. In-memory timeline authoring remains independent.
 [M7D](coordinated-motion.md) trials a pure `nothing.recipes.vertex_progress`
 calculation in dev18 with ordinary tracks. [M7E](pip.md) uses the same
@@ -33,21 +33,21 @@ scope unchanged.
 
 The [dev19 inspection trial](inspection.md) reads one drawing's controls
 using the standard library. Entry-bound measurement requires a matching
-N4 CLI with `measure-text --entry`. The earlier CLI still measured the
+Nothing CLI with `measure-text --entry`. The earlier CLI still measured the
 isolated line identically and rejected the new option. The SDK propagates
 that refusal. Retrying without the entry could silently change the face.
 Neither trial changes NCF or the public support decision.
 
-**Use the N4 release number for the SDK.** NCF owns the file format.
-N4 follows its major and minor numbers and can issue a patch while the
+**Use the Nothing release number for the SDK.** NCF owns the file format.
+Nothing follows its major and minor numbers and can issue a patch while the
 format stays unchanged. Python users can therefore identify the matching
 native release from the package version. A later product rename can
 retain that sequence.
 
-The latest N4 tag observed was `n4-v0.9.8`. This development build targets
+The latest native release observed was 0.9.8. This development build targets
 the next patch. It reserves no public version. A future public build must
 match the actual reviewed tag, including its prerelease phase. See the
-[release mapping and local checks](../../RELEASING.md#libnothing-and-the-n4-version).
+[release mapping and local checks](../../RELEASING.md#libnothing-and-the-runtime-version).
 The [original PyPI package](https://pypi.org/project/libnothing/0.0.1a1/)
 and [first internal trial](alpha.md) keep their existing identifiers.
 
@@ -59,10 +59,10 @@ and [first internal trial](alpha.md) keep their existing identifiers.
 | `nothing.Source` | Keep exact local times, half-open duration, prevalidated ordered batches and repeated calls. Producers own replay, caching and outside tools. |
 | `nothing.render` | Keep explicit native rendering of a frozen drawing with ordered PNG results. A separate compatible CLI owns evaluation. |
 | `python -m nothing` | Keep a runnable, editable example through the installed package. Wording and film content can change. |
-| `from n4 import Project` | Preserve the existing editor and pending-edit validation. The [same implementation](../../../sdk/python/src/nothing/editor.py) ships in the wheel. |
+| Earlier editor import | Preserve the existing editor and pending-edit validation. The [same implementation](../../../sdk/python/src/nothing/editor.py) ships in the wheel. |
 | `nothing.recipes` | Keep `during`, `Word`, `pages` and `cue` opt-in and experimental. Pin the exact build when relying on them. |
 
-For an N4 patch, run existing scripts and the editor round trip unchanged.
+For a Nothing patch, run existing scripts and the editor round trip unchanged.
 Review incompatible changes to documented core behavior separately with
 migration examples. Recipe changes need a ledger entry and an equivalent
 direct example. This build adds no top-level name, native runtime, timeline
@@ -73,7 +73,7 @@ the distribution.
 
 Use the [installation and edit example](../../../sdk/python/README.md).
 The combined wheel requires **Python 3.11+**. Use one environment for the
-wheel and a separate one for the checkout-only `n4-authoring`. Installing
+wheel and a separate one for the checkout-only editor. Installing
 both gives two distributions ownership of the same editor module.
 
 Python 3.9 and 3.10 have reached [upstream end of life](https://devguide.python.org/versions/).
@@ -129,8 +129,8 @@ library can offer the same guarantee.
 
 Built at `2026-12-15T16:05:09Z` on Apple silicon with
 uv 0.9.26 from a private working tree with uncommitted changes. Native
-checks used an editor-enabled release build of N4 with Arial.
-The N4 tag is a numbering reference.
+checks used an editor-enabled release build of Nothing with Arial.
+The Nothing tag is a numbering reference.
 
 | Python on this Mac | Observations outside the checkout |
 | --- | --- |

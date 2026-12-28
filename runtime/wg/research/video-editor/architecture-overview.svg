@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="826" viewBox="0 0 1040 826" role="img" aria-labelledby="title desc">
-  <title id="title">N4 native video engine architecture</title>
+  <title id="title">Nothing native video engine architecture</title>
   <desc id="desc">The CLI, SDL2 viewer and Electron harness share one standalone Rust engine. Its evaluator resolves text layout, layer transforms and timing. Footage, graphics and spatial scenes feed a compositor that applies filters to layers and groups. The composed picture and mixed audio feed playback and export.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 8 8" markerWidth="7" markerHeight="7" refX="7" refY="4" orient="auto">

@@ -72,13 +72,13 @@ missing condition and exact replay command. A different series gets a
 new record.
 
 Use the project's existing records where possible, such as the
-[N4 pair and case receipts](../runtime/performance/README.md). A small decision
+[Nothing pair and case receipts](../runtime/performance/README.md). A small decision
 record can refer to them. For example, a deferred experiment might carry
 the following fields.
 
 ```toml
 schema = 1
-project = "n4"
+project = "runtime"
 machine = "mac-01"
 profile_revision = 1
 original = "original revision"

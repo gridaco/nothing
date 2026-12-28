@@ -38,6 +38,6 @@ cargo build --locked --release -p nothing-spatial-cycles --example spike
 ```
 
 The Field Unit qualification records the earlier spatial authoring workflow.
-Historical qualification script (`b95c2ded:n4/adapters/cycles/tools/qualify.py`) ·
+Historical qualification script (`39af076a:adapters/cycles/tools/qualify.py`) ·
 [Historical qualification receipt](verification/macos-arm64.json) ·
 [Path-traced Final design](../../wg/rfcs/0009-path-traced-final.md)

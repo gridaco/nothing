@@ -1,4 +1,4 @@
-# Local N4 files
+# Local runtime files
 .DS_Store
 *.timeline.lock
 *.nothing.lock

@@ -71,24 +71,37 @@ def entries(commit, *paths):
 
 
 def workspace_at(commit):
-    for folder in ("runtime", "n4"):
-        if git("ls-tree", commit, "--", f"{folder}/engine/Cargo.toml"):
-            return folder
-    raise ValueError(f"native workspace not found in {commit}")
+    paths = git("ls-tree", "-rz", "--name-only", commit).split("\0")
+    roots = [path.split("/")[0] for path in paths
+             if path.count("/") == 2 and path.endswith("/engine/Cargo.toml")]
+    require(len(roots) == 1, f"expected one native workspace in {commit}")
+    return roots[0]
 
 
-def probe_entry(folder):
-    engine = "nothing_engine" if folder == "runtime" else "n4_engine"
+def workspace_in(checkout):
+    manifests = list(checkout.glob("*/engine/Cargo.toml"))
+    require(len(manifests) == 1, f"expected one native workspace in {checkout}")
+    return manifests[0].parents[1]
+
+
+def manifest(workspace):
+    return tomllib.loads((workspace / "engine/Cargo.toml").read_text())
+
+
+def probe_entry(workspace):
+    cargo = manifest(workspace)
+    engine = cargo.get("lib", {}).get("name") or cargo["package"]["name"].replace("-", "_")
+    require(engine.isascii() and engine.isidentifier(), "invalid engine crate name")
     return f'use {engine} as verification_engine;\ninclude!("verify_frames.inc");\n'.encode()
 
 
-def install_probe(workspace, folder):
+def install_probe(workspace):
     examples = workspace / "engine/examples"
     body = examples / "verify_frames.inc"
     with body.open("xb") as stream:
         stream.write(PROBE.read_bytes())
     with (examples / PROBE.name).open("xb") as stream:
-        stream.write(probe_entry(folder))
+        stream.write(probe_entry(workspace))
     return sha(body)
 
 
@@ -124,16 +137,22 @@ def prepare(dest, commit, folder, overlay, overlay_paths):
     for dep in DEPS:
         (dest / dep).symlink_to(ROOT / dep)
     return {"commit": commit, "tree": git("rev-parse", commit + "^{tree}"),
-            "lock": sha(dest / folder / "Cargo.lock"), "probe": install_probe(dest / folder, folder)}
+            "lock": sha(dest / folder / "Cargo.lock"), "probe": install_probe(dest / folder)}
 
 
 def player_target(workspace):
-    with (workspace / "engine/Cargo.toml").open("rb") as file:
-        bins = {target["name"] for target in tomllib.load(file).get("bin", [])}
-    for name in ("nothing-player", "n4-player"):
-        if name in bins:
-            return name
-    raise ValueError(f"Native player target not found in {workspace}")
+    cargo = manifest(workspace)
+    bins = {target["name"] for target in cargo.get("bin", [])}
+    command = cargo["package"]["default-run"]
+    require(command in bins and command + "-player" in bins,
+            f"Native player target not found in {workspace}")
+    return command + "-player"
+
+
+def engine_names(pair):
+    # The archive can still read overrides and run jobs under its own name.
+    return {"nothing"} | {player_target(workspace_in(pair / side)).removesuffix("-player")
+                          for side in "AB"}
 
 
 def artifacts(messages, target, workspace, player):
@@ -156,7 +175,7 @@ def artifacts(messages, target, workspace, player):
         found[name] = path
     require(found.keys() == expected.keys(), "missing Cargo executable")
     # Keep the replay filename and receipt identifier independent of the Cargo target.
-    return {"n4-player": found[player], "verify_frames": found["verify_frames"]}
+    return {"nothing-player": found[player], "verify_frames": found["verify_frames"]}
 
 
 def toolchain(workspace):
@@ -186,7 +205,7 @@ def build(args):
     build_command = ["cargo", "build", "--locked", "--release", "--message-format=json-render-diagnostics",
                      "--target-dir", str(target), "--features", "device-probe,native-decode"]
     receipt = {
-        "schema": 2, "machine": args.machine, "profile_revision": machine["profile_revision"],
+        "schema": 3, "machine": args.machine, "profile_revision": machine["profile_revision"],
         "profile_sha256": sha(profile), "shared": deps, "overlay": overlay,
         "overlay_files": entries(overlay, *overlay_paths) if overlay else {},
         "sdk": output("xcrun", "--show-sdk-version"), "sdl": output("sdl2-config", "--version"),
@@ -217,7 +236,7 @@ def build(args):
         receipt[side]["artifacts"] = {k: str(v.relative_to(target)) for k, v in outputs.items()}
         examples = workspace / "engine/examples"
         require(sha(examples / "verify_frames.inc") == receipt[side]["probe"]
-                and (examples / PROBE.name).read_bytes() == probe_entry(folder),
+                and (examples / PROBE.name).read_bytes() == probe_entry(workspace),
                 "frame reader changed during build")
         for name, path in outputs.items():
             binary = dest / name

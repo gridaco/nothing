@@ -1,5 +1,5 @@
 <scene width="1920" height="1080" frame-rate="24" background="#FFFFFFFF"
-       camera="grid" meters-per-unit="0.001" xmlns:label="urn:n4:starter-label">
+       camera="grid" meters-per-unit="0.001" xmlns:label="urn:nothing:starter-label">
   <camera id="grid" projection="perspective" position-x="-108" position-y="-70" position-z="-1330"
           focal-length-mm="36" sensor-width-mm="36" f-stop="0" focus-distance="1920">
     <animate attributeName="position-x" fill="freeze">

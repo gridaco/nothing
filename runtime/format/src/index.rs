@@ -18,7 +18,7 @@ pub fn reference(value: &str) -> Result<bool> {
     if media || is_ncf(value) {
         let extension = leaf_name(value).rsplit('.').next().unwrap_or_default();
         ensure!(
-            !["xml", "json", "timeline", "n4"].contains(&extension.to_ascii_lowercase().as_str()),
+            !["xml", "json", "timeline"].contains(&extension.to_ascii_lowercase().as_str()),
             "invalid scene or composition reference {value:?}; use a .nothing scene or a composition folder"
         );
         let kind = if media { "media" } else { "NCF scene" };

@@ -1,6 +1,6 @@
 # Video editor technical research
 
-N4 is a Rust video engine incubated in [Grida’s nothing project](https://github.com/gridaco/nothing). The alpha accepts a timeline master, visual XML and an asset registry. A native session serves the CLI, SDL2 viewer and Electron harness. The same project should be useful to a creator reading the text, an editor inspecting a particular frame and a program requesting an export. [Implemented contracts](../../../spec/README.md)
+Nothing is a Rust video engine incubated in [Grida’s nothing project](https://github.com/gridaco/nothing). The alpha accepts a timeline master, visual XML and an asset registry. A native session serves the CLI, SDL2 viewer and Electron harness. The same project should be useful to a creator reading the text, an editor inspecting a particular frame and a program requesting an export. [Implemented contracts](../../../spec/README.md)
 
 ## From a project to a frame
 
@@ -10,11 +10,11 @@ Rust uses FFmpeg for media, Skia to rasterize supported artwork and text, and wg
 
 ## Bevy as a rendering architecture reference
 
-Study Bevy's separation of simulation state from prepared render resources and draw work. A video editor also needs to evaluate a requested instant with no earlier frames in memory, interrupt a seek and evaluate the same frame in a fresh process. Put those obligations on N4's evaluator and media providers. Borrow architectural patterns where they preserve that behavior. [Bevy render module](https://docs.rs/bevy_render/) · [Performance guide](../../../docs/performance.md)
+Study Bevy's separation of simulation state from prepared render resources and draw work. A video editor also needs to evaluate a requested instant with no earlier frames in memory, interrupt a seek and evaluate the same frame in a fresh process. Put those obligations on Nothing's evaluator and media providers. Borrow architectural patterns where they preserve that behavior. [Bevy render module](https://docs.rs/bevy_render/) · [Performance guide](../../../docs/performance.md)
 
 ## OpenUSD as a 3D scene reference
 
-OpenUSD provides a composed scene graph, geometry, transforms, cameras, animation and material bindings. A USD stage can describe the mechanism in a product shot. The N4 master schedules the shot and its sound, and the sequence places native graphics and imported objects into the same composition. File-format support, schema coverage and rendering quality are separate qualification questions. [Two authoring paths](usd-and-xml.md) · [Tested import profile](../../../adapters/openusd/PROFILE.md)
+OpenUSD provides a composed scene graph, geometry, transforms, cameras, animation and material bindings. A USD stage can describe the mechanism in a product shot. The Nothing master schedules the shot and its sound, and the sequence places native graphics and imported objects into the same composition. File-format support, schema coverage and rendering quality are separate qualification questions. [Two authoring paths](usd-and-xml.md) · [Tested import profile](../../../adapters/openusd/PROFILE.md)
 
 ## Graphics, layout and external renderers
 
@@ -22,4 +22,4 @@ Use fixed stage dimensions, local transforms and explicit paint order. Text has 
 
 ## Editing contracts
 
-Study OTIO for editorial time and nesting, MLT for media producers and filters, OpenFX for what a host must declare to a filter, and Blender's sequencer for output-specific invalidation. These references describe different boundaries. Compatibility requires an interchange or execution test against the actual external consumer. An N4 session owns accepted revisions, selection, history and damage. A host receives picture frames and typed notifications. [Design precedents](design-precedents.md) · [Editor session](../../../spec/editor-session.md) · [Host protocol](../../../hosts/electron/README.md)
+Study OTIO for editorial time and nesting, MLT for media producers and filters, OpenFX for what a host must declare to a filter, and Blender's sequencer for output-specific invalidation. These references describe different boundaries. Compatibility requires an interchange or execution test against the actual external consumer. A Nothing session owns accepted revisions, selection, history and damage. A host receives picture frames and typed notifications. [Design precedents](design-precedents.md) · [Editor session](../../../spec/editor-session.md) · [Host protocol](../../../hosts/electron/README.md)

@@ -15,11 +15,7 @@ import { runtimeExecutable } from './native-executables.ts';
 import { RecentProjects } from './recent-projects.ts';
 import { ProjectShaderConsent, ShaderConsents } from './shader-consents.ts';
 
-// Preserve the profile selected by previous harness versions.
-app.setName('N4 Viewer');
-const profile = app.getPath('userData');
 app.setName('Nothing');
-app.setPath('userData', profile);
 app.on('window-all-closed', () => app.quit());
 void app.whenReady().then(async () => {
   installApplicationMenu();
@@ -165,7 +161,7 @@ async function openProject(project: string, {
   }, event => !closing && !!event.senderFrame &&
     event.senderFrame === contents.mainFrame && event.senderFrame.url === url.href);
   let initialized = false;
-  contents.ipc.on('n4.viewer.initialized', (event, error: unknown) => {
+  contents.ipc.on('nothing.viewer.initialized', (event, error: unknown) => {
     if (initialized || closing || !event.senderFrame || event.senderFrame !== contents.mainFrame ||
         event.senderFrame.url !== url.href || (error !== undefined && typeof error !== 'string')) return;
     initialized = true;
@@ -176,7 +172,7 @@ async function openProject(project: string, {
       startup?.resolve({ kind: 'failed', error });
     }
   });
-  contents.ipc.handle('n4.viewer.openExport', event => {
+  contents.ipc.handle('nothing.viewer.openExport', event => {
     if (closing || !event.senderFrame || event.senderFrame !== contents.mainFrame ||
         event.senderFrame.url !== url.href) throw new Error('Unknown export launcher');
     return exportWindow.open(win, viewer);
@@ -185,19 +181,19 @@ async function openProject(project: string, {
     if (closing || !event.senderFrame || event.senderFrame !== contents.mainFrame ||
         event.senderFrame.url !== url.href) throw new Error('Unknown assistant launcher');
   }
-  contents.ipc.handle('n4.viewer.assistantAgent', event => {
+  contents.ipc.handle('nothing.viewer.assistantAgent', event => {
     checkAssistantLauncher(event);
     return assistantWindow.preferredAgent;
   });
-  contents.ipc.handle('n4.viewer.openAssistant', event => {
+  contents.ipc.handle('nothing.viewer.openAssistant', event => {
     checkAssistantLauncher(event);
     return assistantWindow.open(win);
   });
-  contents.ipc.handle('n4.viewer.hasAssistantChat', event => {
+  contents.ipc.handle('nothing.viewer.hasAssistantChat', event => {
     checkAssistantLauncher(event);
     return assistantWindow.hasChat;
   });
-  contents.ipc.handle('n4.viewer.assistantComment', (event, comment: unknown) => {
+  contents.ipc.handle('nothing.viewer.assistantComment', (event, comment: unknown) => {
     checkAssistantLauncher(event);
     return assistantWindow.sendComment(win, comment);
   });

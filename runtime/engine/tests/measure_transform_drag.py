@@ -400,7 +400,7 @@ def main():
     )
     args = parser.parse_args()
     if not args.engine.is_file():
-        parser.error(f"build n4 first: {args.engine} is missing")
+        parser.error(f"build nothing first: {args.engine} is missing")
     if not 2 <= args.steps <= 100 or args.repeat < 1:
         parser.error("choose 2 to 100 move steps and at least one repeat")
     engine = args.engine.resolve()

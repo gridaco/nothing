@@ -54,7 +54,7 @@ class IndexTests(TestCase):
         film.place("A.nothing", start=3, duration=7)
         old = film.index()
         for source in ("", ".", "a//b", "a/./b", "/a", "a b", "a\nb.mov", 'b".mov',
-                       "x.n4", "x.XML", "a.json", "a.timeline", "C:/a.mov", "a\\b.mp4", 12):
+                       "dir/child.TIMELINE", "x.XML", "a.json", "a.timeline", "C:/a.mov", "a\\b.mp4", 12):
             with self.subTest(source=source), self.assertRaises((TypeError, ValueError)):
                 film.place(source, start=10, duration=1)
         for source, track in [("a.mov", "V2"), ("reel", "V3"), ("a.nothing", "A1"),

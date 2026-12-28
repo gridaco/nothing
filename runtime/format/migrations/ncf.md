@@ -46,18 +46,44 @@ Review alternate winding and multi-contour stroke trim by hand. The canonical de
 Other differences can require changing the example or keeping a reference
 render until the needed feature lands. [Open parity work](../../wg/todos/ncf.md) · [Nothing #149](https://github.com/gridaco/nothing/issues/149)
 
+## Private scene extensions
+
+Only the [studio trial](../../spec/spatial-trial.md) and the
+[mesh-point binding experiment](../../../sdk/python/experiments/attachment/README.md)
+need this conversion. It takes UTF-8 XML, preserves prefixes, comments,
+authored values and relative paths, and updates the declarations to
+`https://nothing.graphics/ns/spatial-trial` and `urn:nothing:mesh-point:1`.
+Ordinary scenes, project labels and timeline indexes need no changes.
+
+From a Git checkout with Python 3.11 or newer, run the
+[converter](scene_extensions.py) from the repository root. It reads the
+exact previous identifiers from the [pinned sources](../../../archive/cutover.md).
+A shallow clone may need the fetch command in the diagnostic.
+
+```sh
+python3 runtime/format/migrations/scene_extensions.py /path/to/main.nothing /path/to/converted.nothing
+nothing check /path/to/converted.nothing
+```
+
+Keep the output beside the original so that the same assets resolve.
+The converter refuses an existing destination, malformed XML, a document
+type, duplicate attributes and inputs with no matching declaration. Open
+the new file and compare a frame. For a point binding, check both UV
+coordinates with `bindings`, then rebind, save and reopen. Use the new
+file in the working copy of the project after verification.
+
 ## Internal migrations
 
 [Signal Atlas](../../examples/signal-atlas/README.md) is a complete
 reference conversion. The timeline retains the edit, the reprise is a
 camera wrapper over shared artwork, and the project carries its own font.
 The example gives two edits to try at specific frames. The original film,
-including the reference media, is in Git at `b95c2ded:n4/examples/signal-atlas`.
+including the reference media, is in Git at `39af076a:examples/signal-atlas`.
 The conversion check rendered across both picture and camera cuts, confirmed
 that a stroke edit reached both survey placements, and verified that the
 original and migrated audio decoded to the same sample count at 48 kHz.
 
-A manual conversion of the Kinetic Headline mark (`b95c2ded:n4/examples/kinetic-headline/mark.xml`)
+A manual conversion of the Kinetic Headline mark (`39af076a:examples/kinetic-headline/mark.xml`)
 kept the 30 fps row, copied the path data and split the uniform scale into
 two scalar tracks with `fill="freeze"`. On Apple M2 Pro, the background and
 interior color probes matched at local frames 0, 8, 26 and 35. Full-frame

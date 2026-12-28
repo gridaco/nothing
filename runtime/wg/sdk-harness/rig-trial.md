@@ -6,7 +6,7 @@ or return to [P12 · Revise a document](../ring-1.md#p12).
 
 **A valid file can play identically and still lose the next edit.** In
 the folding map, renaming one control and every ordinary target passed
-N4 validation. Both readers reproduced all eight requested pictures.
+Nothing validation. Both readers reproduced all eight requested pictures.
 The next attempt to rebind the ticket refused the registration because
 the generated targets had changed names. That refusal protected the
 artist's edit. It also sets a useful limit on what a general source
@@ -42,7 +42,7 @@ path. This evidence does not justify a new transaction framework.
 In a copy of the [indexed film](../../examples/wren/README.md), rename
 `knee-L-depth` to `knee-L-profile`. The source contains one declaration
 and 21 targets on three anonymous paths. The trial found seven on each
-path. Changing just the declaration produced well-formed XML that N4
+path. Changing just the declaration produced well-formed XML that Nothing
 refused both on check and on save. Changing all 22 values passed.
 Renaming back recovered the original bytes.
 
@@ -54,7 +54,7 @@ resolves the element and attribute first. Unrelated bytes survive.
 
 Each reader compared 30 requests including frames 0–23, 94, 210, 218,
 287 and repeats of 18 and 0. Every corresponding RGBA frame matched.
-Zeroing the drive weights changed 15,794 N4 pixels and 18,915 preview
+Zeroing the drive weights changed 15,794 Nothing pixels and 18,915 preview
 pixels at frame 18. The test can detect lost motion. A general rename
 remains unproven. This operation refuses bounded inputs, extra dependencies
 and unsupported target owners.
@@ -155,7 +155,7 @@ preview. Link repair to the owner of the binding in
 
 A separate agent received two altered scenes, their media, the expected
 parts and the trial guide. It had no implementation or reference drawings.
-Both scenes passed N4 validation. Both tools refused before producing a diff.
+Both scenes passed Nothing validation. Both tools refused before producing a diff.
 
 - **Paper.** We removed all twelve shadow targets. The first diagnostic
   listed the two surviving owner lines. The reviewer had to inspect the
@@ -182,7 +182,7 @@ evidence used in these fixtures. The solver still lives in the checkout.
 ## Reproduction record
 
 The 15 December 2026 run used a private checkout with this experiment,
-Python 3.13, Pillow 12.3.0, the release N4 CLI and `rig_frame` on Apple
+Python 3.13, Pillow 12.3.0, the release Nothing CLI and `rig_frame` on Apple
 silicon, and release `ncf-preview`. Each painter is compared to itself.
 Negative controls exercise specific poses. Sample agreement makes no
 promise about every frame. See the [commands and limits](../../../sdk/python/experiments/rig/README.md).

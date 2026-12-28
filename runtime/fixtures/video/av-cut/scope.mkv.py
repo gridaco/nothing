@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent
 SIZE = (640, 360)
-FONT = ROOT.parents[1] / 'fonts' / 'N4GridSans.generated.ttf'
+FONT = ROOT.parents[1] / 'fonts' / 'NothingGridSans.generated.ttf'
 FLASH_IDS = (36, 180, 297)
 
 
@@ -18,7 +18,7 @@ def image(i, font):
     ink = '#ffb354' if second else '#7be0d8'
     image = Image.new('RGB', SIZE, '#152932' if second else '#182132')
     draw = ImageDraw.Draw(image)
-    draw.text((28, 22), 'N4   /   MOTION STUDY', font=font, fill='#e8e7df')
+    draw.text((28, 22), 'NOTHING   /   MOTION STUDY', font=font, fill='#e8e7df')
     draw.text((510, 22), f'SOURCE  {i:03d}', font=font, fill='#e8e7df')
     draw.line((28, 49, 612, 49), fill='#53616c', width=1)
     for x in range(29, 612, 32):
@@ -62,7 +62,7 @@ def encode(output, font):
 
 if __name__ == '__main__':
     if not FONT.is_file():
-        subprocess.run([sys.executable, FONT.with_name('N4GridSans.ttf.py')], check=True)
+        subprocess.run([sys.executable, FONT.with_name('NothingGridSans.ttf.py')], check=True)
     font = ImageFont.truetype(str(FONT), 13)
     target = ROOT / 'scope.generated.mkv'
     with tempfile.TemporaryDirectory(dir=ROOT) as temp:

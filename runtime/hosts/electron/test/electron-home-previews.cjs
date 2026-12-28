@@ -85,13 +85,13 @@ function watchPreviewReplies(webContents) {
   const ipc = webContents.ipc;
   const register = ipc.handle.bind(ipc);
   ipc.handle = (channel, listener) => {
-    if (channel === 'n4.home.preview.cancel') {
+    if (channel === 'nothing.home.preview.cancel') {
       return register(channel, (event, id) => {
         if (held?.id === id) held.cancelled = true;
         return listener(event, id);
       });
     }
-    if (channel !== 'n4.home.preview.frame') return register(channel, listener);
+    if (channel !== 'nothing.home.preview.frame') return register(channel, listener);
     return register(channel, async (event, id, tick) => {
       const reply = await listener(event, id, tick);
       if (held && tick > 0 && reply && !held.id) {
@@ -113,7 +113,7 @@ function holdStartup(win, holdPicture) {
   const acceptedPicture = holdPicture && Promise.withResolvers();
   const allowAcceptedPicture = Promise.withResolvers();
   ipc.handle = (channel, listener) => {
-    if (picture && channel === 'n4.viewer.openingPicture') {
+    if (picture && channel === 'nothing.viewer.openingPicture') {
       return register(channel, async (event, request) => {
         const reply = await listener(event, request);
         picture.resolve({ reply, target: request.pictureTarget });
@@ -121,7 +121,7 @@ function holdStartup(win, holdPicture) {
         return reply;
       });
     }
-    if (acceptedPicture && (channel === 'n4.viewer.seek' || channel === 'n4.viewer.setPictureTarget')) {
+    if (acceptedPicture && (channel === 'nothing.viewer.seek' || channel === 'nothing.viewer.setPictureTarget')) {
       return register(channel, async (event, ...args) => {
         const reply = await listener(event, ...args);
         if (reply?.rgba?.byteLength) {
@@ -131,13 +131,13 @@ function holdStartup(win, holdPicture) {
         return reply;
       });
     }
-    if (acceptedPicture && channel === 'n4.viewer.editor') {
+    if (acceptedPicture && channel === 'nothing.viewer.editor') {
       return register(channel, (event, command) => {
         if (command.op === 'reload') throw new Error('Fixture rejected reload');
         return listener(event, command);
       });
     }
-    if (channel !== 'n4.viewer.inspect') return register(channel, listener);
+    if (channel !== 'nothing.viewer.inspect') return register(channel, listener);
     return register(channel, async (event, ...args) => {
       inspection.resolve();
       await allowInspection.promise;
@@ -281,7 +281,7 @@ async function verifyViewer(win, pending) {
   }
   try {
     await pending.acceptedPicture;
-    win.webContents.send('n4.viewer.inputsChanged');
+    win.webContents.send('nothing.viewer.inputsChanged');
     await waitFor(() => js("document.body.textContent.includes('Showing the last valid revision.')"),
       'a rejected reload to report a diagnostic while the initial seek is held');
     assert.equal(win.isDestroyed(), false, 'A recoverable reload leaves the accepted editor open');

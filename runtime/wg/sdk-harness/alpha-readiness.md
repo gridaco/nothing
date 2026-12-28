@@ -28,7 +28,7 @@ the decisions in this checkout.
 | Python 3.11+ | Use the wider drawing profile, editable text, contour attachment, camera cuts, exact source requests and project edits. | The structural target includes all ratified Level 1 and six Level 2 brush rules. Keep advanced rigging, brush treatments, masks, typography and film helpers under their individual experimental labels. Of the optional helpers, only `vertex_progress` earned promotion. |
 | TypeScript with Node 24+ | Offer the [eight-family subset](../../../sdk/js/README.md#choose-an-operation) as an experimental authoring API. Ship declarations and runnable ESM together. | A received rig can expose controls to TypeScript. Authoring that rig, timeline projects and delivery remain Python tasks. The runtime locator and the editor kit have separate entry points. |
 | Matching native CLI | Measure with the entry's own fonts, inspect the saved project, verify each delivered entry and validate a bounded saved edit with `nothing.editor`. | Require the matching CLI and assets. Writes require POSIX locking. Reopen stale work. A receipt cannot establish artistic approval, playback through every cut or safe in-place media replacement. |
-| Native pictures | Recommend the cases verified with N4 on a Mac with Apple silicon. | Standalone NCF preview comparisons cover selected frames. Keep [reader limits](../../../sdk/parity/capabilities.md#native-limits-and-obligations), including compound stroke alignment and rig-driven gain, explicit. |
+| Native pictures | Recommend the cases verified with Nothing on a Mac with Apple silicon. | Standalone NCF preview comparisons cover selected frames. Keep [reader limits](../../../sdk/parity/capabilities.md#native-limits-and-obligations), including compound stroke alignment and rig-driven gain, explicit. |
 
 Keep the [experimental labels in the installed guide](../../../sdk/python/README.md#pick-a-tool).
 Public support still requires approval for the exact packages and hosts.
@@ -76,7 +76,7 @@ The rehearsal checked the archives against [PyPI metadata](https://pypi.org/pypi
 and [npm metadata](https://registry.npmjs.org/libnothing/0.9.9).
 
 - In Python, the saved rectangle edit changed width 12 to 32. The original
-  `from n4 import Project`, the migrated `from nothing.editor import Project`
+  editor import, the migrated `from nothing.editor import Project`
   and the restored 0.9.9 environment produced identical bytes.
 - In TypeScript, move `resolveRuntime` and the type `NativeRuntime` from
   `libnothing` to `libnothing/runtime`. The old, migrated and restored
@@ -108,8 +108,8 @@ artifacts tested. A public candidate must have its own provenance and hashes.
 | --- | --- | --- |
 | `libnothing-0.9.10.dev34-py3-none-any.whl` | 2026-12-18T15:18:41Z | `122ef6c6d248db58915f9765add517551ccc6986cb8985b1127f36db0be7fb4e` |
 | `libnothing-0.9.10.dev34.tar.gz` | 2026-12-18T15:18:41Z | `5e398c221c9bbf39dff87180c5256a8a98e2beed78973f9b4f1f9ca2e0a3846d` |
-| `libnothing-0.9.10-dev.34.tgz` from the N4 packager | 2026-12-18T15:13:57Z | `cbeca3b26e3d29efff9b5c79dc6c8e420721ca4aa69bac158df97eb370bc5636` |
-| `n4` | 2026-12-18T15:06:31Z | `8a2f697aa735afeef0aceb6ae3ceeff5095412135c4c464d07a4177290f1f404` |
+| `libnothing-0.9.10-dev.34.tgz` from the Nothing packager | 2026-12-18T15:13:57Z | `cbeca3b26e3d29efff9b5c79dc6c8e420721ca4aa69bac158df97eb370bc5636` |
+| Native CLI | 2026-12-18T15:06:31Z | `8a2f697aa735afeef0aceb6ae3ceeff5095412135c4c464d07a4177290f1f404` |
 
 - Both fresh Python environments passed 302 package tests, the installed
   metadata, starter and guide checks, 40 portable example tests, 39 portable
@@ -119,7 +119,7 @@ artifacts tested. A public candidate must have its own provenance and hashes.
   include the [upstream saxes notice](../../tools/release/saxes-6.0.0.LICENSE).
 - The [matrix](../../../sdk/parity/README.md#check-the-capability-matrix)
   accounted for 747 Level 1 and 26 Level 2 Python observations and 104
-  Level 1 TypeScript observations in files accepted by N4. Keep 44 trial
+  Level 1 TypeScript observations in files accepted by Nothing. Keep 44 trial
   exclusions. These counts measure syntax, independently of render results.
 - With the 3.12 wheel, 48 shared tests, 73 Python parity tests and 45 native
   example tests passed. The [development harness](../../../sdk/python/harness/README.md)
