@@ -227,6 +227,7 @@ impl<'a> Walk<'a> {
                     Kind::Drawing(drawing) => {
                         let shows = match &drawing.shape {
                             Shape::Outline(outline) => share(spot.sees(outline)),
+                            Shape::Crisp(outline) => share(outline.holds(spot.sample.colors)),
                             Shape::Mark(mark) => mark.at(spot),
                         };
                         self.ink(&drawing.inks, spot, shows, samples);
@@ -275,6 +276,18 @@ impl<'a> Walk<'a> {
                 let through = match reading {
                     Reading::Alpha => mask[3],
                     Reading::Brightness => 0.2126 * mask[0] + 0.7152 * mask[1] + 0.0722 * mask[2],
+                    Reading::Luminance => {
+                        let linear = |v: f64| {
+                            if mask[3] > 0. {
+                                color::light(v / mask[3]) * mask[3]
+                            } else {
+                                0.
+                            }
+                        };
+                        0.2126 * linear(mask[0])
+                            + 0.7152 * linear(mask[1])
+                            + 0.0722 * linear(mask[2])
+                    }
                 };
                 if let Step::Group {
                     group,
@@ -633,13 +646,14 @@ mod tests {
             at,
             color: color(red, 0., 0., 1.),
         };
-        let gradient = Gradient {
-            ramp: Ramp::Linear {
+        let gradient = Gradient::new(
+            Ramp::Linear {
                 from: [0.; 2],
                 to: [10., 0.],
             },
-            stops: vec![stop(0., 0.), stop(0.5, 1.), stop(0.5, 0.), stop(1., 0.5)],
-        };
+            vec![stop(0., 0.), stop(0.5, 1.), stop(0.5, 0.), stop(1., 0.5)],
+        )
+        .unwrap();
         let fill = Fill::Gradient(gradient);
         let mut items = Items::default();
         let blend = Blend::Normal;

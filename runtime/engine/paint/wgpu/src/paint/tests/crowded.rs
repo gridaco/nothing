@@ -331,10 +331,7 @@ fn a_picture_can_be_too_crowded() {
             from: [0.; 2],
             to: [100., 0.],
         };
-        let gradient = Gradient {
-            ramp,
-            stops: (0..count).map(stop).collect(),
-        };
+        let gradient = Gradient::new(ramp, (0..count).map(stop).collect()).unwrap();
         let mut items = Items::default();
         let ink = Ink {
             fill: Fill::Gradient(gradient),
@@ -407,13 +404,14 @@ fn a_gradient_can_have_many_stops() {
         let color = color(next(), next(), next(), 0.5 + next() / 2.);
         stops.push(Stop { at, color });
     }
-    let gradient = Gradient {
-        ramp: Ramp::Linear {
+    let gradient = Gradient::new(
+        Ramp::Linear {
             from: [40., 0.],
             to: [1160., 3.],
         },
         stops,
-    };
+    )
+    .unwrap();
     let ink = Ink {
         fill: Fill::Gradient(gradient),
         blend: Blend::Normal,

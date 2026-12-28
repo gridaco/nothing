@@ -25,6 +25,7 @@ pub(crate) enum What<'a> {
     Shape {
         shape: Shape,
         inks: &'a [Ink],
+        crisp: bool,
         /// How strong the ink is at each point, if a brush laid it.
         mark: Option<&'a Mark>,
     },
@@ -254,7 +255,13 @@ impl<'a> Node<'a> {
     fn changed(&self, change: Change) -> Self {
         let to = change.to_pixels();
         let what = match &self.what {
-            What::Shape { shape, inks, mark } => What::Shape {
+            What::Shape {
+                shape,
+                inks,
+                mark,
+                crisp,
+            } => What::Shape {
+                crisp: *crisp,
                 shape: shape.clone(),
                 inks,
                 mark: *mark,

@@ -41,6 +41,8 @@ pub enum Cap {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Join {
     Miter,
+    /// Cut an overlong miter at the limit, perpendicular to its bisector.
+    MiterClip,
     Round,
     Bevel,
 }
@@ -297,6 +299,8 @@ mod tests {
         check(&joined(Join::Bevel, 1.5), &[bevel], &[round, tip]);
         // The tip is the root of two widths away, so this one is cut off.
         check(&joined(Join::Miter, 1.4), &[bevel], &[round]);
+        check(&joined(Join::MiterClip, 1.2), &[bevel, round], &[tip]);
+        check(&joined(Join::MiterClip, 1.5), &[tip], &[]);
         // On the inside both sides end where they meet.
         let Outline::Trace(mitered) = joined(Join::Miter, 1.5) else {
             panic!("a line is no box");

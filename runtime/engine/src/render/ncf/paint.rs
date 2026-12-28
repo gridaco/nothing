@@ -136,7 +136,7 @@ fn gradient(ctx: &Moment<'_>, node: Element<'_, '_>) -> Result<Fill> {
                 let length = (to[0] - from[0]).hypot(to[1] - from[1]);
                 ensure!(length.is_finite(), "create gradient");
             }
-            Fill::Gradient(Gradient { ramp, stops })
+            Fill::Gradient(Gradient::new(ramp, stops).context("create gradient")?)
         }
     })
 }

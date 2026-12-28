@@ -61,6 +61,9 @@ pub struct Drawing {
 pub enum Shape {
     /// Everything inside an outline.
     Outline(Shared<Outline>),
+    /// A pixel belongs to the shape if its center lies inside the outline.
+    /// The sampling of the ink and any surrounding masks stays the same.
+    Crisp(Shared<Outline>),
     /// As much as a brush left.
     Mark(Mark),
 }

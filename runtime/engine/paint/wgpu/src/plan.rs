@@ -185,6 +185,7 @@ pub(crate) struct Draw<'a> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Form<'a> {
     Shape(&'a Shape, Place),
+    Crisp(&'a Shape, Place),
     /// Where triangles overlap, the last one shows.
     Mesh(&'a Mesh, Place),
     Box(Bounds, Place),
@@ -197,6 +198,7 @@ impl Form<'_> {
     fn moved(self, by: [f64; 2]) -> Self {
         match self {
             Self::Shape(shape, place) => Self::Shape(shape, place.moved(by)),
+            Self::Crisp(shape, place) => Self::Crisp(shape, place.moved(by)),
             Self::Mesh(mesh, place) => Self::Mesh(mesh, place.moved(by)),
             Self::Box(bounds, place) => Self::Box(bounds, place.moved(by)),
             Self::All => Self::All,

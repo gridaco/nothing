@@ -152,10 +152,7 @@ impl Random {
                     at,
                     color: self.color(),
                 });
-                Fill::Gradient(Gradient {
-                    ramp,
-                    stops: stops.collect(),
-                })
+                Fill::Gradient(Gradient::new(ramp, stops.collect()).unwrap())
             }
             _ => {
                 let [x, y] = self.point(0., 10.);

@@ -137,6 +137,7 @@ impl Pipelines {
     pub(crate) fn new(device: &wgpu::Device, bindings: &Bindings) -> Self {
         let source = concat!(
             include_str!("../shaders/passes.wgsl"),
+            include_str!("../shaders/light.wgsl"),
             include_str!("../shaders/fill.wgsl"),
         );
         Self {

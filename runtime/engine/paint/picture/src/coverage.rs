@@ -26,6 +26,8 @@ pub enum Reading {
     /// Its brightness times its alpha: white shows everything and black
     /// nothing. Stored red, green and blue count 0.2126, 0.7152 and 0.0722.
     Brightness,
+    /// Luminance in linear sRGB times alpha.
+    Luminance,
 }
 
 /// Limits a group to where bent images are, by their alpha.

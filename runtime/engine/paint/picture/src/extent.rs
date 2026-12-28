@@ -96,7 +96,7 @@ fn around(inside: Iter<'_>) -> Bounds {
                 let way = way.after(&thing.item.place);
                 match &thing.item.kind {
                     Kind::Drawing(drawing) => match &drawing.shape {
-                        Shape::Outline(outline) => outline.around(&way),
+                        Shape::Outline(outline) | Shape::Crisp(outline) => outline.around(&way),
                         Shape::Mark(mark) => mark.footprint.around(&way),
                     },
                     Kind::BoxShadow(shadow) => of_box_shadow(&way, shadow),

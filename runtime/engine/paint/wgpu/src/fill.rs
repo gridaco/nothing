@@ -376,11 +376,14 @@ impl<'a> Fill<'a> {
         let hides = match form {
             Form::Shape(shape, place) => hides(place, &cut(shape).bounds),
             Form::Mesh(mesh, place) => hides(place, &mesh.bounds()),
-            Form::Box(..) | Form::All => false,
+            Form::Crisp(..) | Form::Box(..) | Form::All => false,
         };
         if !area.is_empty() && !hides {
             self.around(on, &area.corners(), &area);
             match form {
+                Form::Crisp(shape, place) => {
+                    self.crisp(cut(shape), &place.moved(on.move_by()), &area, coat);
+                }
                 Form::Shape(shape, place) => {
                     let place = place.moved(on.move_by());
                     let shape = cut(shape);
@@ -410,6 +413,43 @@ impl<'a> Fill<'a> {
             }
         }
         first..self.lists.triangles.len() as u32
+    }
+
+    /// A triangle covers a run of pixel centers on each row. Make those
+    /// runs into whole-pixel quads. Neighboring triangles round the same
+    /// intersection the same way. A fractional clip still splits the pixel.
+    fn crisp(&mut self, shape: &Cut, place: &Place, area: &Bounds, coat: u32) {
+        let snap = |x: f64| (x - 0.5).ceil();
+        let start = self.lists.triangles.len();
+        for corners in shape.triangles() {
+            let mut points = corners.map(|p| place.at(p.map(f64::from)));
+            points.sort_by(|a, b| a[1].total_cmp(&b[1]));
+            let [a, b, c] = points;
+            let first = snap(a[1]).max(area.min[1].floor()) as i32;
+            let end = snap(c[1]).min(area.max[1].ceil()) as i32;
+            for y in first..end {
+                let center = f64::from(y) + 0.5;
+                let cross = |from: [f64; 2], to: [f64; 2]| {
+                    snap(from[0] + (center - from[1]) / (to[1] - from[1]) * (to[0] - from[0]))
+                };
+                let x = cross(a, c);
+                let z = if center < b[1] {
+                    cross(a, b)
+                } else {
+                    cross(b, c)
+                };
+                if x != z {
+                    let row = Bounds {
+                        min: [x.min(z), f64::from(y)],
+                        max: [x.max(z), f64::from(y + 1)],
+                    };
+                    self.quad(row.corners(), area, coat);
+                }
+                if self.lists.triangles.len() - start > self.most {
+                    return;
+                }
+            }
+        }
     }
 
     /// Cover a shape that lies in the area as a whole.

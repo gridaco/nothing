@@ -206,8 +206,13 @@ impl<'a> Planner<'a, '_> {
         }
         let place = node.place;
         match &node.what {
-            What::Shape { shape, inks, mark } => {
-                self.shape(job, at, on, (shape, inks, *mark));
+            What::Shape {
+                shape,
+                inks,
+                mark,
+                crisp,
+            } => {
+                self.shape(job, at, on, (shape, inks, *mark, *crisp));
             }
             What::BoxShadow {
                 shadow,
@@ -260,11 +265,12 @@ impl<'a> Planner<'a, '_> {
         job: &Job<'a>,
         at: usize,
         on: On<'a>,
-        (shape, inks, mark): (&'a Shape, &'a [Ink], Option<&'a Mark>),
+        (shape, inks, mark, crisp): (&'a Shape, &'a [Ink], Option<&'a Mark>, bool),
     ) {
         let place = on.list.node(at).place;
         let form = match mark {
             Some(mark) if ends_itself(mark) => Form::All,
+            _ if crisp => Form::Crisp(shape, place),
             _ => Form::Shape(shape, place),
         };
         let tone = mark.map(|_| Tone {

@@ -6,6 +6,7 @@ struct Coat {
     // What to do, see the constants.
     how: u32,
     down: vec3f,
+    shift: u32,
     // The color, multiplied by its alpha. Others use only the alpha.
     @align(16) color: vec4f,
     // Where the tile's corner is in the texture, or a range of stops.
@@ -14,7 +15,10 @@ struct Coat {
     tone_corner: vec2i,
 }
 
-const RAMP = 3u;
+const RAMP = 67u;
+const TWO_CIRCLE = 64u;
+const LIGHT = 128u;
+const REFLECT = 32u;
 const LINEAR = 0u;
 const RADIAL = 1u;
 const SWEEP = 2u;
@@ -89,12 +93,44 @@ fn tone(coat: Coat, pixel: vec2f) -> f32 {
     return select(tone, 1.0 - tone, (coat.how & INVERTED) != 0u);
 }
 
+fn coordinates(coat: Coat, pixel: vec2f) -> vec3f {
+    let shift = vec2i(extractBits(i32(coat.shift), 0u, 16u), extractBits(i32(coat.shift), 16u, 16u));
+    return vec3f(pixel - vec2f(shift) + 0.5, 1.0);
+}
+
 fn gradient(coat: Coat, pixel: vec2f) -> vec4f {
-    let at = vec3f(pixel + 0.5, 1.0);
+    let at = coordinates(coat, pixel);
     let q = vec2f(dot(coat.across, at), dot(coat.down, at));
     var t: f32;
     switch coat.how & RAMP {
         case LINEAR: { t = q.x; }
+        case TWO_CIRCLE: {
+            let d = coat.color.xy;
+            let r = coat.color.z;
+            let dr = 1.0 - r;
+            let a = dot(d,d) - dr * dr;
+            let b = dot(q,d) + r * dr;
+            let c = dot(q,q) - r * r;
+            if abs(a) < 1e-7 {
+                if b == 0.0 {
+                    t = select(1.0, 0.0, c <= 0.0);
+                } else {
+                    t = c / (2.0 * b);
+                }
+            } else {
+                let disc = b * b - a * c;
+                if disc < 0.0 && a > 0.0 { return vec4f(0.0); }
+                let root = sign(a) * sqrt(max(0.0, disc));
+                // Use the product of the roots to avoid cancellation near
+                // the inside circle.
+                t = select((b + root) / a, c / (b - root), b * root < 0.0);
+                if r + dr * t < -1e-6 {
+                    t = (b - root) / a;
+                }
+            }
+            if r + dr * t < -1e-6 { return vec4f(0.0); }
+            if abs(t - round(t)) < 1e-6 { t = round(t); }
+        }
         case RADIAL: { t = length(q); }
         case SWEEP: {
             if q.y == 0.0 {
@@ -104,6 +140,11 @@ fn gradient(coat: Coat, pixel: vec2f) -> vec4f {
             }
         }
         default: { t = abs(q.x) + abs(q.y); }
+    }
+    if (coat.how & REPEAT) != 0u {
+        t = fract(t);
+    } else if (coat.how & REFLECT) != 0u {
+        t = 1.0 - abs(fract(0.5 * t) * 2.0 - 1.0);
     }
     let first = u32(coat.from_corner.x);
     let count = u32(coat.from_corner.y);
@@ -122,7 +163,13 @@ fn gradient(coat: Coat, pixel: vec2f) -> vec4f {
     var color = after.color;
     if next > 0u && next < count {
         let last = stops[first + next - 1u];
-        color = mix(last.color, color, (t - last.at) / (after.at - last.at));
+        let weight = (t - last.at) / (after.at - last.at);
+        color = mix(last.color, color, weight);
+        if (coat.how & LIGHT) != 0u {
+            let a = to_light(vec4f(last.color.rgb, 1.0));
+            let b = to_light(vec4f(after.color.rgb, 1.0));
+            color = vec4f(to_stored(mix(a, b, weight)).rgb, color.a);
+        }
     }
     return vec4f(color.rgb * color.a, color.a) * coat.color.a;
 }
@@ -173,7 +220,7 @@ fn reconstructed(q: vec2f, how: u32) -> vec4f {
 }
 
 fn image(coat: Coat, pixel: vec2f) -> vec4f {
-    let at = vec3f(pixel + 0.5, 1.0);
+    let at = coordinates(coat, pixel);
     let q = vec2f(dot(coat.across, at), dot(coat.down, at));
     return reconstructed(q, coat.how) * coat.color.a;
 }
@@ -191,7 +238,11 @@ fn there(tiles: Tiles, in: Corner, from_corner: vec2i) -> vec2i {
 fn weight(coat: Coat, color: vec4f) -> f32 {
     var weight = color.a;
     if (coat.how & BRIGHTNESS) != 0u {
-        weight = dot(color.rgb, vec3f(0.2126, 0.7152, 0.0722));
+        var rgb = color.rgb;
+        if (coat.how & LIGHT) != 0u {
+            rgb = to_light(color).rgb;
+        }
+        weight = dot(rgb, vec3f(0.2126, 0.7152, 0.0722));
     }
     if (coat.how & INVERTED) != 0u {
         weight = 1.0 - weight;
