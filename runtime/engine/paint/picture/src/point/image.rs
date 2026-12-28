@@ -2,8 +2,8 @@
 //! another sampled picture. Share repeated taps for the life of this query.
 use super::{NOTHING, Point, Sample, Shade};
 use crate::{
-    Alpha, Artwork, Content, Edge, Fill, Format, ImageSource, Kind, Mask, Outline, Picture, Place,
-    Sampling, Shape,
+    Alpha, Artwork, Bounds, Content, Curve, Edge, Fill, Format, ImageSource, Kind, Mask, Outline,
+    Picture, Place, Sampling, Shape,
     filter::{Input, Operation},
 };
 mod cache;
@@ -221,20 +221,9 @@ fn uniform_coverage(picture: &Picture, at: [i32; 2], side: i32) -> bool {
     {
         return false;
     }
-    let [x, y] = at.map(f64::from);
-    let length = f64::from(side);
+    let area = Bounds::of([f64::from(side); 2]).moved(at.map(f64::from));
     let clear = |outline: &Outline, place: &Place| {
-        !outline.any_curve(|curve| {
-            let mut side = [true; 4];
-            for p in curve.frame() {
-                let [u, v] = place.at(p);
-                side[0] &= u <= x;
-                side[1] &= u >= x + length;
-                side[2] &= v <= y;
-                side[3] &= v >= y + length;
-            }
-            !side.contains(&true)
-        })
+        !outline.any_curve(|curve| reaches(curve, place, area, 8))
     };
     items.iter().deep().all(|item| match &item.kind {
         Kind::Drawing(drawing) => {
@@ -267,8 +256,51 @@ fn uniform_coverage(picture: &Picture, at: [i32; 2], side: i32) -> bool {
     })
 }
 
+/// A quarter circle's control box covers the entire quadrant. Test the
+/// halves when the box overlaps so a blur can share solid interior blocks.
+/// Only discard a part if all its controls lie on the same side. At the
+/// subdivision limit take all coverage samples as usual.
+fn reaches(curve: &Curve, place: &Place, area: Bounds, depth: u8) -> bool {
+    let mut outside = [true; 4];
+    for p in curve.frame() {
+        let [x, y] = place.at(p);
+        outside[0] &= x <= area.min[0];
+        outside[1] &= x >= area.max[0];
+        outside[2] &= y <= area.min[1];
+        outside[3] &= y >= area.max[1];
+    }
+    if outside.contains(&true) {
+        return false;
+    }
+    depth == 0
+        || curve
+            .halves()
+            .iter()
+            .any(|part| reaches(part, place, area, depth - 1))
+}
+
 fn cubic(t: f64) -> [f64; 4] {
     let far = |v: f64| v * v * (7. * v - 6.) / 18.;
     let near = |v: f64| (1. + v * (9. + v * (27. - 21. * v))) / 18.;
     [far(1. - t), near(1. - t), near(t), far(t)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_quarter_circle_only_splits_blocks_near_its_edge() {
+        let arc = Curve::conic([1., 0.], [1., 1.], [0., 1.], 0.5_f64.sqrt());
+        let grid = Place::scaled([150.; 2]).moved([250.; 2]);
+        let block = |corner| Bounds::of([8.; 2]).moved(corner);
+        // Both are in the control box of the arc, one on each side.
+        assert!(!reaches(&arc, &grid, block([256.; 2]), 8));
+        assert!(!reaches(&arc, &grid, block([384.; 2]), 8));
+        assert!(reaches(&arc, &grid, block([352.; 2]), 8));
+        // A curve that doubles back can enter the block without an end
+        // or a control point in it.
+        let turn = Curve::quad([0., 0.], [2., 1.], [0., 0.]);
+        assert!(reaches(&turn, &grid, block([392., 320.]), 8));
+    }
 }
