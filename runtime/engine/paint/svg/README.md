@@ -59,7 +59,10 @@ their own contracts.
 ## Limits
 
 The [image limits](../../../../ncf/shared/image/src/decode.rs) apply before
-drawing. The compiler also bounds nested resources to 32 levels, charges
+drawing. The [reader](../../../../ncf/shared/image/src/svg/limits.rs) allows
+4,096 cubics per expanded arc and a million across the document. The CPU
+preview also checks stroke thickness against its signed coordinate range.
+The compiler bounds nested resources to 32 levels, charges
 work against a million units and allows up to 64 Mi pixels of additional
 grids per fit, with at most 8,192 pixels on either axis. A graph allows
 4,096 steps and at most 2³² taps. The painter checks device limits and

@@ -13,7 +13,7 @@ decode = ["read", "dep:resvg"]
 # The document readers can check authored references without any codecs.
 read = [
     "dep:anyhow", "dep:base64", "dep:data-url", "dep:gif", "dep:image",
-    "dep:image-webp", "dep:moxcms", "dep:png", "dep:roxmltree", "dep:svgtypes",
+    "dep:image-webp", "dep:kurbo", "dep:moxcms", "dep:png", "dep:roxmltree", "dep:svgtypes",
     "dep:usvg", "dep:zune-core", "dep:zune-jpeg",
 ]
 
@@ -24,6 +24,7 @@ data-url = { version = "0.3", optional = true }
 gif = { version = "0.14.2", default-features = false, features = ["std"], optional = true }
 image = { version = "0.25.10", default-features = false, optional = true }
 image-webp = { version = "0.2.5", optional = true }
+kurbo = { version = "0.13", optional = true }
 moxcms = { version = "0.8.1", optional = true }
 png = { version = "0.18", optional = true }
 resvg = { workspace = true, optional = true }

@@ -580,6 +580,7 @@ dependencies = [
  "gif",
  "image",
  "image-webp",
+ "kurbo 0.13.1",
  "moxcms",
  "png",
  "resvg",

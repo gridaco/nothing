@@ -1,5 +1,7 @@
 //! A linked SVG is a self-contained image document. Resolve its viewport
 //! separately from the caller's cover fit or texture coordinate mapping.
+mod limits;
+
 #[cfg(feature = "decode")]
 use crate::Raster;
 use crate::{Format, check_size, decode_raster};
@@ -169,6 +171,7 @@ impl Svg {
     fn draw(&self, fit: Fit) -> Result<Raster> {
         let [width, height] = fit.size;
         let tree = self.tree(fit.bounds)?;
+        limits::cpu_strokes(tree.root(), fit.transform)?;
         let mut surface = tiny_skia::Pixmap::new(width, height).context("invalid SVG viewport")?;
         resvg::render(&tree, fit.transform, &mut surface.as_mut());
         let mut rgba = surface.take();
@@ -339,6 +342,7 @@ fn check_style(value: &str) -> Result<()> {
 fn static_content(doc: &Document, edits: &mut Vec<Edit>) -> Result<()> {
     let root = doc.root_element();
     let mut remaining = crate::MAX_PIXELS;
+    let mut arcs = 1_000_000;
     for node in doc.descendants() {
         if !node.is_element() {
             ensure!(
@@ -355,6 +359,11 @@ fn static_content(doc: &Document, edits: &mut Vec<Edit>) -> Result<()> {
             "text" => bail!("convert SVG text to paths before linking the image"),
             "foreignObject" | "iframe" | "object" | "embed" | "audio" | "video" => {
                 bail!("unsupported SVG {name}")
+            }
+            "path" => {
+                if let Some(data) = node.attribute("d") {
+                    limits::arcs(data, &mut arcs)?;
+                }
             }
             "style" => {
                 let stylesheet: String = node
