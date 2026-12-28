@@ -103,6 +103,14 @@ sizes, reduces texture room to 6 MiB and returns to the larger grids.
   file output separate from timing. Follow the [comparison
   procedure](../../../performance/README.md#compare-a-series) for paired runs.
 
+Check the [raw mask and placement tests](../../engine/paint/wgpu/src/paint/tests/strips.rs)
+alongside the timings. A change of one source should cost one miss. Undo
+should reuse every input while the original sources fit. The first size
+change needs new grids, the next visits should reuse them until eviction.
+Under pressure an aligned placement can draw directly into the picture,
+but its sampled source still needs its own grid. Compare process RSS from
+cold-only runs separately from runs with a readback after every move.
+
 ## Blur and a moving focus band
 
 Compare the sharp source, full blur, and moving focus band at matching
