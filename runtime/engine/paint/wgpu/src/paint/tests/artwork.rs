@@ -379,7 +379,7 @@ fn a_cold_window_reserves_the_whole_chain_before_it_fits_its_textures() {
 }
 
 #[test]
-fn small_circle_differences_and_a_zero_end_radius_keep_the_quadratic() {
+fn two_circle_ramps_keep_tangency_small_differences_and_a_zero_end_radius() {
     use nothing_picture::Spread;
     let mut painter = painter();
     for (start_radius, radius, center, spread, pixel, expected) in [
@@ -391,6 +391,9 @@ fn small_circle_differences_and_a_zero_end_radius_keep_the_quadratic() {
             [1, 0],
             [128, 128, 128, 255],
         ),
+        // Exactly tangent. Rounding 2/3 and 1 - 1/3 independently
+        // would add a second, much larger root and pick the last stop.
+        (1., 3., [2.5, 0.5], Spread::Pad, [2, 0], [64, 64, 64, 255]),
         (1., 1., [0.5 + 1. / 8192., 0.5], Spread::Pad, [0, 2], [0; 4]),
         (
             4095.,

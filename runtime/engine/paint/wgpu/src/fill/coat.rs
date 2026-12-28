@@ -30,7 +30,6 @@ const REPEAT: u32 = 16;
 const TRANSPARENT: u32 = 32;
 const REFLECT: u32 = 32;
 const TWO_CIRCLE: u32 = 64;
-const END_POINT: u32 = 256;
 const LIGHT: u32 = 128;
 const INVERTED: u32 = 4;
 const BRIGHTNESS: u32 = 8;
@@ -41,7 +40,11 @@ const BRIGHTNESS: u32 = 8;
 pub(crate) struct StopData {
     color: [f32; 4],
     at: f32,
-    unused: [f32; 3],
+    // In a two-circle ramp the first stop's padding carries the
+    // coefficients shared by all its stops. No extra buffer per draw.
+    start_radius: f32,
+    change: f32,
+    quadratic: f32,
 }
 
 impl<'a> Fill<'a> {
@@ -74,7 +77,9 @@ impl<'a> Fill<'a> {
                     on.move_by()
                 };
                 let back = place.moved(adjusted).after(&gradient.place).back()?;
-                let (how, ramp) = ramp(&gradient.ramp, &mut data.color);
+                data.from_corner = self.stops(gradient);
+                let first = self.stops.get_mut(data.from_corner[0] as usize)?;
+                let (how, ramp) = ramp(&gradient.ramp, &mut data.color, first);
                 units(ramp.after(&back));
                 data.how = how
                     | match gradient.spread {
@@ -85,7 +90,6 @@ impl<'a> Fill<'a> {
                 if gradient.space == ColorSpace::Linear {
                     data.how |= LIGHT;
                 }
-                data.from_corner = self.stops(gradient);
                 (Colored::Gradient, Source::Nothing, Share::All)
             }
             Coat::Pixels(pixels, place) => {
@@ -201,7 +205,9 @@ impl<'a> Fill<'a> {
                     stop.color.alpha,
                 ],
                 at: stop.at,
-                unused: [0.; 3],
+                start_radius: 0.,
+                change: 0.,
+                quadratic: 0.,
             }));
         [first as i32, gradient.stops.len() as i32]
     }
@@ -236,7 +242,7 @@ fn countable(row: [f64; 3]) -> [f32; 3] {
 
 /// From the units of a ramp to those that the shader reads it in: how far
 /// along it is, or a circle or a diamond with the radius one, or directions.
-fn ramp(ramp: &Ramp, color: &mut [f32; 4]) -> (u32, Place) {
+fn ramp(ramp: &Ramp, color: &mut [f32; 4], first: &mut StopData) -> (u32, Place) {
     // A ramp without a length is past its end everywhere.
     let over = Place {
         across: [0., 0., 2.],
@@ -268,20 +274,22 @@ fn ramp(ramp: &Ramp, color: &mut [f32; 4]) -> (u32, Place) {
             start_radius,
             radius,
         } => {
-            // A ramp may shrink all the way to a point. The fourth color
-            // channel is the coat's opacity, so encode the end in the flags.
-            let (unit, end) = if radius != 0. {
-                (radius, 0)
-            } else {
-                (
-                    if start_radius != 0. { start_radius } else { 1. },
-                    END_POINT,
-                )
+            // Take differences before normalizing or rounding. Two
+            // tangent circles must stay tangent, but a nonzero quadratic
+            // can be much smaller than one shader precision unit.
+            let unit = match radius.abs().max(start_radius.abs()) {
+                0. => 1.,
+                v => v,
             };
-            color[0] = (center[0] - focus[0]) / unit;
-            color[1] = (center[1] - focus[1]) / unit;
-            color[2] = start_radius / unit;
-            (TWO_CIRCLE | end, around(focus, [unit; 2]))
+            let scale = f64::from(unit);
+            let [x, y] = [0, 1].map(|i| f64::from(center[i]) - f64::from(focus[i]));
+            let change = f64::from(radius) - f64::from(start_radius);
+            color[0] = (x / scale) as f32;
+            color[1] = (y / scale) as f32;
+            first.start_radius = start_radius / unit;
+            first.change = (change / scale) as f32;
+            first.quadratic = ((x * x + y * y - change * change) / (scale * scale)) as f32;
+            (TWO_CIRCLE, around(focus, [unit; 2]))
         }
         Ramp::Radial { radius: 0., .. } => (LINEAR, over),
         Ramp::Radial { center, radius } => (RADIAL, around(center, [radius; 2])),

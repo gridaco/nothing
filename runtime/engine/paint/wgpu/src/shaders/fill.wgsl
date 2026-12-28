@@ -7,7 +7,8 @@ struct Coat {
     how: u32,
     down: vec3f,
     shift: u32,
-    // The color, multiplied by its alpha. Others use only the alpha.
+    // Premultiplied color or coat opacity. A two-circle ramp keeps
+    // the change of center in xy.
     @align(16) color: vec4f,
     // Where the tile's corner is in the texture, or a range of stops.
     from_corner: vec2i,
@@ -17,7 +18,6 @@ struct Coat {
 
 const RAMP = 67u;
 const TWO_CIRCLE = 64u;
-const END_POINT = 256u;
 const LIGHT = 128u;
 const REFLECT = 32u;
 const LINEAR = 0u;
@@ -33,6 +33,10 @@ const TRANSPARENT = 32u;
 struct Stop {
     color: vec4f,
     at: f32,
+    // Coefficients of the two-circle ramp, stored with the first stop.
+    start_radius: f32,
+    change: f32,
+    quadratic: f32,
 }
 
 @group(0) @binding(1) var<storage, read> coats: array<Coat>;
@@ -107,9 +111,10 @@ fn gradient(coat: Coat, pixel: vec2f) -> vec4f {
         case LINEAR: { t = q.x; }
         case TWO_CIRCLE: {
             let d = coat.color.xy;
-            let r = coat.color.z;
-            let dr = select(1.0, 0.0, (coat.how & END_POINT) != 0u) - r;
-            let a = dot(d,d) - dr * dr;
+            let circles = stops[u32(coat.from_corner.x)];
+            let r = circles.start_radius;
+            let dr = circles.change;
+            let a = circles.quadratic;
             let b = dot(q,d) + r * dr;
             let c = dot(q,q) - r * r;
             if a == 0.0 {
