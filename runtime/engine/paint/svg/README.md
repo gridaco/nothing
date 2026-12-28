@@ -78,17 +78,23 @@ The native engine never retries through a CPU SVG renderer.
 
 ## Quick checks
 
-Run from `runtime/`. The first command needs no graphics device. The
-adapter tests also run on software devices in CI.
+Run from `runtime/` with the [native build prerequisites](../../README.md#build-and-run).
+The first command needs no graphics device. The adapter tests also run on
+software devices in CI. Editor picking requires the `host-audio` feature and
+SDL2. On macOS, prefix just the `render::ncf::pick` command with
+`LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"`.
 
 ```sh
 cargo test --locked -p nothing-svg --lib
 cargo test --locked -p nothing-svg --example svg_replay
 cargo test --locked -p nothing-picture -p nothing-paint-wgpu
-cargo test --locked -p nothing-engine --no-default-features --lib -- render::ncf::pick
+cargo test --locked -p nothing-engine --features host-audio,native-decode --lib -- render::ncf::pick
 cargo build --locked -p nothing-engine --no-default-features --example rig_cases --bin nothing
 python3 tools/check-rigs.py still-images painted-meshes
 ```
+
+Expect seven editor picking tests, including the same filtered link used
+in a paint, a mesh and two masks. A CLI-only build omits that test module.
 
 Also run the [independent preview and full-frame comparison](../../../../ncf/conformance/still-images/README.md#run-the-checks).
 These check the finished scene, including the fitted paints, animated
