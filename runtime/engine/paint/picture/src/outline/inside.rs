@@ -27,6 +27,38 @@ impl Outline {
         }
     }
 
+    /// Count the covered sample positions of a finished texel. Every
+    /// position sees the same chords. Subdivide them once where all
+    /// samples agree on the rounded ends, otherwise query separately.
+    pub(crate) fn covered_count(&self, place: &Place, at: [i32; 2]) -> Option<usize> {
+        if !matches!(self, Self::Trace(_)) {
+            return None;
+        }
+        // Use the same scale as in_grid. Very ill-conditioned transforms
+        // can lose more than an outline digit in the round trip.
+        let back = place.back()?;
+        let place = back.back()?;
+        let stretch = place.stretch();
+        let error = stretch * back.stretch() * f64::EPSILON;
+        if !error.is_finite() || error >= super::DIGITS * super::DIGITS {
+            return None;
+        }
+        let stray = Curve::tolerance(&place);
+        let mut turns = [0i32; 64];
+        let uncertain = self.any_curve(|curve| {
+            let placed = curve.placed(&place);
+            !placed.is_finite() || !coverage(&placed, curve.steps(stray), at, &mut turns)
+        });
+        if uncertain {
+            return None;
+        }
+        let inside = |&n: &i32| match self.rule() {
+            Rule::NonZero => n != 0,
+            Rule::EvenOdd => n % 2 != 0,
+        };
+        Some(turns.into_iter().filter(inside).count())
+    }
+
     fn in_grid(&self, [x, y]: Point, [dx, dy]: [Point; 2], crisp: bool) -> bool {
         let local = Place {
             across: [dx[0], dy[0], x],
@@ -41,7 +73,7 @@ impl Outline {
             } else {
                 Scan::Chords(curve.steps(stray))
             };
-            turns += count(&curve.placed(&grid), [0.; 2], scan);
+            turns += count(&curve.placed(&grid), scan);
             false
         });
         match self.rule() {
@@ -76,6 +108,53 @@ impl Outline {
     }
 }
 
+/// Wind one run of chords around the 64 sample positions of a pixel.
+/// Return false if an end could round differently relative to a sample.
+fn coverage(curve: &Curve, n: usize, at: [i32; 2], turns: &mut [i32; 64]) -> bool {
+    let [x, y] = at.map(f64::from);
+    let mut outside = [true; 4];
+    for [u, v] in curve.frame() {
+        outside[0] &= v <= y;
+        outside[1] &= v >= y + 1.;
+        outside[2] &= u <= x;
+        outside[3] &= u >= x + 1.;
+    }
+    if outside[0] || outside[1] || outside[2] {
+        return true;
+    }
+    if !outside[3] && n > 1 {
+        return curve
+            .split_steps(n)
+            .into_iter()
+            .all(|(part, steps)| coverage(&part, steps, at, turns));
+    }
+    // The sample positions are exactly representable in 256ths. Save
+    // a digit of the outline's precision either side of each rounding tie.
+    let mut ends = [curve.start(), curve.end()];
+    for v in ends.as_flattened_mut() {
+        let f = *v * 256.;
+        let nearest = f.round_ties_even();
+        if (f - nearest).abs() + super::DIGITS * f.abs().max(1.) >= 0.5 {
+            return false;
+        }
+        *v = nearest / 256.;
+    }
+    let [[x1, y1], [x2, y2]] = ends;
+    if y1 == y2 {
+        return true;
+    }
+    let dx = x2 - x1;
+    let dy = y2 - y1;
+    for (w, sample) in turns.iter_mut().zip(crate::Sample::finished(at)) {
+        let [u, v] = sample.edges;
+        let winding = i32::from(y1 <= v) - i32::from(y2 <= v);
+        if winding != 0 && (outside[3] || (x1 - u) + dx * ((v - y1) / dy) > 0.) {
+            *w += winding;
+        }
+    }
+    true
+}
+
 /// Whether a point in a box lies outside of its round corners.
 fn cut_off(bounds: &Bounds, radii: &[Point; 4], at: Point) -> bool {
     CORNERS.into_iter().zip(radii).any(|(far, radius)| {
@@ -97,70 +176,82 @@ fn cut_off(bounds: &Bounds, radii: &[Point; 4], at: Point) -> bool {
 /// minus up. All weights are above zero, so the curve stays between its
 /// points.
 pub(super) fn crossings(curve: &Curve, at: Point) -> i32 {
-    count(curve, at, Scan::Exact)
+    count(curve, Scan::Exact(at))
 }
 
 #[derive(Clone, Copy)]
 enum Scan {
-    Exact,
+    Exact(Point),
     Center,
     Chords(usize),
 }
 
-fn count(curve: &Curve, at: Point, scan: Scan) -> i32 {
-    let before = |p: f64, axis: usize| match scan {
-        Scan::Center => p < at[axis] - Outline::CRISP_TOLERANCE,
-        _ => p <= at[axis],
-    };
-    // Use eight fractional bits for subpixel vertices. Finished coverage
-    // points lie exactly on that grid, so rounding works relative to the
-    // sample. The intersection along an edge keeps its full precision.
-    let vertex = |p: Point| match scan {
-        Scan::Chords(_) => p.map(|v| (v * 256.).round_ties_even() / 256.),
-        _ => p,
-    };
-    // So deep only a hair is left.
-    const DEEPEST: u32 = 48;
+fn count(curve: &Curve, scan: Scan) -> i32 {
     if !curve.is_finite() {
         return 0;
     }
-    let mut total = 0;
-    let mut parts = vec![(*curve, 0, scan)];
-    while let Some((curve, depth, scan)) = parts.pop() {
-        let all = |test: &dyn Fn(Point) -> bool| curve.frame().map(vertex).all(test);
-        if all(&|[_, y]| before(y, 1))
-            || all(&|[_, y]| !before(y, 1))
-            || all(&|[x, _]| before(x, 0))
-        {
-            continue;
-        }
-        let [first, last] = [curve.start(), curve.end()].map(vertex);
-        // Everything lies to the right, so only the ends count.
-        let ends = i32::from(before(first[1], 1)) - i32::from(before(last[1], 1));
-        if all(&|[x, _]| !before(x, 0)) || depth == DEEPEST {
-            total += ends;
-            continue;
-        }
-        if curve.is_line() || matches!(scan, Scan::Chords(0 | 1)) {
-            let share = (at[1] - first[1]) / (last[1] - first[1]);
-            if !before(first[0] + (last[0] - first[0]) * share, 0) {
-                total += ends;
-            }
-            continue;
-        }
-        // Divide at a vertex. This lets whole runs of chords miss the
-        // scan line without generating all of their intermediate points.
-        if let Scan::Chords(n) = scan {
-            parts.extend(
-                curve
-                    .split_steps(n)
-                    .map(|(part, n)| (part, depth + 1, Scan::Chords(n))),
-            );
-        } else {
-            parts.extend(curve.halves().map(|half| (half, depth + 1, scan)));
-        }
+    // Exact and crisp queries can halve at most 48 times. A sampled
+    // curve only splits its finite sequence of chords (at most 14 times).
+    count_part(curve, scan, 48)
+}
+
+fn count_part(curve: &Curve, scan: Scan, left: u32) -> i32 {
+    // Chord vertices are rounded to eight fractional bits relative to
+    // the sample. Exactly half a unit rounds to zero, so testing the
+    // unrounded controls against that boundary is sufficient.
+    let before = |p: f64, axis: usize| match scan {
+        Scan::Center => p < -Outline::CRISP_TOLERANCE,
+        Scan::Chords(_) => p <= 1. / 512.,
+        Scan::Exact(at) => p <= at[axis],
+    };
+    let mut all = [true; 4];
+    for [x, y] in curve.frame() {
+        let before_x = before(x, 0);
+        let above = before(y, 1);
+        all[0] &= above;
+        all[1] &= !above;
+        all[2] &= before_x;
+        all[3] &= !before_x;
     }
-    total
+    if all[0] || all[1] || all[2] {
+        return 0;
+    }
+    if all[3] || left == 0 || curve.is_line() || matches!(scan, Scan::Chords(0 | 1)) {
+        let first = curve.start();
+        let last = curve.end();
+        let ends = i32::from(before(first[1], 1)) - i32::from(before(last[1], 1));
+        // Everything lies to the right, so only the ends count.
+        if all[3] || left == 0 || ends == 0 {
+            return ends;
+        }
+        // Only an actual crossing needs rounded ends. Keep the
+        // intersection along this edge at full precision.
+        let [first, last] = [first, last].map(|p| match scan {
+            Scan::Chords(_) => p.map(|v| (v * 256.).round_ties_even() / 256.),
+            _ => p,
+        });
+        let y = if let Scan::Exact(at) = scan {
+            at[1]
+        } else {
+            0.
+        };
+        let share = (y - first[1]) / (last[1] - first[1]);
+        let x = first[0] + (last[0] - first[0]) * share;
+        let misses = match scan {
+            Scan::Chords(_) => x <= 0.,
+            _ => before(x, 0),
+        };
+        return if misses { 0 } else { ends };
+    }
+    // Divide at a vertex. Whole runs of chords can miss the scan line
+    // without generating all of their intermediate points.
+    if let Scan::Chords(n) = scan {
+        let [(a, i), (b, j)] = curve.split_steps(n);
+        count_part(&a, Scan::Chords(i), left - 1) + count_part(&b, Scan::Chords(j), left - 1)
+    } else {
+        let [a, b] = curve.halves();
+        count_part(&a, scan, left - 1) + count_part(&b, scan, left - 1)
+    }
 }
 
 #[cfg(test)]
@@ -173,6 +264,33 @@ mod tests {
             min: [min; 2],
             max: [max; 2],
         }
+    }
+
+    #[test]
+    fn a_chord_near_a_rounding_tie_needs_individual_samples() {
+        let mut path = crate::Pen::default();
+        path.start([-0.375, 1.125]);
+        path.cubic([0.5, -1.], [-0.75, 0.25], [1.125, 0.625]);
+        path.line([0., 0.5]);
+        path.close();
+        let outline = Outline::Trace(path.finish(Rule::NonZero));
+        let grid = Place::scaled([1.5; 2]).moved([1.5; 2]);
+        assert_eq!(outline.covered_count(&grid, [1, 1]), None);
+        let back = grid.back().unwrap();
+        let count = crate::Sample::finished([1, 1])
+            .filter(|s| outline.covers_sample(back.at(s.edges), s.pixel.map(|d| back.way(d))))
+            .count();
+        assert_eq!(count, 8);
+    }
+
+    #[test]
+    fn a_half_unit_rounds_onto_the_sample_before_the_hull_test() {
+        let half = 1.0_f64 / 512.;
+        let crossing = |x, y| count(&Curve::line([x, y], [x, 1.]), Scan::Chords(1));
+        assert_eq!(crossing(1., half), 1);
+        assert_eq!(crossing(1., half.next_up()), 0);
+        assert_eq!(crossing(half, -1.), 0);
+        assert_eq!(crossing(half.next_up(), -1.), 1);
     }
 
     #[test]

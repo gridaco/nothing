@@ -1,16 +1,18 @@
 //! Records what the device has to do for a window, stage by stage.
-use super::{Tools, prepared::Prepared};
+use super::{
+    Tools,
+    prepared::Prepared,
+    sheets::{self, Geometry, Row},
+};
 use crate::{
-    fill::{Call, Share, Source},
     lens::Album,
     look::Watched,
     mark::{Lay, TAKEN},
-    plan::{batch::Batch, layout::Stage},
-    pool::{Finished, Kind, Pool, Sheet},
+    plan::layout::Stage,
+    pool::{Finished, Kind, Pool},
     portions::{Portions, Triangles},
     recorder::Recorder,
-    sheet::{DEPTH, LONGEST, Shelf},
-    split::SPLIT,
+    sheet::Shelf,
     textures::Textures,
     works::{From, Tool},
 };
@@ -24,14 +26,10 @@ pub(super) struct Painting<'p> {
     pub(super) studies: &'p [Arc<Finished>],
     pub(super) pool: &'p mut Pool,
     pub(super) prepared: &'p Prepared,
-    pub(super) triangles: Triangles,
-    /// Where all that is painted begins and ends.
-    pub(super) lines: Portions,
+    pub(super) geometry: Geometry,
     /// What lays all marks.
     pub(super) strips: Triangles,
     pub(super) copies: Portions,
-    /// What all draws share.
-    pub(super) turn: wgpu::BindGroup,
     /// What all works share, if there are any.
     pub(super) works: Option<wgpu::BindGroup>,
     /// Authors' shaders, if there are any.
@@ -40,18 +38,23 @@ pub(super) struct Painting<'p> {
 
 /// The textures with finished pixels, as long as something reads them.
 #[derive(Default)]
-struct There(Vec<Option<Arc<Finished>>>);
+pub(super) struct There(Vec<Option<Arc<Finished>>>);
 
 impl There {
-    fn at(&self, texture: usize) -> &Finished {
+    pub(super) fn at(&self, texture: usize) -> &Finished {
         let there = self.0[texture].as_deref();
         there.expect("a stage reads what others have finished")
     }
 }
 
 impl Painting<'_> {
-    /// Record all stages. The window is on the texture that this returns.
-    pub(super) fn record(mut self, recorder: &mut Recorder<'_>) -> Arc<Finished> {
+    /// A single turn can finish a whole picture directly. Otherwise return
+    /// the texture of the window for the final copy.
+    pub(super) fn record(
+        mut self,
+        recorder: &mut Recorder<'_>,
+        whole: Option<&wgpu::TextureView>,
+    ) -> Option<Arc<Finished>> {
         let Prepared { layout, memory, .. } = self.prepared;
         let mut there = There::default();
         for (number, stage) in layout.stages.iter().enumerate() {
@@ -59,12 +62,21 @@ impl Painting<'_> {
                 recorder.hand_in();
                 self.pool.wait(&stage.takes());
             }
+            if let Some(to) = whole
+                && let Stage::Images(_) = stage
+                && number == layout.stills[0].texture
+                && number + 1 == layout.stages.len()
+                && self.prepared.turns[number].len() == 1
+            {
+                self.batch(recorder, number, &there, to);
+                return None;
+            }
             let (kind, size) = stage.texture();
             let bindings = &self.tools.bindings;
             let to = self.pool.still(bindings, self.textures, kind, size);
             match stage {
                 Stage::Tones(shelf) => self.tones(recorder, shelf, &to),
-                Stage::Images(batch) => self.batch(recorder, (number, batch), &there, &to),
+                Stage::Images(_) => self.batch(recorder, number, &there, &to.view),
                 Stage::Album(album) => self.album(recorder, album, &there, &to),
                 Stage::Works(shelf) => self.shelf(recorder, shelf, &there, &to.view),
             }
@@ -76,88 +88,31 @@ impl Painting<'_> {
         let window = &layout.stills[0];
         debug_assert_eq!(window.at, [0; 2], "it has a texture for itself");
         let window = there.0[window.texture].take();
-        window.expect("the picture itself is there at the end")
+        Some(window.expect("the picture itself is there at the end"))
     }
 
-    /// Paint the images of a batch and average them on a texture.
     fn batch(
         &mut self,
         recorder: &mut Recorder<'_>,
-        (number, batch): (usize, &Batch),
+        stage: usize,
         there: &There,
-        to: &Finished,
+        to: &wgpu::TextureView,
     ) {
-        let Prepared {
-            draws,
-            calls,
-            splits,
-            turns,
-            ..
-        } = self.prepared;
-        let bindings = &self.tools.bindings;
-        let (kind, size) = (Kind::plain(SPLIT), batch.sheets[0].size);
-        let split = self.pool.still(bindings, self.textures, kind, size);
-        (self.tools.splitter).split(recorder, &self.lines, &splits[number], &split);
-        for (count, turn) in turns[number].iter().enumerate() {
-            let mut sheets: Vec<Option<Arc<Sheet>>> = batch.sheets.iter().map(|_| None).collect();
-            for (run, calls) in batch.runs.iter().zip(&calls[number]) {
-                let size = batch.sheets[run.sheet].sheet();
-                if run.fresh {
-                    sheets[run.sheet] = Some(self.pool.sheet(bindings, size));
-                }
-                let depth = self.pool.depth(Kind::sampled(DEPTH), size);
-                let depth = Some(fresh(&depth, Some(0)));
-                let sheet = sheet(&sheets, run.sheet);
-                let mut pass = recorder.pass("sheet", &sheet.color, run.fresh, depth);
-                // See `SIDE` in `fill.wgsl`.
-                let side = LONGEST as f32;
-                pass.set_viewport(0., 0., side, side, 0., 1.);
-                pass.set_bind_group(0, &self.turn, &[turn.data[run.sheet]]);
-                let mut set = None;
-                for call in &draws[calls.clone()] {
-                    let sheets = (&*sheets, run.sheet);
-                    self.set(&mut pass, call, sheets, (there, &split));
-                    let passes = 0..turn.passes;
-                    (self.triangles).draw(&mut pass, &call.triangles, &mut set, &passes);
-                }
-                // No other image shows what these have shown.
-                if let Some(shown) = sheets.get_mut(run.sheet + 1) {
-                    *shown = None;
-                }
-            }
-            let turn = (&self.turn, turn.data[0]);
-            let averager = &self.tools.averager;
-            let from = (sheet(&sheets, 0), &*split);
-            averager.average(recorder, turn, from, to, count == 0);
-        }
-    }
-
-    /// Set all that a call needs, except for its corners.
-    fn set(
-        &self,
-        pass: &mut wgpu::RenderPass<'_>,
-        call: &Call,
-        (sheets, here): (&[Option<Arc<Sheet>>], usize),
-        (there, split): (&There, &Finished),
-    ) {
-        pass.set_pipeline(self.tools.pipelines.get(call.pipeline));
-        pass.set_stencil_reference(call.masks);
-        let source = match call.source {
-            Source::Nothing => None,
-            Source::Pixels(number) => Some(self.textures.pixels(number)),
-            Source::Still(texture) => Some(&there.at(texture).pixels),
-            Source::Shown => Some(&sheet(sheets, here + 1).samples),
-            Source::Below => Some(&sheet(sheets, here - 1).samples),
-            Source::Split => Some(&split.pixels),
+        let row = Row {
+            prepared: self.prepared,
+            geometry: &self.geometry,
+            stage,
+            top: 0,
         };
-        pass.set_bind_group(1, source, &[]);
-        let share = match call.share {
-            Share::All => None,
-            Share::Tone(texture) => Some(&there.at(texture).tone),
-            Share::Weight => Some(&sheet(sheets, here + 1).samples),
-            Share::Below => Some(&sheet(sheets, here - 1).samples),
-        };
-        pass.set_bind_group(2, share, &[]);
+        sheets::paint(
+            recorder,
+            self.tools,
+            self.textures,
+            self.pool,
+            there,
+            &[row],
+            to,
+        );
     }
 
     /// Lay the artwork of all marks of a shelf.
@@ -246,13 +201,8 @@ impl Painting<'_> {
 }
 
 /// The sheet with the images of one step of depth.
-fn sheet(sheets: &[Option<Arc<Sheet>>], number: usize) -> &Sheet {
-    let sheet = sheets[number].as_deref();
-    sheet.expect("a sheet stays until its images were shown")
-}
-
 /// Depths, and masks if there are any, that are only of use within one pass.
-fn fresh(
+pub(super) fn fresh(
     view: &wgpu::TextureView,
     masks: Option<u32>,
 ) -> wgpu::RenderPassDepthStencilAttachment<'_> {

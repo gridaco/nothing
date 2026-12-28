@@ -50,6 +50,8 @@ impl<'p> Recorder<'p> {
         }
         self.passes += 1;
         let name = name(self.name, label);
+        #[cfg(test)]
+        let stamps = crate::testing::cost::pass();
         self.encoder()
             .begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some(&name),
@@ -67,6 +69,14 @@ impl<'p> Recorder<'p> {
                     },
                 })],
                 depth_stencil_attachment: depth,
+                #[cfg(test)]
+                timestamp_writes: stamps.as_ref().map(|(set, at)| {
+                    wgpu::RenderPassTimestampWrites {
+                        query_set: set,
+                        beginning_of_pass_write_index: Some(*at),
+                        end_of_pass_write_index: Some(*at + 1),
+                    }
+                }),
                 ..Default::default()
             })
     }
@@ -107,6 +117,13 @@ impl<'p> Recorder<'p> {
         });
     }
 
+    pub(crate) fn copy(&mut self, from: &wgpu::Texture, top: u32, to: &wgpu::Texture) {
+        let mut source = from.as_image_copy();
+        source.origin.y = top;
+        self.encoder()
+            .copy_texture_to_texture(source, to.as_image_copy(), to.size());
+    }
+
     fn encoder(&mut self) -> &mut wgpu::CommandEncoder {
         self.encoder.get_or_insert_with(|| {
             // What isn't in a pass gets this one: whatever is copied.
@@ -124,6 +141,8 @@ impl<'p> Recorder<'p> {
             // On Metal, wgpu gives the last piece of work a name of its own.
             // This one is empty, so that every pass keeps its name.
             encoder.insert_debug_marker("handed in");
+            #[cfg(test)]
+            let _submit = crate::testing::cost::Part::Submit.start();
             self.queue.submit([encoder.finish()]);
         }
     }

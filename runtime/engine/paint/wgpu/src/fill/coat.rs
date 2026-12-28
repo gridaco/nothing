@@ -20,6 +20,19 @@ pub(crate) struct CoatData {
     pub(super) tone_corner: [i32; 2],
 }
 
+impl CoatData {
+    /// The two signed tile offsets share a word. A vertical translation
+    /// leaves the horizontal offset alone.
+    pub(crate) fn fits_row(&self, top: u32) -> bool {
+        i16::try_from((self.shift as i32 >> 16) + top as i32).is_ok()
+    }
+
+    pub(crate) fn move_down(&mut self, top: u32) {
+        debug_assert!(self.fits_row(top));
+        self.shift = self.shift.wrapping_add(top << 16);
+    }
+}
+
 const LINEAR: u32 = 0;
 const RADIAL: u32 = 1;
 const SWEEP: u32 = 2;

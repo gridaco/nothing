@@ -43,6 +43,9 @@ them, and a lost device drops them all.
   uploads take more than 512 MiB, the ones that nobody showed for the longest go,
   except for those of the last picture. They are uploaded again when they are
   shown again. A movie frame goes as soon as a picture doesn't show it.
+  A sampled picture also keeps a texture here, keyed by its owner, size
+  and quality. A cache miss reserves that grid and its dependencies before
+  the window takes room for working textures.
 - **[Outlines cut into triangles](../../engine/paint/wgpu/src/cut/kept.rs).** An
   outline is cut anew for every size that is twice the last one. What the last
   picture showed stays as long as the engine holds the outline. Everything else
@@ -55,6 +58,16 @@ them, and a lost device drops them all.
   [lists](../../engine/paint/wgpu/src/fill.rs) to fill them from. Those that 30
   pictures didn't need go. So does whatever goes past 256 MiB of buffers or
   64 MiB of lists.
+
+[Independent artwork](../../engine/paint/wgpu/src/paint/strip.rs) can share a
+strip of working textures. Its pool lasts only while supplying the window.
+Each strip takes at most 32 rows of sources up to 256 pixels on a side,
+1 MiB of draw lists and 16 MiB of color textures including pool rounding.
+Allow for both sizes at a change of strip. With less than 32 MiB to spare,
+paint sources individually. The same applies when a picture needs multiple
+windows, turns or stages. Only matching sheet and clear orders share a pass.
+Each finished grid has its own texture so edits, eviction and edge sampling
+stay independent. [Check reuse, pressure and retries](../../engine/paint/wgpu/src/paint/tests/strips.rs).
 
 The buffer that a picture comes back in stays for the next one of the same size,
 unless it takes more than 64 MiB.

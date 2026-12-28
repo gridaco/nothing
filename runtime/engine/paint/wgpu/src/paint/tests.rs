@@ -3,6 +3,7 @@
 mod artwork;
 mod bent;
 mod camera;
+mod cost;
 mod crisp;
 mod crowded;
 mod deep;
@@ -20,6 +21,7 @@ mod random;
 mod soft;
 mod space;
 mod split;
+mod strips;
 mod tree;
 mod wide;
 mod windows;

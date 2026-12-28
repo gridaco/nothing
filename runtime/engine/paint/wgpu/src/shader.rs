@@ -158,6 +158,41 @@ fn first_error(words: &str) -> &str {
     error.unwrap_or_else(all).trim()
 }
 
+/// Return independent built-in pipelines in the order given. Use at most
+/// four threads including the caller, who has already checked the modules.
+/// Authors' shaders have their own diagnostics and never go through this path.
+pub(crate) fn compile<K: Copy + Sync>(
+    keys: &[K],
+    make: impl Fn(K) -> wgpu::RenderPipeline + Sync,
+) -> Vec<wgpu::RenderPipeline> {
+    let part = |slice: &[K]| slice.iter().copied().map(&make).collect::<Vec<_>>();
+    if keys.len() < 2 {
+        return part(keys);
+    }
+    let workers = thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(4);
+    thread::scope(|scope| {
+        let mut parts = keys.chunks(keys.len().div_ceil(workers));
+        let first = parts.next().unwrap();
+        let mut tasks = Vec::new();
+        let mut out = Vec::with_capacity(keys.len());
+        for chunk in parts {
+            let part = &part;
+            let task = thread::Builder::new().spawn_scoped(scope, move || part(chunk));
+            tasks.push((chunk, task));
+        }
+        out.extend(part(first));
+        for (chunk, task) in tasks {
+            out.extend(match task {
+                Ok(task) => task.join().unwrap_or_else(|panic| resume_unwind(panic)),
+                Err(_) => part(chunk),
+            });
+        }
+        out
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,11 +220,20 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(
-        expected = "Shader 'half' parsing error: no definition in scope for identifier: \
-                               `colour`\n  ┌─ wgsl:3:12"
+    // The release probe uses the same module path as the engine. wgpu's
+    // short error is all that path requests in an optimized build.
+    #[cfg_attr(
+        not(debug_assertions),
+        should_panic(expected = "Shader 'half' parsing error")
     )]
-    fn a_mistake_of_ours_is_told_with_its_line() {
+    #[cfg_attr(
+        debug_assertions,
+        should_panic(
+            expected = "Shader 'half' parsing error: no definition in scope for identifier: \
+                               `colour`\n  ┌─ wgsl:3:12"
+        )
+    )]
+    fn a_mistake_of_ours_reports_the_line_in_debug_builds() {
         let text =
             "// Half as bright.\nfn half(color: f32) -> f32 {\n    return colour * 0.5;\n}\n";
         own_shader(&device().0, "half", text);

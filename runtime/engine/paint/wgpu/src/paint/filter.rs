@@ -180,6 +180,8 @@ impl Painter {
             grids + source_bytes <= room.bytes,
             "filter source exceeds the texture budget"
         );
+        #[cfg(test)]
+        let plan = crate::testing::cost::Part::Plan.start();
         let schedule = Schedule::new(
             size,
             graph,
@@ -189,6 +191,8 @@ impl Painter {
         )?;
         self.textures
             .fit_grids(room.bytes - source_bytes - schedule.bytes);
+        #[cfg(test)]
+        drop(plan);
         let buffer = |data| {
             self.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -200,6 +204,9 @@ impl Painter {
         let headers = buffer(bytemuck::cast_slice(&schedule.filters));
         let values = buffer(bytemuck::cast_slice(&schedule.values));
         let common = self.tools.workshop.shared(&headers, &values);
+        self.tools
+            .workshop
+            .want(schedule.draws.iter().map(|draw| draw.tool));
         let bindings = &self.tools.bindings;
         let view = source.create_view(&Default::default());
         let original = Finished {
@@ -233,7 +240,7 @@ impl Painter {
             };
             let tone = inputs.next().map(|i| &image(i).tone);
             let [w, h] = draw.size;
-            self.tools.workshop.want(draw.tool);
+
             for y in (0..h).step_by(draw.rows as usize) {
                 let mut pass = recorder.pass(draw.tool.name(), target, y == 0, None);
                 pass.set_pipeline(self.tools.workshop.pipeline(draw.tool));
@@ -253,6 +260,8 @@ impl Painter {
             }
         }
         recorder.hand_in();
+        #[cfg(test)]
+        crate::testing::cost::released(source_bytes);
         Ok(output)
     }
 }

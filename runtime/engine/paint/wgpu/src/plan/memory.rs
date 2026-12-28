@@ -23,6 +23,16 @@ pub(crate) struct Memory {
 const LOOKED: u64 = 400_000_000;
 
 impl Memory {
+    /// One pass on the picture itself. Its destination is already accounted
+    /// for, and the transient depth attachment leaves no color texture.
+    pub(crate) fn direct() -> Self {
+        Self {
+            done: vec![Vec::new()],
+            waits: vec![false],
+            bytes: 0,
+        }
+    }
+
     /// For textures that shouldn't take more than so many bytes. `drawn` are the
     /// ones that the draws of each stage read.
     pub(crate) fn new(layout: &Layout, drawn: &[Vec<usize>], room: u64) -> Self {

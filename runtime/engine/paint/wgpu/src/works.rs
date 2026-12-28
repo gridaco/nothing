@@ -406,13 +406,30 @@ impl Workshop {
 
     /// Make a tool ready. One that an author wrote is ready before anything is
     /// asked of it.
-    pub(crate) fn want(&mut self, tool: Tool) {
-        let Some((name, text)) = tool.module() else {
+    pub(crate) fn want(&mut self, tools: impl Iterator<Item = Tool>) {
+        let mut missing = Vec::new();
+        for tool in tools {
+            if !matches!(tool, Tool::Look(_))
+                && !self.tools.contains_key(&tool)
+                && !missing.contains(&tool)
+            {
+                missing.push(tool);
+            }
+        }
+        if missing.is_empty() {
             return;
-        };
-        self.tools.entry(tool).or_insert_with(|| {
-            let module = self.modules.entry(name);
-            let module = module.or_insert_with(|| own_shader(&self.device, name, text));
+        }
+        #[cfg(test)]
+        let _pipeline = crate::testing::cost::Part::Pipeline.start();
+        for tool in &missing {
+            let (name, text) = tool.module().unwrap();
+            self.modules
+                .entry(name)
+                .or_insert_with(|| own_shader(&self.device, name, text));
+        }
+        let made = crate::shader::compile(&missing, |tool| {
+            let (name, _) = tool.module().unwrap();
+            let module = &self.modules[name];
             let layout = &self.layouts[usize::from(tool.reads_two())];
             let format = if matches!(tool, Tool::Filter { precise: false, .. }) {
                 crate::average::PICTURE
@@ -421,6 +438,7 @@ impl Workshop {
             };
             writing(&self.device, layout, module, tool.name(), format)
         });
+        self.tools.extend(missing.into_iter().zip(made));
     }
 
     pub(crate) fn pipeline(&self, tool: Tool) -> &wgpu::RenderPipeline {

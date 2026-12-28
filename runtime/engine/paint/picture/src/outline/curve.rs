@@ -285,7 +285,22 @@ impl Curve {
         debug_assert!(steps >= 2);
         let left = steps / 2;
         let t = left as f64 / steps as f64;
-        [(self.part(0., t), left), (self.part(t, 1.), steps - left)]
+        // Both parts use the same interpolation triangle. Its first and
+        // last points at each level give their respective controls. Use
+        // the same polynomial sum as `part` for the shared vertex.
+        let last = self.count - 1;
+        let [mut a, mut b] = [*self; 2];
+        let mut points = self.points;
+        for level in 1..last {
+            for i in 0..=last - level {
+                points[i] = mix(points[i], points[i + 1], t);
+            }
+            a.points[level] = points[0];
+            b.points[last - level] = points[last - level];
+        }
+        a.points[last] = self.sum(t);
+        b.points[0] = a.points[last];
+        [(a, left), (b, steps - left)]
     }
 
     /// The least and the most of a sum on it: `a x + b y + c`.
@@ -402,6 +417,19 @@ mod tests {
             Curve::conic([3., 1.], [9., 4.], [2., 8.], 2.5),
             Curve::cubic([0., 0.], [9., 1.], [-3., 6.], [7., 7.]),
         ]
+    }
+
+    #[test]
+    fn splitting_at_a_vertex_keeps_both_parts_exact() {
+        for curve in curves() {
+            for n in [2, 3, 5, 64, 113, 16384] {
+                let [(a, i), (b, j)] = curve.split_steps(n);
+                let t = i as f64 / n as f64;
+                assert_eq!(i + j, n);
+                assert_eq!(a, curve.part(0., t));
+                assert_eq!(b, curve.part(t, 1.));
+            }
+        }
     }
 
     fn near(a: Point, b: Point, off: f64) -> bool {

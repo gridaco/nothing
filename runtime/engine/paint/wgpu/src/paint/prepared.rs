@@ -20,6 +20,11 @@ use std::ops::Range;
 /// What a window is painted from.
 pub(super) struct Prepared {
     pub(super) layout: Layout,
+    /// A complete picture in one window. A single turn can write it without
+    /// an intermediate sum.
+    pub(super) whole: bool,
+    /// One sheet, with no split pixels. Even the sheet itself can go.
+    pub(super) direct: bool,
     pub(super) memory: Memory,
     pub(super) lists: Lists,
     pub(super) draws: Vec<Call>,
@@ -54,6 +59,18 @@ impl Prepared {
             bytemuck::cast_slice(&self.stops),
             &self.data,
         ]
+    }
+
+    /// Move sampling by the same whole-pixel offset as the viewport.
+    /// References between images need no adjustment, since they move together.
+    pub(super) fn move_colors(&mut self, top: u32) -> bool {
+        if !self.coats.iter().all(|coat| coat.fits_row(top)) {
+            return false;
+        }
+        for coat in &mut self.coats {
+            coat.move_down(top);
+        }
+        true
     }
 
     /// About how many bytes the device gets, without the works and their
@@ -94,6 +111,8 @@ impl Painter {
         &Window { block, before }: &Window,
         (quality, studies): (Quality, u64),
     ) -> Result<Prepared, Unpainted<'p>> {
+        #[cfg(test)]
+        let _plan = crate::testing::cost::Part::Plan.start();
         let room = job.room.beside(studies);
         let nodes = Nodes::new(job.subject.clone(), block, &mut self.cuts);
         let plan = Plan::new(&nodes, block, (quality, room), &job.studies);
@@ -153,7 +172,17 @@ impl Painter {
         }
         let grids = self.textures.reserved_grids();
         let available = room.bytes.saturating_sub(grids);
-        let memory = Memory::new(&layout, &drawn, available);
+        let whole = job.is_new
+            && matches!(job.subject, super::Subject::Picture(_))
+            && block == job.subject.block();
+        let direct = whole
+            && matches!(&layout.stages[..], [Stage::Images(b)]
+            if splits[0].is_empty() && b.sheets.len() == 1 && b.runs.len() == 1);
+        let memory = if direct {
+            Memory::direct()
+        } else {
+            Memory::new(&layout, &drawn, available)
+        };
         let much = TooMuch::Bytes(memory.bytes);
         if memory.bytes > available && (saves.any() || !much.stays(before)) {
             return Err(full(much));
@@ -166,6 +195,8 @@ impl Painter {
         });
         let turns = turns.collect();
         let prepared = Prepared {
+            whole,
+            direct,
             works: layout.data(),
             data: data.bytes,
             layout,

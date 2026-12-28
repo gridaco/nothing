@@ -4,6 +4,8 @@ mod filter;
 mod jobs;
 mod painting;
 mod prepared;
+mod sheets;
+mod strip;
 
 use crate::{
     average::{Averager, PICTURE, Quality, TurnData},
@@ -31,6 +33,7 @@ use jobs::{Job, Unpainted, Window};
 use nothing_picture::{Picture, Pixels, Shader, Shared};
 use painting::Painting;
 use prepared::Prepared;
+use sheets::Geometry;
 use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
@@ -74,19 +77,16 @@ impl Tools {
     }
 
     /// Make ready what a window needs.
-    fn want(&mut self, layout: &Layout, draws: &[Call]) {
-        for draw in draws {
-            self.pipelines.want(draw.pipeline);
-        }
+    fn want(&mut self, layout: &Layout, draws: &[Call], single: bool) {
+        self.pipelines
+            .want(draws.iter().map(|call| call.pipeline), single);
         for call in layout.tones.calls.iter().flatten() {
             self.press.want(call.lay);
         }
-        for work in &layout.works.list {
-            self.workshop.want(work.tool);
-        }
-        if (layout.stages.iter()).any(|stage| matches!(stage, Stage::Album(_))) {
-            self.workshop.want(Tool::Halve);
-        }
+        let album = (layout.stages.iter()).any(|stage| matches!(stage, Stage::Album(_)));
+        let tools = layout.works.list.iter().map(|work| work.tool);
+        self.workshop
+            .want(tools.chain(album.then_some(Tool::Halve)));
     }
 
     /// What all draws of a turn share: the turn, the coats, and their stops.
@@ -245,6 +245,8 @@ impl Painter {
             width.max(height) <= self.device.limits().max_texture_dimension_2d,
             "a picture of {width} x {height} pixels exceeds the device's texture limit"
         );
+        #[cfg(test)]
+        crate::testing::cost::target(u64::from(width) * u64::from(height) * 4);
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("picture"),
             size: wgpu::Extent3d {
@@ -279,13 +281,33 @@ impl Painter {
         if !self.textures.grids.is_empty() {
             self.supply(quality, to.name, job.room.beside(studies))?;
         }
+        self.record(job, window, studies, to, prepared);
+        Ok(())
+    }
+
+    fn record(
+        &mut self,
+        job: &mut Job<'_>,
+        window: Window,
+        studies: u64,
+        to: &Destination<'_>,
+        prepared: Prepared,
+    ) {
         let Prepared { layout, draws, .. } = &prepared;
         // If this isn't all that is painted of the picture, whatever was painted
         // before goes first.
         if studies > 0 || window.block != job.all {
             self.pool.wait(&[]);
+        } else if prepared.direct {
+            // The sources may just have left their working surfaces here.
+            // On a smaller budget let them go before evicting a needed grid.
+            let kept = self.pool.bytes();
+            if kept + self.textures.reserved_grids() > job.room.bytes {
+                self.pool.wait(&[]);
+            }
+            self.textures
+                .fit_grids(job.room.bytes.saturating_sub(self.pool.bytes()));
         }
-        self.tools.want(layout, draws);
         let mut recorder = Recorder::new(&self.device, &self.queue, to.name);
         (self.textures).finish(&self.tools.bindings, &mut recorder, &mut self.carrier);
         let (onto, corner) = match &job.subject {
@@ -298,7 +320,10 @@ impl Painter {
                 (Some(texture), study.block.min.map(|at| -at))
             }
         };
-        let [works, numbers, coats, stops, turns] = prepared.data();
+        let part = window.block.moved(corner);
+        let onto = onto.as_ref().map_or(&to.view, |texture| &texture.view);
+        self.tools.want(layout, draws, prepared.direct);
+        let [works, numbers, ..] = prepared.data();
         let does_works =
             (layout.stages.iter()).any(|stage| matches!(stage, Stage::Works(_) | Stage::Album(_)));
         let works = does_works.then(|| {
@@ -314,21 +339,17 @@ impl Painter {
         });
         let watched = self.tools.workshop.looks.watch(&layout.works.list);
         let mut load = self.carrier.load(prepared.bytes());
-        let turn = [turns, coats, stops].map(|data| load.add(something(data)));
-        let (lists, most) = (&prepared.lists, job.room.corners);
-        let triangles = Triangles::new(&mut load, &lists.corners, &lists.triangles, most);
-        let lines = Portions::new(&mut load, &lists.lines, most);
-        let marks = &lists.marks;
+        let most = job.room.corners;
+        let geometry = Geometry::new(&prepared, &self.tools, &self.device, &mut load, most);
+        let marks = &prepared.lists.marks;
         let strips = Triangles::new(&mut load, &marks.corners, &marks.triangles, most);
         let copies = Portions::new(&mut load, &marks.copies, most);
         load.send(&mut recorder);
         let painting = Painting {
             prepared: &prepared,
-            triangles,
-            lines,
+            geometry,
             strips,
             copies,
-            turn: self.tools.turn(&self.device, turn),
             works,
             watched: watched.as_ref(),
             tools: &self.tools,
@@ -337,11 +358,10 @@ impl Painter {
             pool: &mut self.pool,
         };
 
-        let painted = painting.record(&mut recorder);
-        let part = window.block.moved(corner);
-        let onto = onto.as_ref().map_or(&to.view, |texture| &texture.view);
-        let averager = &self.tools.averager;
-        averager.settle(&mut recorder, &painted, onto, &part, job.is_new);
+        if let Some(painted) = painting.record(&mut recorder, prepared.whole.then_some(onto)) {
+            let averager = &self.tools.averager;
+            averager.settle(&mut recorder, &painted, onto, &part, job.is_new);
+        }
         let answer = watched.map(|watched| watched.ask(&mut recorder));
         let answer = answer.map(|answer| (to.name.to_owned(), answer));
         self.answers.extend(answer);
@@ -349,7 +369,6 @@ impl Painter {
         self.pool.rest();
         self.carrier.rest();
         self.lists = prepared.lists.again();
-        Ok(())
     }
 }
 

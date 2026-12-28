@@ -2,12 +2,15 @@
 //! the parts of each grid it reaches in blocks of 8 × 8. Keep whole steps
 //! in bytes and retain the exact sums between the axes of a pass.
 use super::{Input, Shade};
-use std::collections::{HashMap, hash_map::Entry};
+use std::collections::HashMap;
 
 type Key = (usize, Input, [i32; 2]);
 
 pub(super) struct Cache {
-    blocks: HashMap<Key, Block>,
+    index: HashMap<Key, usize>,
+    blocks: Vec<Block>,
+    /// Neighboring taps revisit the same few blocks in successive layers.
+    recent: [Option<(Key, usize)>; 16],
     remaining: Option<usize>,
 }
 
@@ -40,10 +43,18 @@ fn address((picture, step, [x, y]): Key) -> (Key, usize) {
     ((picture, step, origin([x, y])), slot)
 }
 
+// Different strides across, down and between steps separate nearby
+// blocks. Only a match of the complete key can satisfy a lookup.
+fn recent((_, input, [x, y]): Key) -> usize {
+    ((x / SIDE + 3 * (y / SIDE)) as usize).wrapping_add(5 * input.index()) & 15
+}
+
 impl Cache {
     pub(super) fn new(bytes: usize) -> Self {
         Self {
-            blocks: HashMap::new(),
+            index: HashMap::new(),
+            blocks: Vec::new(),
+            recent: [None; 16],
             remaining: Some(bytes),
         }
     }
@@ -52,9 +63,22 @@ impl Cache {
         self.remaining.is_none()
     }
 
-    pub(super) fn get(&self, key: Key) -> Option<Shade> {
+    fn entry(&mut self, key: Key) -> Option<usize> {
+        let slot = &mut self.recent[recent(key)];
+        if let Some((stored, index)) = *slot
+            && stored == key
+        {
+            return Some(index);
+        }
+        let index = *self.index.get(&key)?;
+        *slot = Some((key, index));
+        Some(index)
+    }
+
+    pub(super) fn get(&mut self, key: Key) -> Option<Shade> {
         let (key, slot) = address(key);
-        let block = self.blocks.get(&key)?;
+        let index = self.entry(key)?;
+        let block = &self.blocks[index];
         if block.ready & (1 << slot) == 0 {
             return None;
         }
@@ -65,15 +89,20 @@ impl Cache {
         })
     }
 
+    pub(super) fn solid(&mut self, key: Key) -> bool {
+        self.entry(address(key).0)
+            .is_some_and(|i| matches!(self.blocks[i].values, Values::Solid(_)))
+    }
+
     pub(super) fn fresh(&self, key: Key) -> bool {
-        !self.blocks.contains_key(&address(key).0)
+        !self.index.contains_key(&address(key).0)
     }
 
     pub(super) fn insert(&mut self, key: Key, color: Shade, store: Store) {
         let (key, slot) = address(key);
-        let block = match self.blocks.entry(key) {
-            Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => {
+        let number = match self.entry(key) {
+            Some(index) => index,
+            None => {
                 let payload = match store {
                     Store::Solid => 0,
                     Store::Pixel => size_of::<[[u8; 4]; 64]>(),
@@ -90,9 +119,14 @@ impl Cache {
                     Store::Pixel => Values::Bytes(Box::new([[0; 4]; 64])),
                     Store::Fraction => Values::Sums(Box::new([[0.; 4]; 64])),
                 };
-                entry.insert(Block { ready: 0, values })
+                let index = self.blocks.len();
+                self.blocks.push(Block { ready: 0, values });
+                self.index.insert(key, index);
+                self.recent[recent(key)] = Some((key, index));
+                index
             }
         };
+        let block = &mut self.blocks[number];
         let bytes = || color.map(|v| (v * 255.).round() as u8);
         match &mut block.values {
             Values::Solid(value) => {
@@ -109,6 +143,27 @@ impl Cache {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn collisions_never_reuse_another_picture_or_block() {
+        let mut cache = Cache::new(4096);
+        let keys = [
+            (1, Input::SOURCE, [0, 0]),
+            (2, Input::SOURCE, [0, 0]),
+            (1, Input::SOURCE, [16 * SIDE, 0]),
+        ];
+        let colors = [[1.; 4], [0.; 4], [0., 1., 0., 1.]];
+        for (key, color) in keys.into_iter().zip(colors) {
+            assert_eq!(recent(key), recent(keys[0]));
+            assert!(cache.fresh(key));
+            assert_eq!(cache.get(key), None);
+            cache.insert(key, color, Store::Solid);
+        }
+        for (key, color) in keys.into_iter().zip(colors) {
+            assert!(cache.solid(key));
+            assert_eq!(cache.get(key), Some(color));
+        }
+    }
 
     #[test]
     fn negative_cells_and_partial_sums_stay_separate_until_the_budget_is_spent() {

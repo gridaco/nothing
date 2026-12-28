@@ -43,7 +43,7 @@ fn premultiplied(raster: Raster) -> Result<Pixels> {
 #[derive(Default)]
 struct VectorCache {
     document: Option<([f32; 2], Document)>,
-    texture: Option<ImageSource>,
+    texture: Option<(Fit, ImageSource)>,
     covers: Vec<(Fit, ImageSource)>,
 }
 
@@ -68,29 +68,49 @@ impl VectorCache {
     }
 
     fn texture(&mut self, svg: &Svg) -> Result<ImageSource> {
-        if let Some(source) = &self.texture {
+        if let Some((_, source)) = &self.texture {
             return Ok(source.clone());
         }
         let fit = svg.texture_fit(svg.texture_size()?)?;
-        let source = self.compile(svg, fit)?;
-        self.texture = Some(source.clone());
+        // A cover can be requested before a mesh. Promote an identical
+        // grid to the fixed slot so a later zoom cannot evict it.
+        let source = self.take_or_compile(svg, fit)?;
+        self.texture = Some((fit, source.clone()));
         Ok(source)
     }
 
-    fn cover(&mut self, svg: &Svg, fit: Fit) -> Result<ImageSource> {
-        if let Some(index) = self.covers.iter().position(|(saved, _)| *saved == fit) {
-            let entry = self.covers.remove(index);
-            let result = entry.1.clone();
-            self.covers.push(entry);
-            return Ok(result);
+    fn take_or_compile(&mut self, svg: &Svg, fit: Fit) -> Result<ImageSource> {
+        let found = self
+            .covers
+            .iter()
+            .position(|(saved, _)| same_grid(svg, *saved, fit));
+        match found {
+            Some(i) => Ok(self.covers.remove(i).1),
+            None => self.compile(svg, fit),
         }
-        let source = self.compile(svg, fit)?;
+    }
+
+    fn cover(&mut self, svg: &Svg, fit: Fit) -> Result<ImageSource> {
+        if let Some((saved, source)) = &self.texture
+            && same_grid(svg, *saved, fit)
+        {
+            return Ok(source.clone());
+        }
+        let source = self.take_or_compile(svg, fit)?;
         if self.covers.len() == 4 {
             self.covers.remove(0);
         }
         self.covers.push((fit, source.clone()));
         Ok(source)
     }
+}
+
+// The viewport enters the resolved tree only for responsive documents.
+// Equal rounded sizes alone say nothing about the crop.
+fn same_grid(svg: &Svg, a: Fit, b: Fit) -> bool {
+    a.size == b.size
+        && a.transform == b.transform
+        && (a.bounds == b.bounds || svg.intrinsic().is_some())
 }
 
 impl StillImage {
@@ -361,6 +381,42 @@ mod tests {
         // lock, and other tests do so at the same time.
         let _sources = SOURCES.lock().unwrap();
         assert!(owner.upgrade().is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_mesh_and_a_cover_share_identical_sampling_grids_in_either_order() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("tile.svg");
+        fs::write(
+            &path,
+            r#"<svg width="4" height="2"><rect width="3" height="2"/></svg>"#,
+        )?;
+        let grid = |source| match source {
+            ImageSource::Artwork(art) => art,
+            _ => panic!("expected a grid"),
+        };
+        for mesh_first in [true, false] {
+            let image = StillImage::open(&path)?;
+            let cover = |size, density| -> Result<_> {
+                Ok(grid(image.cover(&Bounds::of(size), density)?.0))
+            };
+            let first = if mesh_first {
+                grid(image.texture()?)
+            } else {
+                cover([4., 2.], 1.)?
+            };
+            let mesh = grid(image.texture()?);
+            assert!(Arc::ptr_eq(first.arc(), mesh.arc()));
+            for density in 2..10 {
+                cover([4., 2.], density as f64)?;
+            }
+            assert!(Arc::ptr_eq(mesh.arc(), cover([4., 2.], 1.)?.arc()));
+            assert!(Arc::ptr_eq(mesh.arc(), cover([8., 4.], 0.5)?.arc()));
+            let crop = cover([3.8, 2.], 1.)?;
+            assert_eq!(crop.picture.size, mesh.picture.size);
+            assert!(!Arc::ptr_eq(mesh.arc(), crop.arc()));
+        }
         Ok(())
     }
 
