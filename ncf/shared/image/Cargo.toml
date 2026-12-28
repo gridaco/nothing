@@ -8,11 +8,13 @@ description = "NCF still-image resources shared by image paints and painted mesh
 
 [features]
 default = ["decode"]
+# Keep the CPU renderer for the standalone preview and existing callers.
+decode = ["read", "dep:resvg"]
 # The document readers can check authored references without any codecs.
-decode = [
+read = [
     "dep:anyhow", "dep:base64", "dep:data-url", "dep:gif", "dep:image",
-    "dep:image-webp", "dep:moxcms", "dep:png", "dep:resvg", "dep:roxmltree",
-    "dep:svgtypes", "dep:zune-core", "dep:zune-jpeg",
+    "dep:image-webp", "dep:moxcms", "dep:png", "dep:roxmltree", "dep:svgtypes",
+    "dep:usvg", "dep:zune-core", "dep:zune-jpeg",
 ]
 
 [dependencies]
@@ -27,8 +29,13 @@ png = { version = "0.18", optional = true }
 resvg = { workspace = true, optional = true }
 roxmltree = { version = "0.21.3", optional = true }
 svgtypes = { version = "0.16", optional = true }
+usvg = { workspace = true, optional = true }
 zune-core = { version = "0.5", optional = true }
 zune-jpeg = { version = "0.5.15", optional = true }
 
 [dev-dependencies]
 image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
+
+[[example]]
+name = "svg_reference"
+required-features = ["decode"]

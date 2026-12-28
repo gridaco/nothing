@@ -585,6 +585,7 @@ dependencies = [
  "resvg",
  "roxmltree",
  "svgtypes",
+ "usvg",
  "zune-core",
  "zune-jpeg",
 ]

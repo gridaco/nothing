@@ -1,15 +1,38 @@
 //! A linked SVG is a self-contained image document. Resolve its viewport
 //! separately from the caller's cover fit or texture coordinate mapping.
-use crate::{Format, Raster, check_size, decode_raster};
+#[cfg(feature = "decode")]
+use crate::Raster;
+use crate::{Format, check_size, decode_raster};
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use data_url::DataUrl;
-use resvg::{tiny_skia, usvg};
+#[cfg(feature = "decode")]
+use resvg::tiny_skia;
 use roxmltree::{Document, Node, ParsingOptions};
 use std::{borrow::Cow, ops::Range};
 use svgtypes::{Length, LengthUnit};
 
 const SVG_NS: &str = "http://www.w3.org/2000/svg";
+
+/// A logical viewport and the grid on which to sample it. The tree already
+/// includes the document's own viewBox transform.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fit {
+    pub bounds: [f32; 2],
+    pub size: [u32; 2],
+    pub transform: usvg::Transform,
+}
+
+impl Fit {
+    fn new(bounds: [f32; 2], size: [u32; 2], transform: usvg::Transform) -> Result<Self> {
+        ensure!(transform.is_valid(), "invalid SVG sampling transform");
+        Ok(Self {
+            bounds,
+            size,
+            transform,
+        })
+    }
+}
 
 /// A fixed-size document can keep its vector tree between renders. Without
 /// intrinsic proportions, percentages must be resolved at each paint size.
@@ -79,7 +102,7 @@ impl Svg {
     /// Centered cover for an image paint. Map the returned pixels to the
     /// exact logical bounds with no further aspect correction. The root SVG
     /// viewBox and its own aspect settings are already part of the vector tree.
-    pub fn cover(&self, bounds: [f32; 2], density: f32) -> Result<Raster> {
+    pub fn cover_fit(&self, bounds: [f32; 2], density: f32) -> Result<Fit> {
         let size = Self::sample_size(bounds, density)?;
         let [w, h] = bounds.map(f64::from);
         let [px, py] = size.map(f64::from);
@@ -90,7 +113,7 @@ impl Svg {
             // grid. Rounding the fitted extent first would change the crop.
             let (iw, ih) = (f64::from(iw), f64::from(ih));
             let fit = (w / iw).max(h / ih);
-            tiny_skia::Transform::from_row(
+            usvg::Transform::from_row(
                 (fit * sx) as f32,
                 0.,
                 0.,
@@ -99,43 +122,55 @@ impl Svg {
                 ((h - ih * fit) * sy * 0.5) as f32,
             )
         } else {
-            tiny_skia::Transform::from_scale(sx as f32, sy as f32)
+            usvg::Transform::from_scale(sx as f32, sy as f32)
         };
-        self.draw(bounds, size, transform)
+        Fit::new(bounds, size, transform)
     }
 
     /// Sample the entire source for a mesh texture. Mesh grids do not crop.
-    pub fn rasterize(&self, viewport: [u32; 2]) -> Result<Raster> {
+    pub fn texture_fit(&self, viewport: [u32; 2]) -> Result<Fit> {
         check_size(viewport)?;
         let [w, h] = viewport.map(|n| n as f32);
         let [iw, ih] = self.intrinsic().unwrap_or([w, h]);
-        self.draw(
+        Fit::new(
             [w, h],
             viewport,
-            tiny_skia::Transform::from_scale(w / iw, h / ih),
+            usvg::Transform::from_scale(w / iw, h / ih),
         )
     }
 
-    fn draw(
-        &self,
-        bounds: [f32; 2],
-        viewport: [u32; 2],
-        transform: tiny_skia::Transform,
-    ) -> Result<Raster> {
-        ensure!(transform.is_valid(), "invalid SVG sampling transform");
-        let [width, height] = viewport;
-        let responsive;
-        let tree = match &self.view {
-            View::Fixed(tree) => tree.as_ref(),
+    /// Resolve percentages at logical size. A device scale change alone
+    /// never requires another parse, even for a responsive document.
+    pub fn tree(&self, bounds: [f32; 2]) -> Result<Cow<'_, usvg::Tree>> {
+        valid_bounds(bounds)?;
+        match &self.view {
+            View::Fixed(tree) => Ok(Cow::Borrowed(tree.as_ref())),
             View::Responsive(_) => {
                 // usvg otherwise auto-sizes to artwork bounds and loses margins.
                 let xml = self.fitted_source(bounds)?;
-                responsive = build_tree(std::str::from_utf8(&xml)?)?;
-                &responsive
+                Ok(Cow::Owned(build_tree(std::str::from_utf8(&xml)?)?))
             }
-        };
+        }
+    }
+}
+
+#[cfg(feature = "decode")]
+impl Svg {
+    /// Rasterize a centered cover for the CPU preview.
+    pub fn cover(&self, bounds: [f32; 2], density: f32) -> Result<Raster> {
+        self.draw(self.cover_fit(bounds, density)?)
+    }
+
+    /// Rasterize the entire source for a mesh texture.
+    pub fn rasterize(&self, viewport: [u32; 2]) -> Result<Raster> {
+        self.draw(self.texture_fit(viewport)?)
+    }
+
+    fn draw(&self, fit: Fit) -> Result<Raster> {
+        let [width, height] = fit.size;
+        let tree = self.tree(fit.bounds)?;
         let mut surface = tiny_skia::Pixmap::new(width, height).context("invalid SVG viewport")?;
-        resvg::render(tree, transform, &mut surface.as_mut());
+        resvg::render(&tree, fit.transform, &mut surface.as_mut());
         let mut rgba = surface.take();
         // All still-image consumers receive straight channels. Undo tiny-skia
         // premultiplication in place without an additional surface allocation.
@@ -148,7 +183,7 @@ impl Svg {
             }
         }
         Ok(Raster {
-            size: viewport,
+            size: fit.size,
             rgba,
         })
     }
@@ -436,11 +471,38 @@ pub fn parse(bytes: &[u8]) -> Result<Svg> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn fitting_preserves_the_logical_viewport_and_borrows_fixed_trees() {
+        let fixed = parse(br#"<svg width="20" height="10"/>"#).unwrap();
+        let cover = fixed.cover_fit([5.5, 10.], 1.).unwrap();
+        assert_eq!(cover.size, [6, 10]);
+        assert_eq!(
+            cover.transform,
+            usvg::Transform::from_row(12. / 11., 0., 0., 1., -87. / 11., 0.)
+        );
+        let full = fixed.texture_fit([40, 10]).unwrap();
+        assert_eq!(full.transform, usvg::Transform::from_scale(2., 1.));
+        let first = fixed.tree(cover.bounds).unwrap();
+        let second = fixed.tree(full.bounds).unwrap();
+        assert!(std::ptr::eq(&*first, &*second));
+        assert!(fixed.texture_fit([0, 10]).is_err());
+
+        let responsive = parse(br#"<svg><rect width="50%" height="100%"/></svg>"#).unwrap();
+        let fit = responsive.cover_fit([5.25, 4.], 2.).unwrap();
+        let tree = responsive.tree(fit.bounds).unwrap();
+        assert_eq!(tree.size().width(), 5.25);
+        assert_eq!(tree.root().bounding_box().unwrap().width(), 2.625);
+        assert_eq!(fit.size, [11, 8]);
+        assert_eq!(fit.transform.sx, 11. / 5.25);
+    }
+
+    #[cfg(feature = "decode")]
     fn pixel(raster: &Raster, x: usize, y: usize) -> &[u8] {
         let start = (y * raster.size[0] as usize + x) * 4;
         &raster.rgba[start..start + 4]
     }
 
+    #[cfg(feature = "decode")]
     #[test]
     fn viewbox_origin_fragments_styles_and_alpha_survive_resampling() {
         fn can_share<T: Send + Sync>() {}
@@ -462,6 +524,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decode")]
     #[test]
     fn displacement_uses_the_signed_scale_once() {
         // The red map reads the stripe at x + scale / 2. Its left edge
@@ -491,6 +554,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decode")]
     #[test]
     fn radial_gradient_starts_at_the_inner_circle_and_interpolates_in_light() {
         let svg = parse(
@@ -513,6 +577,7 @@ mod tests {
         assert_eq!(pixel(&image, 16, 8), [255; 4]);
     }
 
+    #[cfg(feature = "decode")]
     #[test]
     fn cover_samples_only_the_visible_center_at_device_density() {
         // The full cover would be 640,000 pixels wide. Only the middle
@@ -566,6 +631,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decode")]
     #[test]
     fn absolute_dimensions_establish_the_inner_svg_viewport() {
         let svg = parse(
@@ -591,6 +657,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "decode")]
     #[test]
     fn no_aspect_ratio_uses_paint_bounds_including_empty_margins() {
         let svg = parse(
@@ -623,6 +690,7 @@ mod tests {
         assert!(svg.rasterize([0, 1]).is_err());
     }
 
+    #[cfg(feature = "decode")]
     #[test]
     fn embedded_gif_uses_the_logical_canvas_and_rejects_animation() {
         let encode = |count| {

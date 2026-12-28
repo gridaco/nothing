@@ -3,19 +3,19 @@
 mod format;
 pub use format::{Format, reference};
 
-#[cfg(feature = "decode")]
+#[cfg(feature = "read")]
 mod color;
-#[cfg(feature = "decode")]
+#[cfg(feature = "read")]
 mod decode;
-#[cfg(feature = "decode")]
+#[cfg(feature = "read")]
 pub mod gif;
-#[cfg(feature = "decode")]
+#[cfg(feature = "read")]
 mod jpeg;
-#[cfg(feature = "decode")]
+#[cfg(feature = "read")]
 pub mod png;
-#[cfg(feature = "decode")]
+#[cfg(feature = "read")]
 pub mod svg;
-#[cfg(feature = "decode")]
+#[cfg(feature = "read")]
 pub mod webp;
-#[cfg(feature = "decode")]
+#[cfg(feature = "read")]
 pub use decode::*;
