@@ -168,6 +168,8 @@ impl Pool {
     pub(crate) fn depth(&mut self, kind: Kind, size: [u32; 2]) -> Arc<wgpu::TextureView> {
         let wanted = Wanted::new(kind, size);
         self.depths.free(&wanted).unwrap_or_else(|| {
+            #[cfg(test)]
+            crate::testing::cost::depth();
             let depth = view(&wanted.texture(&self.device, ONCE));
             self.depths.add(wanted, depth)
         })
@@ -191,10 +193,13 @@ impl Pool {
         self.stills.keep(&mut next);
         self.depths.keep(&mut next);
         // If it is lost, whoever wants the picture finds out.
+        #[cfg(test)]
+        let _wait = crate::testing::cost::Part::Wait.start();
         let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
         #[cfg(test)]
         {
             self.load.now = self.bytes();
+            crate::testing::cost::pool(self.load.now, 0);
         }
     }
 
@@ -210,6 +215,7 @@ impl Pool {
         }
         #[cfg(test)]
         {
+            crate::testing::cost::pool(self.bytes(), bytes);
             self.load.now += bytes;
             self.load.all += bytes;
             self.load.most = self.load.most.max(self.load.now);

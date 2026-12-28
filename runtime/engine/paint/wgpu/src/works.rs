@@ -411,6 +411,8 @@ impl Workshop {
             return;
         };
         self.tools.entry(tool).or_insert_with(|| {
+            #[cfg(test)]
+            let _pipeline = crate::testing::cost::Part::Pipeline.start();
             let module = self.modules.entry(name);
             let module = module.or_insert_with(|| own_shader(&self.device, name, text));
             let layout = &self.layouts[usize::from(tool.reads_two())];

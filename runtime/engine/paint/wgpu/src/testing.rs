@@ -1,4 +1,5 @@
 //! The device that all tests share, and others for a single one.
+pub(crate) mod cost;
 use std::sync::OnceLock;
 
 pub(crate) fn device() -> &'static (wgpu::Device, wgpu::Queue) {

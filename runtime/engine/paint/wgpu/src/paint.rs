@@ -245,6 +245,8 @@ impl Painter {
             width.max(height) <= self.device.limits().max_texture_dimension_2d,
             "a picture of {width} x {height} pixels exceeds the device's texture limit"
         );
+        #[cfg(test)]
+        crate::testing::cost::target(u64::from(width) * u64::from(height) * 4);
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("picture"),
             size: wgpu::Extent3d {

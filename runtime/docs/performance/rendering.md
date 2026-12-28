@@ -55,6 +55,54 @@ Leave Mesa's `LP_NATIVE_VECTOR_WIDTH` unset. If it asks for another width than
 the processor gets by itself, threads that compile and paint at the same time
 write over each other's memory, and that ends the program now and then.
 
+## Many sampled pictures
+
+The [artwork probe](../../engine/paint/wgpu/src/paint/tests/cost.rs) constructs
+pictures in memory. It uses no scene reader, files or fonts. Run one case per
+fresh process, from `runtime/`, with access to the same GPU.
+
+```sh
+cargo test --locked --release -p nothing-paint-wgpu --lib --no-run
+for case in one shared many large mixed changes
+do
+  ARTWORK_CASE=$case cargo test --locked --release -p nothing-paint-wgpu --lib -- \
+    --ignored --exact paint::tests::cost::sampled_pictures --nocapture
+done
+```
+
+All cases paint 1056 × 576. Compare one 96 × 72 source, 88 placements
+of one source, 88 distinct sources and one grid of their combined area.
+`mixed` adds repeated tiles, branching filters and a mesh sampling the
+same picture as a fill. The first frame uses a fresh painter. The next
+24 translate the placements. Set `ARTWORK_WARM=0` for first use alone.
+`changes` instead replaces one source, undoes the edit, alternates grid
+sizes, reduces texture room to 6 MiB and returns to the larger grids.
+
+- `paint_us` starts after picture construction and ends when painting
+  completes on the device. It includes planning, lazy pipeline creation,
+  recording and other CPU work, submission, internal waits and the final
+  wait. The last two can overlap GPU work. `read_us` measures a separate
+  full RGBA copy to the host. Add both for delivery. Painter construction
+  is printed separately.
+- Compare distinct grids with their first hits and misses per frame.
+  Allocation counts separate exact targets, pooled color textures and
+  transient depths. Peak and retained bytes count live color textures by
+  format, including idle pool and cache entries. Only peak includes the
+  returned frame. These exclude driver overhead, pending GPU releases,
+  transient depth and buffers. For peak process RSS, time the **test
+  executable** printed by `--no-run` directly, e.g. with `/usr/bin/time
+  -l` on macOS and the same arguments after `--`.
+- In a separate run, set `ARTWORK_TIMESTAMPS=1` to request device
+  timestamps. `gpu_us` is the union of measured pass intervals, excluding
+  transfers and gaps. Compare `timed` with `passes`. Some devices omit
+  clears. A dash means no usable timestamps. Submission and wait counts
+  exclude the final poll, readback and the timestamp probe itself.
+- Repeat with `ARTWORK_QUALITY=draft`. For exact comparisons set
+  `ARTWORK_RAW` to a different existing directory per run. Compare each
+  file byte for byte, including returns after edit and eviction. Keep
+  file output separate from timing. Follow the [comparison
+  procedure](../../../performance/README.md#compare-a-series) for paired runs.
+
 ## Blur and a moving focus band
 
 Compare the sharp source, full blur, and moving focus band at matching

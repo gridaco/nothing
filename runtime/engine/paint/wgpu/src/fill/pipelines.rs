@@ -154,6 +154,8 @@ impl Pipelines {
     /// Make a pipeline ready.
     pub(crate) fn want(&mut self, which: Pipeline) {
         if !self.made.contains_key(&which) {
+            #[cfg(test)]
+            let _pipeline = crate::testing::cost::Part::Pipeline.start();
             let pipeline = self.make(which);
             self.made.insert(which, pipeline);
         }

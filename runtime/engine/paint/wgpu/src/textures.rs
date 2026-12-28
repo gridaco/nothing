@@ -126,7 +126,10 @@ impl Textures {
         let address = Arc::as_ptr(art.arc()).addr();
         let format = Format::Color(Alpha::Premultiplied);
         let key = (address, art.picture.size, format, self.passes);
-        self.slot(key, Owner::Grid(Arc::downgrade(art.arc())))
+        let slot = self.slot(key, Owner::Grid(Arc::downgrade(art.arc())));
+        #[cfg(test)]
+        crate::testing::cost::grid(slot.0, slot.1);
+        slot
     }
 
     fn slot(&mut self, key: Key, owner: Owner) -> (usize, bool) {
@@ -259,6 +262,10 @@ impl Textures {
     fn let_go(&mut self, mut goes: impl FnMut(&Kept) -> bool) {
         for kept in &mut self.kept {
             if let Some(gone) = kept.take_if(|kept| goes(kept)) {
+                #[cfg(test)]
+                if gone.is_grid() && gone.group.is_some() {
+                    crate::testing::cost::released(gone.bytes());
+                }
                 self.known.remove(&gone.key);
             }
         }

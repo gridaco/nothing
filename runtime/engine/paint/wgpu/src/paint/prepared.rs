@@ -94,6 +94,8 @@ impl Painter {
         &Window { block, before }: &Window,
         (quality, studies): (Quality, u64),
     ) -> Result<Prepared, Unpainted<'p>> {
+        #[cfg(test)]
+        let _plan = crate::testing::cost::Part::Plan.start();
         let room = job.room.beside(studies);
         let nodes = Nodes::new(job.subject.clone(), block, &mut self.cuts);
         let plan = Plan::new(&nodes, block, (quality, room), &job.studies);

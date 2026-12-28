@@ -3,6 +3,7 @@
 mod artwork;
 mod bent;
 mod camera;
+mod cost;
 mod crisp;
 mod crowded;
 mod deep;

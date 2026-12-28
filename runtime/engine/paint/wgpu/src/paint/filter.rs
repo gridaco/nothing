@@ -180,6 +180,8 @@ impl Painter {
             grids + source_bytes <= room.bytes,
             "filter source exceeds the texture budget"
         );
+        #[cfg(test)]
+        let plan = crate::testing::cost::Part::Plan.start();
         let schedule = Schedule::new(
             size,
             graph,
@@ -189,6 +191,8 @@ impl Painter {
         )?;
         self.textures
             .fit_grids(room.bytes - source_bytes - schedule.bytes);
+        #[cfg(test)]
+        drop(plan);
         let buffer = |data| {
             self.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -253,6 +257,8 @@ impl Painter {
             }
         }
         recorder.hand_in();
+        #[cfg(test)]
+        crate::testing::cost::released(source_bytes);
         Ok(output)
     }
 }
