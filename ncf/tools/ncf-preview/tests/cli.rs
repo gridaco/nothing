@@ -742,7 +742,9 @@ fn rectangle_writes_standalone_svg() {
 }
 
 fn rasterized(svg: &str) -> resvg::tiny_skia::Pixmap {
-    let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default()).unwrap();
+    use resvg::usvg;
+    let tree =
+        usvg::Tree::from_str(svg, &usvg::Options::default(), &usvg::Resolvers::default()).unwrap();
     let size = tree.size().to_int_size();
     let mut picture = resvg::tiny_skia::Pixmap::new(size.width(), size.height()).unwrap();
     resvg::render(

@@ -163,18 +163,21 @@ fn valid_bounds(bounds: [f32; 2]) -> Result<()> {
 }
 
 fn build_tree(xml: &str) -> Result<usvg::Tree> {
-    let options = usvg::Options {
+    let resolvers = usvg::Resolvers {
         // The library's default resolver opens local files. Permit only the
         // normalized PNGs inserted by embedded_image(), even in filters.
-        image_href_resolver: usvg::ImageHrefResolver {
-            resolve_string: Box::new(|_, _| None),
-            resolve_data: Box::new(|mime, bytes, _| {
+        image_href: usvg::ImageHrefResolver {
+            resolve_string: Box::new(|_, _, _| None),
+            resolve_data: Box::new(|mime, bytes, _, _| {
                 (mime == "image/png").then_some(usvg::ImageKind::PNG(bytes))
             }),
         },
-        ..Default::default()
     };
-    Ok(usvg::Tree::from_str(xml, &options)?)
+    Ok(usvg::Tree::from_str(
+        xml,
+        &usvg::Options::default(),
+        &resolvers,
+    )?)
 }
 
 fn absolute_dimension(root: Node, name: &str) -> Result<Option<f32>> {
@@ -457,6 +460,57 @@ mod tests {
             assert_eq!(pixel(&raster, center, center), [0, 255, 0, 128]);
             assert_eq!(pixel(&raster, 0, 0), [0; 4]);
         }
+    }
+
+    #[test]
+    fn displacement_uses_the_signed_scale_once() {
+        // The red map reads the stripe at x + scale / 2. Its left edge
+        // therefore moves in the opposite direction by half the scale.
+        for (scale, left) in [(0, 6), (4, 4), (-4, 8)] {
+            let xml = format!(
+                r#"<svg width="16" height="8">
+                    <filter id="shift" filterUnits="userSpaceOnUse"
+                            x="0" y="0" width="16" height="8">
+                        <feFlood flood-color="red" result="map"/>
+                        <feDisplacementMap in="SourceGraphic" in2="map" scale="{scale}"
+                            xChannelSelector="R" yChannelSelector="G"/>
+                    </filter>
+                    <rect x="6" width="4" height="8" filter="url(#shift)"/>
+                </svg>"#
+            );
+            let svg = parse(xml.as_bytes()).unwrap();
+            let image = svg.rasterize([16, 8]).unwrap();
+            for x in 0..16 {
+                let alpha = if (left..left + 4).contains(&x) {
+                    255
+                } else {
+                    0
+                };
+                assert_eq!(pixel(&image, x, 4)[3], alpha, "scale {scale}, x {x}");
+            }
+        }
+    }
+
+    #[test]
+    fn radial_gradient_starts_at_the_inner_circle_and_interpolates_in_light() {
+        let svg = parse(
+            br#"<svg width="17" height="17">
+                <radialGradient id="ramp" gradientUnits="userSpaceOnUse"
+                        cx="8.5" cy="8.5" fr="4" r="8" color-interpolation="linearRGB">
+                    <stop offset="0" stop-color="black"/>
+                    <stop offset="1" stop-color="white"/>
+                </radialGradient>
+                <rect width="17" height="17" fill="url(#ramp)"/>
+            </svg>"#,
+        )
+        .unwrap();
+        let image = svg.cover([17., 17.], 1.).unwrap();
+        assert_eq!(pixel(&image, 10, 8), [0, 0, 0, 255]);
+        // Radius six is halfway from black to white in linear light.
+        let mid = pixel(&image, 14, 8);
+        assert!(mid[..3].iter().all(|v| v.abs_diff(188) <= 1), "{mid:?}");
+        assert_eq!(mid[3], 255);
+        assert_eq!(pixel(&image, 16, 8), [255; 4]);
     }
 
     #[test]
