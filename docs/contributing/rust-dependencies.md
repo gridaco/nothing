@@ -13,12 +13,12 @@ The arrows show locked → candidate versions, omitting build metadata. Candidat
 satisfying [Cargo requirements](https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#default-requirements)
 still need resolution and tests in each workspace.
 
-## 1. Address the yanked version first
+## 1. Resolved the yanked Serde version
 
-Runtime locks [`serde` 1.0.229](https://index.crates.io/se/rd/serde), now
-yanked. Update to 1.0.230 separately, review `serde_core` and `serde_derive`
-together and run format round trips. The existing lockfile still permits
-[locked builds](https://doc.rust-lang.org/cargo/commands/cargo-yank.html).
+The [runtime lockfile](../../runtime/Cargo.lock) now uses `serde`,
+`serde_core` and `serde_derive` 1.0.230. This replaces the
+[yanked 1.0.229 release](https://index.crates.io/se/rd/serde) and leaves
+16 of the original 17 runtime updates for follow-up.
 
 ## 2. Refresh within current requirements
 
