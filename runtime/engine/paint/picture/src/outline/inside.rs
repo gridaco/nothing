@@ -28,29 +28,30 @@ impl Outline {
     }
 
     /// Count the covered sample positions of a finished texel. Every
-    /// position sees the same curve with the same steps in its own grid.
+    /// position sees the same chords. Subdivide them once where all
+    /// samples agree on the rounded ends, otherwise query separately.
     pub(crate) fn covered_count(&self, place: &Place, at: [i32; 2]) -> Option<usize> {
         if !matches!(self, Self::Trace(_)) {
             return None;
         }
+        // Use the same scale as in_grid. Very ill-conditioned transforms
+        // can lose more than an outline digit in the round trip.
         let back = place.back()?;
-        let mut grids = [Place::HERE; 64];
-        for (grid, sample) in grids.iter_mut().zip(crate::Sample::finished(at)) {
-            let [x, y] = back.at(sample.edges);
-            let mut local = back;
-            local.across[2] = x;
-            local.down[2] = y;
-            *grid = local.back()?;
+        let place = back.back()?;
+        let stretch = place.stretch();
+        let error = stretch * back.stretch() * f64::EPSILON;
+        if !error.is_finite() || error >= super::DIGITS * super::DIGITS {
+            return None;
         }
-        let stray = Curve::tolerance(&grids[0]);
+        let stray = Curve::tolerance(&place);
         let mut turns = [0i32; 64];
-        self.any_curve(|curve| {
-            let scan = Scan::Chords(curve.steps(stray));
-            for (n, grid) in turns.iter_mut().zip(&grids) {
-                *n += count(&curve.placed(grid), scan);
-            }
-            false
+        let uncertain = self.any_curve(|curve| {
+            let placed = curve.placed(&place);
+            !placed.is_finite() || !coverage(&placed, curve.steps(stray), at, &mut turns)
         });
+        if uncertain {
+            return None;
+        }
         let inside = |&n: &i32| match self.rule() {
             Rule::NonZero => n != 0,
             Rule::EvenOdd => n % 2 != 0,
@@ -105,6 +106,53 @@ impl Outline {
             }
         }
     }
+}
+
+/// Wind one run of chords around the 64 sample positions of a pixel.
+/// Return false if an end could round differently relative to a sample.
+fn coverage(curve: &Curve, n: usize, at: [i32; 2], turns: &mut [i32; 64]) -> bool {
+    let [x, y] = at.map(f64::from);
+    let mut outside = [true; 4];
+    for [u, v] in curve.frame() {
+        outside[0] &= v <= y;
+        outside[1] &= v >= y + 1.;
+        outside[2] &= u <= x;
+        outside[3] &= u >= x + 1.;
+    }
+    if outside[0] || outside[1] || outside[2] {
+        return true;
+    }
+    if !outside[3] && n > 1 {
+        return curve
+            .split_steps(n)
+            .into_iter()
+            .all(|(part, steps)| coverage(&part, steps, at, turns));
+    }
+    // The sample positions are exactly representable in 256ths. Save
+    // a digit of the outline's precision either side of each rounding tie.
+    let mut ends = [curve.start(), curve.end()];
+    for v in ends.as_flattened_mut() {
+        let f = *v * 256.;
+        let nearest = f.round_ties_even();
+        if (f - nearest).abs() + super::DIGITS * f.abs().max(1.) >= 0.5 {
+            return false;
+        }
+        *v = nearest / 256.;
+    }
+    let [[x1, y1], [x2, y2]] = ends;
+    if y1 == y2 {
+        return true;
+    }
+    let dx = x2 - x1;
+    let dy = y2 - y1;
+    for (w, sample) in turns.iter_mut().zip(crate::Sample::finished(at)) {
+        let [u, v] = sample.edges;
+        let winding = i32::from(y1 <= v) - i32::from(y2 <= v);
+        if winding != 0 && (outside[3] || (x1 - u) + dx * ((v - y1) / dy) > 0.) {
+            *w += winding;
+        }
+    }
+    true
 }
 
 /// Whether a point in a box lies outside of its round corners.
@@ -216,6 +264,23 @@ mod tests {
             min: [min; 2],
             max: [max; 2],
         }
+    }
+
+    #[test]
+    fn a_chord_near_a_rounding_tie_needs_individual_samples() {
+        let mut path = crate::Pen::default();
+        path.start([-0.375, 1.125]);
+        path.cubic([0.5, -1.], [-0.75, 0.25], [1.125, 0.625]);
+        path.line([0., 0.5]);
+        path.close();
+        let outline = Outline::Trace(path.finish(Rule::NonZero));
+        let grid = Place::scaled([1.5; 2]).moved([1.5; 2]);
+        assert_eq!(outline.covered_count(&grid, [1, 1]), None);
+        let back = grid.back().unwrap();
+        let count = crate::Sample::finished([1, 1])
+            .filter(|s| outline.covers_sample(back.at(s.edges), s.pixel.map(|d| back.way(d))))
+            .count();
+        assert_eq!(count, 8);
     }
 
     #[test]
