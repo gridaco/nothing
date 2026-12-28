@@ -9,6 +9,7 @@ on:
       - ".gitmodules"
       - "n2/Cargo.toml"
       - "n2/Cargo.lock"
+      - "rust-toolchain.toml"
       - "n2/rust-toolchain.toml"
       - "n2/crates/**"
       - "n2/.nvmrc"
@@ -27,6 +28,7 @@ on:
       - ".gitmodules"
       - "n2/Cargo.toml"
       - "n2/Cargo.lock"
+      - "rust-toolchain.toml"
       - "n2/rust-toolchain.toml"
       - "n2/crates/**"
       - "n2/.nvmrc"
@@ -78,20 +80,15 @@ jobs:
             ninja-build \
             just
 
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.92.0
-
-      - name: Add wasm32-unknown-emscripten target
-        run: rustup target add wasm32-unknown-emscripten
-        working-directory: n2
+      - name: Use the canvas crate's Rust toolchain and Emscripten target
+        working-directory: n2/crates/grida-canvas-wasm
+        run: rustc --version
 
       - name: Cache cargo build outputs
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: n2 -> target
-          key: wasm32-unknown-emscripten
+          key: wasm32-unknown-emscripten-${{ hashFiles('n2/crates/grida-canvas-wasm/rust-toolchain.toml') }}
 
       # The canvas package consumes build tooling from the N2 Node workspace.
       # (The cross-repo TS suites were retired at the engine split; the

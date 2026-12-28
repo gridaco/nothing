@@ -3,7 +3,7 @@
 
 # Shared snippet used by debug/release builds.
 # Keep this inline (vs. a separate recipe) so the sourced `emsdk_env.sh` affects the same shell.
-_wasm32_unknown_emscripten_env := "rustup target add wasm32-unknown-emscripten; (cd ../../.. && ./bin/activate-emsdk); . ../../../third_party/externals/emsdk/emsdk_env.sh; command -v emcc >/dev/null 2>&1; export CC=emcc CXX=em++ AR=emar"
+_wasm32_unknown_emscripten_env := "rustc --version; (cd ../../.. && ./bin/activate-emsdk); . ../../../third_party/externals/emsdk/emsdk_env.sh; command -v emcc >/dev/null 2>&1; export CC=emcc CXX=em++ AR=emar"
 
 # Default recipe - shows available commands
 default:
@@ -25,9 +25,7 @@ default:
 dev:
     @just _build_wasm32_unknown_emscripten_debug
     @echo "📁 Copying debug WASM artifacts to lib/bin..."
-    @mkdir -p lib/bin
-    @cp ../../target/wasm32-unknown-emscripten/debug/*.js lib/bin/ 2>/dev/null || echo "No .js files found in debug"
-    @cp ../../target/wasm32-unknown-emscripten/debug/*.wasm lib/bin/ 2>/dev/null || echo "No .wasm files found in debug"
+    @just _copy_wasm debug
     @echo "✅ Debug artifacts copied to lib/bin/"
     @just package
 
@@ -35,11 +33,15 @@ dev:
 build:
     @just _build_wasm32_unknown_emscripten_release
     @echo "📁 Copying release WASM artifacts to lib/bin..."
-    @mkdir -p lib/bin
-    @cp ../../target/wasm32-unknown-emscripten/release/*.js lib/bin/ 2>/dev/null || echo "No .js files found in release"
-    @cp ../../target/wasm32-unknown-emscripten/release/*.wasm lib/bin/ 2>/dev/null || echo "No .wasm files found in release"
+    @just _copy_wasm release
     @echo "✅ Release artifacts copied to lib/bin/"
     @just package
+
+# Fail if either output is missing so the smoke test cannot fall back to tracked files.
+_copy_wasm profile:
+    @mkdir -p lib/bin
+    @dir="${CARGO_TARGET_DIR:-../../target}/wasm32-unknown-emscripten/{{profile}}"; \
+        cp "$dir/grida-canvas-wasm.js" "$dir/grida_canvas_wasm.wasm" lib/bin/
 
 # Clean build artifacts
 clean:
@@ -64,12 +66,12 @@ info:
     @echo "  Production:  just build           (~10MB, optimized)"
     @echo ""
     @echo "Output Locations:"
-    @echo "  Development: ../../target/wasm32-unknown-emscripten/debug/deps/grida_canvas_wasm.wasm"
-    @echo "  Production: ../../target/wasm32-unknown-emscripten/release/deps/grida_canvas_wasm.wasm"
+    @echo "  Development: ../../target/wasm32-unknown-emscripten/debug/grida_canvas_wasm.wasm"
+    @echo "  Production: ../../target/wasm32-unknown-emscripten/release/grida_canvas_wasm.wasm"
     @echo ""
     @echo "Environment Requirements:"
     @echo "  - Emscripten SDK (emsdk)"
-    @echo "  - Rust (latest stable)"
+    @echo "  - Rust (crate-local rust-toolchain.toml)"
     @echo "  - Git (for submodules)"
     @echo ""
     @echo "Configuration:"
@@ -88,7 +90,7 @@ _build_wasm32_unknown_emscripten_debug:
     @bash -c 'set -euo pipefail; \
         {{_wasm32_unknown_emscripten_env}}; \
         echo "🧰 $(emcc --version | { IFS= read -r l; echo "$l"; })"; \
-        time cargo build --target wasm32-unknown-emscripten'
+        time cargo build --locked --target wasm32-unknown-emscripten'
     @echo "✅ Build completed successfully!"
     @echo "📁 Output file: ../../target/wasm32-unknown-emscripten/debug/grida_canvas_wasm.wasm"
     @echo "🎉 Grida Canvas WASM is ready for use!"
@@ -99,7 +101,7 @@ _build_wasm32_unknown_emscripten_release:
     @bash -c 'set -euo pipefail; \
         {{_wasm32_unknown_emscripten_env}}; \
         echo "🧰 $(emcc --version | { IFS= read -r l; echo "$l"; })"; \
-        time cargo build --release --target wasm32-unknown-emscripten'
+        time cargo build --locked --release --target wasm32-unknown-emscripten'
     @echo "✅ Production build completed successfully!"
     @echo "📁 Output file: ../../target/wasm32-unknown-emscripten/release/grida_canvas_wasm.wasm"
     @echo "⚡ Production optimizations applied:"

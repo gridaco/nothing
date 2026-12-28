@@ -3,7 +3,7 @@ opt-level = 3 # optimize for size ("z" has runtime performance impact, keep this
 lto = true # use link time optimization
 codegen-units = 1 # allow cross-crate inlining & dedup
 # NOTE:
-# Newer Rust stable toolchains ship `wasm32-unknown-emscripten` std/core built
+# The crate's pinned Rust 1.92.0 ships `wasm32-unknown-emscripten` std/core built
 # with `panic=unwind`. If we force `panic=abort` here, rustc fails with:
 #   "core requires panic strategy unwind ... incompatible with this crate's abort"
 # If we ever want `panic=abort` back for this target, we'd need to rebuild std

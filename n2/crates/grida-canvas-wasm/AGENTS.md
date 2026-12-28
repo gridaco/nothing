@@ -73,7 +73,7 @@ just clean && just build
 ## Prerequisites
 
 - **Emscripten SDK**: Required for building WebAssembly modules
-- **Rust**: Latest stable version
+- **Rust**: Use the [crate-local pin](rust-toolchain.toml) for [Skia compatibility](../../../docs/contributing/setup.md#emscripten)
 - **Git**: For submodule management
 - **Just**: Command runner (install with `cargo install just` or `brew install just`)
 
@@ -135,7 +135,7 @@ export CXX=em++
 export AR=emar
 
 # Build
-cargo build --target wasm32-unknown-emscripten
+cargo build --locked --target wasm32-unknown-emscripten
 ```
 
 ### Production Build
@@ -150,7 +150,7 @@ export CXX=em++
 export AR=emar
 
 # Build with release optimizations
-cargo build --release --target wasm32-unknown-emscripten
+cargo build --locked --release --target wasm32-unknown-emscripten
 ```
 
 ## Troubleshooting

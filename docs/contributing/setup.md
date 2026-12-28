@@ -1,6 +1,7 @@
 # Contributing to nothing | Setup
 
-What a fresh clone needs before the workspace builds.
+What a fresh clone needs before the N2 workspace builds. Start with the
+[repository Rust policy](../../CONTRIBUTING.md#rust-toolchains).
 
 ## Base
 
@@ -34,6 +35,21 @@ targets WASM — see the caveats in [AGENTS.md](../../n2/AGENTS.md#current-state
 
 ### Emscripten
 
+Start Rust commands for this target in `n2/crates/grida-canvas-wasm/`.
+Its [local toolchain](../../n2/crates/grida-canvas-wasm/rust-toolchain.toml)
+selects Rust 1.92.0 and installs the Emscripten target. Running Cargo from
+`n2/` selects the native workspace compiler even with `--manifest-path`.
+
+[Rust 1.93](https://github.com/rust-lang/rust/pull/147224) switched to
+native WebAssembly exceptions by default on this target. Skia
+0.158.0's prebuilt JPEG and PNG code uses JavaScript `longjmp`. With
+Rust 1.101.0 and emsdk 6.0.5, `emcc` reports an undefined
+`emscripten_longjmp` and fails to generate the `invoke_*` wrappers.
+[Emscripten requires matching exception and longjmp modes](https://emscripten.org/docs/porting/setjmp-longjmp.html).
+Retire the local pin when matching Skia archives pass the release link
+and Node smoke test. Keep the [published freeze](../../n2/AGENTS.md#the-freeze-contract-v1)
+and its artifacts separate from development checks.
+
 The SDK is a submodule, installed at a pinned version by `bin/activate-emsdk`:
 
 ```sh
@@ -51,6 +67,9 @@ Two things to know:
   that floor.
 
 ### Build
+
+To verify the development link without replacing tracked package files,
+stop after step 4 of [Building without the justfile](#building-without-the-justfile).
 
 The crate's [justfile](../../n2/crates/grida-canvas-wasm/justfile) is the supported
 path — it activates emsdk, builds, copies the artifacts into `lib/bin/`, and
@@ -75,7 +94,7 @@ These steps were tested on a fresh Ubuntu container and produce the same
 
    ```sh
    git submodule update --init --recursive
-   (cd n2 && rustup target add wasm32-unknown-emscripten)
+   (cd n2/crates/grida-canvas-wasm && rustc --version)
    pnpm -C n2 install
    ```
 
@@ -98,14 +117,14 @@ These steps were tested on a fresh Ubuntu container and produce the same
    cd n2/crates/grida-canvas-wasm
    source ../../../third_party/externals/emsdk/emsdk_env.sh
    export CC=emcc CXX=em++ AR=emar
-   cargo build --release --target wasm32-unknown-emscripten
+   cargo build --locked --release --target wasm32-unknown-emscripten
    ```
 
    If this fails inside the `skia-bindings` build script with
    `failed to prepare emscripten archive for linking: … lib<x>.wasm.a … No such
    file or directory`, you have hit a known defect in the published prebuilts
    (<https://github.com/rust-skia/rust-skia/issues/1310>). Seed the expected
-   names and re-run the build — this is what the justfile does automatically:
+   names and re-run the build:
 
    ```sh
    for f in ../../target/wasm32-unknown-emscripten/*/build/skia-bindings-*/out/skia/lib*.a; do
@@ -117,8 +136,8 @@ These steps were tested on a fresh Ubuntu container and produce the same
 
    ```sh
    mkdir -p lib/bin
-   cp ../../target/wasm32-unknown-emscripten/release/*.js lib/bin/
-   cp ../../target/wasm32-unknown-emscripten/release/*.wasm lib/bin/
+   dir="${CARGO_TARGET_DIR:-../../target}/wasm32-unknown-emscripten/release"
+   cp "$dir/grida-canvas-wasm.js" "$dir/grida_canvas_wasm.wasm" lib/bin/
    pnpm --filter @grida/canvas-wasm build
    ```
 
