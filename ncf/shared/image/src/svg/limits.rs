@@ -82,17 +82,28 @@ pub(super) fn cpu_strokes(root: &usvg::Group, fit: usvg::Transform) -> Result<()
     let mut groups = vec![root];
     while let Some(group) = groups.pop() {
         for node in group.children() {
-            // A mask, pattern or filter image can contain its own strokes.
-            let mut result = Ok(());
-            node.subroots(|root| {
-                if result.is_ok() {
-                    result = cpu_strokes(root, fit.pre_concat(node.abs_transform()));
-                }
-            });
-            result?;
+            let t = fit.pre_concat(node.abs_transform());
+            // A path's subroots are pattern tiles. Each paints in its own
+            // integer grid, unlike masks which inherit the enclosing scale.
+            if !matches!(node, usvg::Node::Path(_)) {
+                let mut result = Ok(());
+                node.subroots(|root| {
+                    if result.is_ok() {
+                        result = cpu_strokes(root, t);
+                    }
+                });
+                result?;
+            }
             match node {
                 usvg::Node::Group(child) => groups.push(child),
                 usvg::Node::Path(path) if path.is_visible() => {
+                    let fill = path.fill().map(usvg::Fill::paint);
+                    let stroke = path.stroke().map(usvg::Stroke::paint);
+                    for paint in [fill, stroke].into_iter().flatten() {
+                        if let usvg::Paint::Pattern(pattern) = paint {
+                            cpu_tile(pattern, t)?;
+                        }
+                    }
                     let Some(stroke) = path.stroke() else {
                         continue;
                     };
@@ -104,7 +115,6 @@ pub(super) fn cpu_strokes(root: &usvg::Group, fit: usvg::Transform) -> Result<()
                         // A marker may still paint here. There is no stroke.
                         continue;
                     }
-                    let t = fit.pre_concat(path.abs_transform());
                     let width = f64::from(stroke.width().get());
                     for [a, b] in [[t.sx, t.kx], [t.ky, t.sy]] {
                         let extent = f64::from(a).hypot(f64::from(b)) * width;
@@ -121,6 +131,22 @@ pub(super) fn cpu_strokes(root: &usvg::Group, fit: usvg::Transform) -> Result<()
     Ok(())
 }
 
+/// Match resvg's pattern pixmap, including rounding before rescaling
+/// the contents. A zero-sized tile paints nothing.
+#[cfg(feature = "decode")]
+fn cpu_tile(pattern: &usvg::Pattern, t: usvg::Transform) -> Result<()> {
+    let (sx, sy) = t.pre_concat(pattern.transform()).get_scale();
+    let rect = pattern.rect();
+    let width = (rect.width() * sx).round() as u32;
+    let height = (rect.height() * sy).round() as u32;
+    if width == 0 || height == 0 {
+        return Ok(());
+    }
+    let tile =
+        usvg::Transform::from_scale(width as f32 / rect.width(), height as f32 / rect.height());
+    cpu_strokes(pattern.root(), tile)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,6 +160,31 @@ mod tests {
         assert!(arcs("M3e38 4 a4 4 0 0 1 3e38 0", &mut 1_000_000).is_err());
         // An enormous coordinate difference with a zero radius is just a line.
         arcs("M0 0 A0 1 0 1 0 1e30 0", &mut 0).unwrap();
+    }
+
+    #[cfg(feature = "decode")]
+    #[test]
+    fn pattern_strokes_are_checked_in_the_rounded_tile() {
+        let tile = |side: &str, scale: &str, width: &str| {
+            let xml = format!(
+                r#"<svg width="4" height="4">
+                    <pattern id="p" patternUnits="userSpaceOnUse" width="{side}" height="{side}" patternTransform="scale({scale})">
+                        <path d="M0 0H{side}" stroke="red" stroke-width="{width}"/>
+                    </pattern>
+                    <rect width="4" height="4" fill="url(#p)"/>
+                </svg>"#
+            );
+            super::super::parse(xml.as_bytes()).unwrap()
+        };
+        let red = tile("10000", ".0001", "3e9").rasterize([4; 2]).unwrap();
+        assert_eq!(red.rgba, [255, 0, 0, 255].repeat(16));
+        // A nominal 0.6-pixel tile becomes one pixel on each axis.
+        let enlarged = tile(".5", "1.2", "1.5e9");
+        let tree = enlarged.tree([4.; 2]).unwrap();
+        assert!(cpu_strokes(tree.root(), usvg::Transform::identity()).is_err());
+        // A tile rounding to zero pixels never enters the scan converter.
+        let empty = tile("1", ".4", "3e9").rasterize([4; 2]).unwrap();
+        assert_eq!(empty.rgba, vec![0; 64]);
     }
 
     #[cfg(feature = "decode")]
