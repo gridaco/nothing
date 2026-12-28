@@ -51,6 +51,11 @@ same, and saved projects open as before.
 
 **Pictures**
 
+- [Linked SVGs](engine/paint/svg/README.md) in fills, masks and meshes now
+  use the same painter as the rest of the scene. Their edges can change
+  slightly, especially where strokes overlap. The SVG reader also picks up
+  the 0.51 fixes for filters and gradients. An existing project needs no
+  changes.
 - Strokes and trims are exact at any size. The edge of a stroke could be off by
   a fifth of a unit. A stroke that is wider than the bend it follows fills the
   middle of it, where it used to leave a hole.

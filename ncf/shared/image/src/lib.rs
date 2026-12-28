@@ -1,5 +1,7 @@
 //! The NCF still-image contract. No filesystem, project clock or GPU state.
-//! Keep reference validation available without the decoder feature.
+//! Reference validation is available without codecs. The `read` feature
+//! adds raster decoding and SVG trees. The default `decode` feature adds
+//! the CPU SVG renderer used by the standalone preview.
 mod format;
 pub use format::{Format, reference};
 
