@@ -14,13 +14,29 @@ pub struct Color {
 /// It leaves the alpha `u + v - u * v`, and in each channel, multiplied by
 /// that alpha, `u * (1 - v) * s + v * (1 - u) * d + u * v * b`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u32)]
 pub enum Blend {
     /// Covers it, as far as the color is opaque: `b = s`.
-    Normal,
+    Normal = 0,
     /// Darkens it, the product of both: `b = s * d`.
-    Multiply,
+    Multiply = 1,
     /// Lightens it, the product of both negatives: `b = s + d - s * d`.
-    Screen,
+    Screen = 2,
+    Overlay = 3,
+    Darken = 4,
+    Lighten = 5,
+    ColorDodge = 6,
+    ColorBurn = 7,
+    HardLight = 8,
+    SoftLight = 9,
+    Difference = 10,
+    Exclusion = 11,
+    Hue = 12,
+    Saturation = 13,
+    Color = 14,
+    Luminosity = 15,
+    /// Add all four premultiplied components, saturating at one.
+    PlusLighter = 16,
 }
 
 /// One coat over a whole shape.

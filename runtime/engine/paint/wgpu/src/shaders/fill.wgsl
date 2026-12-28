@@ -325,6 +325,14 @@ fn with_image(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) ve
 }
 
 @fragment
+fn with_blend(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
+    let coat = coats[in.coat];
+    let src = textureLoad(sheet, there(turn.shown, in, coat.from_corner), sample);
+    let dst = textureLoad(weights, there(turn.below, in, coat.tone_corner), sample);
+    return blend_colors(coat.how, src * coat.color.a, dst, false, true);
+}
+
+@fragment
 fn with_weight(in: Corner, @builtin(sample_index) sample: u32) -> @location(0) vec4f {
     let coat = coats[in.coat];
     let color = textureLoad(weights, there(turn.shown, in, coat.tone_corner), sample);

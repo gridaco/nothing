@@ -3,6 +3,7 @@
 //! It answers what somebody points at, and it tells the tests of a painter
 //! what they should see. It is no painter: it knows no pixels, and it can't say
 //! how much a blur leaves of a color.
+mod blend;
 mod color;
 mod image;
 mod reach;
@@ -227,7 +228,12 @@ impl<'a> Walk<'a> {
                     Kind::Drawing(drawing) => {
                         let shows = match &drawing.shape {
                             Shape::Outline(outline) => share(spot.sees(outline)),
-                            Shape::Crisp(outline) => share(outline.holds(spot.sample.colors)),
+                            Shape::Crisp(outline) => {
+                                let [dx, dy] = spot.sample.pixel;
+                                let p =
+                                    [0, 1].map(|i| spot.sample.colors[i] - (dx[i] + dy[i]) * 1e-9);
+                                share(outline.holds(p))
+                            }
                             Shape::Mark(mark) => mark.at(spot),
                         };
                         self.ink(&drawing.inks, spot, shows, samples);
@@ -326,10 +332,21 @@ impl<'a> Walk<'a> {
                     if clip.inverted { 1. - alpha } else { alpha }
                 });
                 let below = self.colors.last().copied().unwrap_or(NOTHING);
-                self.steps.push(Step::Weigh(below, shows * through * clip));
+                let shows = shows * through * clip;
+                // A saturated sum must fade its source before clamping.
+                let add = group
+                    .merged
+                    .as_ref()
+                    .is_some_and(|m| m.blend == Blend::PlusLighter);
+                if !add {
+                    self.steps.push(Step::Weigh(below, shows));
+                }
                 match &group.merged {
                     Some(Merged { effects, blend }) => {
                         self.steps.push(Step::Lay(*blend));
+                        if add {
+                            self.steps.push(Step::Weigh(NOTHING, shows));
+                        }
                         self.steps.push(Step::Image {
                             effects,
                             inside: Inside::Group(inside),
@@ -480,20 +497,8 @@ fn share(inside: bool) -> f64 {
     f64::from(u8::from(inside))
 }
 
-/// The formula of [`Blend`].
 fn blended(color: Shade, below: Shade, blend: Blend) -> Shade {
-    let (u, v) = (color[3], below[3]);
-    let channel = |n: usize| {
-        let (s, d) = (color[n], below[n]);
-        // Multiplied by both alphas.
-        let both = match blend {
-            Blend::Normal => s * v,
-            Blend::Multiply => s * d,
-            Blend::Screen => s * v + d * u - s * d,
-        };
-        s * (1. - v) + d * (1. - u) + both
-    };
-    [channel(0), channel(1), channel(2), u + v - u * v]
+    blend.apply(color, below)
 }
 
 impl BoxShadow {

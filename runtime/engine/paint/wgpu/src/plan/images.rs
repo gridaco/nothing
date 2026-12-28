@@ -179,7 +179,64 @@ impl<'a> Planner<'a, '_> {
     }
 
     fn push(&mut self, job: &Job<'a>, step: Step<'a>) {
+        let step = match step {
+            Step::Draw(draw) => match draw.lay {
+                Lay::Blend(Blend::Normal | Blend::Multiply | Blend::Screen) => Step::Draw(draw),
+                Lay::Blend(mode) => self.mix(draw, mode),
+                _ => Step::Draw(draw),
+            },
+            _ => step,
+        };
         self.plan.images[job.image].steps.push(step);
+    }
+
+    /// Fixed blend factors cannot see both straight colors. A separate
+    /// image looks down at the interrupted parent and up at the finished
+    /// source. Its result replaces the parent through the original stencil.
+    fn mix(&mut self, draw: Draw<'a>, mode: Blend) -> Step<'a> {
+        let Draw {
+            cut, depth, fade, ..
+        } = draw;
+        let block = Block::around(cut);
+        let (source, opacity) = match (draw.form, draw.coat, draw.tone) {
+            (Form::All, Coat::Image(image), None) => (image, fade),
+            _ => {
+                let number = self.plan.images.len();
+                self.plan.images.push(Image {
+                    block,
+                    looks_down: false,
+                    steps: vec![Step::Draw(Draw {
+                        depth: 0,
+                        lay: Lay::Blend(Blend::Normal),
+                        ..draw
+                    })],
+                });
+                (number, 1.)
+            }
+        };
+        let mixed = self.plan.images.len();
+        self.plan.images.push(Image {
+            block,
+            looks_down: true,
+            steps: vec![Step::Draw(Draw {
+                form: Form::All,
+                cut: block.area(),
+                depth: 0,
+                coat: Coat::Image(source),
+                tone: None,
+                fade: opacity,
+                lay: Lay::Mix(mode),
+            })],
+        });
+        Step::Draw(Draw {
+            form: Form::All,
+            cut,
+            depth,
+            coat: Coat::Image(mixed),
+            tone: None,
+            fade: 1.,
+            lay: Lay::Replace,
+        })
     }
 
     fn draw(&mut self, job: &Job<'a>, draw: Draw<'a>) {

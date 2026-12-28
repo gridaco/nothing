@@ -246,6 +246,8 @@ pub(crate) struct Tone {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Lay {
     Blend(Blend),
+    /// Combine the next sheet with the previous one, sample by sample.
+    Mix(Blend),
     /// Takes its place.
     Replace,
     /// Leaves as much of it as the coat is opaque.

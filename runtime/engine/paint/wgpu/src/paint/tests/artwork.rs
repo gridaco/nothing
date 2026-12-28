@@ -197,6 +197,7 @@ fn a_gray_mask_can_be_read_in_stored_colors_or_light() {
         assert!((picture.at([i as f64 + 0.5, 0.5])[3] * 255. - expected as f64).abs() <= 0.51);
     }
 }
+
 #[test]
 fn crisp_coverage_looks_at_centers_even_when_the_paint_is_smooth() {
     let mut items = Items::default();
@@ -221,5 +222,107 @@ fn crisp_coverage_looks_at_centers_even_when_the_paint_is_smooth() {
                 f64::from(pixel[3]) / 255.
             );
         }
+    }
+}
+
+#[test]
+fn a_crisp_line_ending_on_a_row_of_centers_keeps_the_whole_row() {
+    let mut items = Items::default();
+    let mut pen = nothing_picture::Pen::default();
+    pen.polygon([[0.5, 0.5], [8.5, 0.5], [8.5, 1.5], [0.5, 1.5]]);
+    let shape = Shape::Crisp(Outline::Trace(pen.finish(Rule::NonZero)).into());
+    items.push(
+        Place::HERE,
+        Kind::Drawing(Drawing {
+            shape,
+            inks: plain(color(1., 0., 0., 1.)),
+        }),
+    );
+    let picture = Picture::of([10, 3], items);
+    for (n, pixel) in paint(&mut painter(), &picture, Quality::Finished)
+        .iter()
+        .enumerate()
+    {
+        let (x, y) = (n % 10, n / 10);
+        let on = y == 1 && (1..=8).contains(&x);
+        assert_eq!(pixel[3], if on { 255 } else { 0 }, "{x},{y}");
+        assert_eq!(
+            picture.at(nothing_picture::Sample {
+                edges: [x as f64 + 0.5, y as f64 + 0.5],
+                colors: [x as f64 + 0.5, y as f64 + 0.5],
+                pixel: [[1., 0.], [0., 1.]]
+            })[3],
+            if on { 1. } else { 0. }
+        );
+    }
+}
+
+#[test]
+fn blends_read_only_the_covered_backdrop_sample() {
+    let modes = [
+        Blend::Normal,
+        Blend::Multiply,
+        Blend::Screen,
+        Blend::Overlay,
+        Blend::Darken,
+        Blend::Lighten,
+        Blend::ColorDodge,
+        Blend::ColorBurn,
+        Blend::HardLight,
+        Blend::SoftLight,
+        Blend::Difference,
+        Blend::Exclusion,
+        Blend::Hue,
+        Blend::Saturation,
+        Blend::Color,
+        Blend::Luminosity,
+        Blend::PlusLighter,
+    ];
+    let mut items = Items::default();
+    for (y, mode) in modes.into_iter().enumerate() {
+        let place = Place::HERE.moved([0., y as f64 * 4.]);
+        let base = color(0.2, 0.6, 0.4, 0.8);
+        items.push(place, drawing(rect([0., 0.], [8., 4.]), plain(base)));
+        let group = items.open();
+        items.push(
+            Place::HERE,
+            drawing(rect([3., 0.], [11., 4.]), plain(color(0.8, 0.4, 0.2, 0.6))),
+        );
+        items.push(
+            Place::HERE,
+            drawing(rect([5., 1.], [7., 3.]), plain(color(0.6, 0.3, 0.7, 1.))),
+        );
+        items.close(
+            group,
+            place,
+            Group {
+                merged: Some(Merged::new(mode)),
+                opacity: 0.8,
+                ..Default::default()
+            },
+        );
+        let ink = Ink {
+            fill: Fill::Color(color(0.1, 0.8, 0.2, 0.6)),
+            blend: mode,
+        };
+        items.push(place, drawing(rect([1.25, 2.], [4.25, 4.]), vec![ink]));
+    }
+    let mut painter = painter();
+    let picture = Picture::of([12, 68], items);
+    let output = paint(&mut painter, &picture, Quality::Finished);
+    let small = bytes(&squeezed(&mut painter, &picture, Quality::Finished, 768).unwrap());
+    assert_eq!(apart(&output, &small), (0, 0));
+    for (n, pixel) in output.iter().enumerate() {
+        let [x, y] = [n % 12, n / 12];
+        let [expected, _] = expected(&picture, Quality::Finished, [x as u32, y as u32], 0.);
+        let want = expected.map(|c| (c * 255.).round() as u8);
+        assert!(
+            pixel
+                .iter()
+                .zip(want)
+                .all(|(got, expected)| got.abs_diff(expected) <= 4),
+            "{:?} at ({x},{y}) {pixel:?} expected {want:?}",
+            modes[y / 4]
+        );
     }
 }

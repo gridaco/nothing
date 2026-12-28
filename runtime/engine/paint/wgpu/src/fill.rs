@@ -65,6 +65,8 @@ pub(crate) enum Share {
     Tone(usize),
     /// An image on the next sheet.
     Weight,
+    /// The backdrop read by an artistic blend.
+    Below,
 }
 
 /// How much nearer than the last one each step of a draw is. It is the same in
@@ -350,7 +352,8 @@ impl<'a> Fill<'a> {
             Lay::Blend(Blend::Normal) => &[Mix::Over][..],
             Lay::Blend(Blend::Screen) => &[Mix::Screen],
             Lay::Blend(Blend::Multiply) => &[Mix::Darken, Mix::Under],
-            Lay::Replace => &[Mix::Replace],
+            Lay::Replace | Lay::Mix(_) => &[Mix::Replace],
+            Lay::Blend(_) => unreachable!("a blend that needs the backdrop has its own image"),
             Lay::Keep => &[Mix::Keep],
             Lay::Rest(_) => &[Mix::Rest, Mix::RestAlpha],
         };
@@ -419,7 +422,8 @@ impl<'a> Fill<'a> {
     /// runs into whole-pixel quads. Neighboring triangles round the same
     /// intersection the same way. A fractional clip still splits the pixel.
     fn crisp(&mut self, shape: &Cut, place: &Place, area: &Bounds, coat: u32) {
-        let snap = |x: f64| (x - 0.5).ceil();
+        // Centers on an edge belong to the span ending there.
+        let snap = |x: f64| (x + 0.5 + 1e-6).floor();
         let start = self.lists.triangles.len();
         for corners in shape.triangles() {
             let mut points = corners.map(|p| place.at(p.map(f64::from)));
@@ -433,7 +437,7 @@ impl<'a> Fill<'a> {
                     snap(from[0] + (center - from[1]) / (to[1] - from[1]) * (to[0] - from[0]))
                 };
                 let x = cross(a, c);
-                let z = if center < b[1] {
+                let z = if center <= b[1] + 1e-6 {
                     cross(a, b)
                 } else {
                     cross(b, c)

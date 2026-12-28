@@ -136,7 +136,13 @@ impl<'a> Fill<'a> {
             }
             Coat::Image(image) => {
                 data.from_corner = self.in_image(on, image);
-                (Colored::Image, Source::Shown, Share::All)
+                if let Lay::Mix(mode) = draw.lay {
+                    data.tone_corner = self.in_image(on, self.images[on.image].below);
+                    data.how = mode as u32;
+                    (Colored::Mixed, Source::Shown, Share::Below)
+                } else {
+                    (Colored::Image, Source::Shown, Share::All)
+                }
             }
             Coat::Weight(weight) => {
                 let share = self.weight(on, &weight, data);
