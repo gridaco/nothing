@@ -109,6 +109,28 @@ fn too_much(picture: &Picture, room: Room) -> Option<TooMuch> {
     }
 }
 
+/// A blur reads a taller image than this strip. Its triangles do not
+/// count towards the window, but the crisp fill still has a span limit.
+#[test]
+fn a_crisp_blur_source_keeps_rows_beyond_the_window() {
+    let mut items = Items::default();
+    let open = items.open();
+    let mut pen = nothing_picture::Pen::default();
+    pen.polygon([[-10., -20.], [550., -20.], [550., 30.], [-10., 30.]]);
+    let shape = Shape::Crisp(Outline::Trace(pen.finish(Rule::NonZero)).into());
+    let inks = plain(color(1., 0., 0., 1.));
+    items.push(Place::HERE, Kind::Drawing(Drawing { shape, inks }));
+    items.close(open, Place::HERE, effects(vec![Effect::Blur { sigma: 4. }]));
+    let picture = Picture::of([512, 10], items);
+    let mut room = Room::of(1024 * 1024);
+    room.corners = 60;
+    let quality = Quality::Draft;
+    let mut painter = painter();
+    let reference = paint(&mut painter, &picture, quality);
+    let limited = bytes(&within(&mut painter, &picture, quality, room).unwrap());
+    assert_eq!(apart(&reference, &limited), (0, 0));
+}
+
 /// A window that shows too much is divided, even if all images have room.
 #[test]
 fn a_window_can_be_too_crowded() {

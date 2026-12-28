@@ -158,6 +158,8 @@ pub(crate) struct Fill<'a> {
     /// How many triangles the window can show, and how many it shows so far.
     most: usize,
     shown: usize,
+    /// A crisp span limit applies even in a blur source outside the tally.
+    truncated: bool,
 }
 
 /// The image that is painted.
@@ -207,12 +209,13 @@ impl<'a> Fill<'a> {
             draws: 0,
             most,
             shown: 0,
+            truncated: false,
         }
     }
 
     /// Whether the window shows so much that something was left out.
     pub(crate) fn is_crowded(&self) -> bool {
-        self.shown > self.most
+        self.truncated || self.shown > self.most
     }
 
     /// How many triangles some calls draw.
@@ -450,6 +453,7 @@ impl<'a> Fill<'a> {
                     self.quad(row.corners(), area, coat);
                 }
                 if self.lists.triangles.len() - start > self.most {
+                    self.truncated = true;
                     return;
                 }
             }
