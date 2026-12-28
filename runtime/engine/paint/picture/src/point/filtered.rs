@@ -197,14 +197,16 @@ fn convolve(kernel: &Kernel, r: Region, p: Pixel, mut get: impl FnMut(Pixel) -> 
                     };
             }
         }
-        let tap = get(q);
-        let tap = if kernel.preserve_alpha {
-            straight(tap)
+        // Match the device's normalization and accumulation order. Even
+        // a small difference can be amplified by the next negative weight.
+        let bytes = get(q).map(|c| (c * 255.).round() as f32);
+        let scale = if kernel.preserve_alpha {
+            1. / bytes[3].max(1.)
         } else {
-            tap
+            1. / 255.
         };
-        for (v, c) in sum.iter_mut().zip(tap) {
-            *v += c * f64::from(w);
+        for (v, c) in sum.iter_mut().zip(bytes) {
+            *v = f64::from((c * scale).mul_add(w, *v as f32));
         }
     }
     let bias = f64::from(kernel.bias);

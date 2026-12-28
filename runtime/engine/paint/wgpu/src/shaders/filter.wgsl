@@ -97,34 +97,51 @@ fn tile(work: Work) -> @location(0) vec4f {
     return read_first(f,cell.xy + modulo(position(work)-cell.xy,size));
 }
 
+// FXC cannot write a vector component through a runtime index. Keep
+// these rows and the channel writes statically addressable.
+fn matrix_row(c: vec4f, row: u32) -> f32 {
+    return dot(c, four(row)) + numbers[row + 4u];
+}
+
 @fragment
 fn color_matrix(work: Work) -> @location(0) vec4f {
     let f = filters[work.number];
     let c = straight(read_first(f, position(work)));
-    var out: vec4f;
-    for (var i = 0u; i < 4u; i++) {
-        let row = f.start + 5u*i;
-        out[i] = dot(c,four(row)) + numbers[row+4u];
-    }
-    return premultiply(out);
+    return premultiply(vec4f(
+        matrix_row(c, f.start),
+        matrix_row(c, f.start + 5u),
+        matrix_row(c, f.start + 10u),
+        matrix_row(c, f.start + 15u)
+    ));
+}
+
+fn remap(value: u32, divisor: u32, start: u32, count: u32) -> f32 {
+    // Locate jumps in integer byte units. A rounded reciprocal just below
+    // an exact boundary would pick the preceding interval.
+    let numerator = value * count;
+    let index = min(numerator / divisor, count - 1u);
+    let ends = pair(start + 2u * index);
+    let fraction = numerator - index * divisor;
+    if fraction == divisor { return ends.y; }
+    return mix(ends.x, ends.y, f32(fraction) / f32(divisor));
 }
 
 @fragment
 fn transfer(work: Work) -> @location(0) vec4f {
     let f = filters[work.number];
-    let c = round(read_first(f,position(work))*255.0);
-    let divisor = vec4f(vec3f(max(1.0,c.a)),255.0);
-    var out: vec4f;
-    var start = f.start + 4u;
-    for (var i = 0u; i < 4u; i++) {
-        let count = numbers[f.start+i];
-        let t = c[i]*count/divisor[i];
-        let index = min(floor(t),count-1.0);
-        let ends = pair(start + 2u*u32(index));
-        out[i] = mix(ends.x,ends.y,t-index);
-        start += 2u*u32(count);
-    }
-    return premultiply(out);
+    let c = vec4u(round(read_first(f, position(work)) * 255.0));
+    let divisor = max(1u, c.a);
+    let count = vec4u(four(f.start));
+    let r = f.start + 4u;
+    let g = r + 2u * count.r;
+    let b = g + 2u * count.g;
+    let a = b + 2u * count.b;
+    return premultiply(vec4f(
+        remap(c.r, divisor, r, count.r),
+        remap(c.g, divisor, g, count.g),
+        remap(c.b, divisor, b, count.b),
+        remap(c.a, 255u, a, count.a)
+    ));
 }
 
 @fragment
@@ -202,11 +219,11 @@ fn downsample(work: Work) -> @location(0) vec4f {
 @fragment
 fn upsample(work: Work) -> @location(0) vec4f {
     let f = filters[work.number];
-    let axis = u32(numbers[f.start]);
-    var p = position(work);
-    let side = select(-1,1,(p[axis] & 1) != 0);
-    p[axis] = p[axis] >> 1u;
-    return sum_result(f,(3.0*read_first(f,p)+read_first(f,p+along(f)*side))*0.25);
+    let d = along(f);
+    let at = position(work);
+    let side = select(-1, 1, (select(at.x, at.y, d.y != 0) & 1) != 0);
+    let p = at >> vec2u(d);
+    return sum_result(f, (3.0 * read_first(f, p) + read_first(f, p + d * side)) * 0.25);
 }
 
 @fragment
@@ -252,8 +269,12 @@ fn convolve(work: Work) -> @location(0) vec4f {
     var total = vec4f();
     for (var i = 0; i<size.x*size.y; i++) {
         let q = start + vec2i(i%size.x,i/size.x);
-        let tap = extended(f,q,edge);
-        total += select(tap,straight(tap),preserve) * numbers[f.start+7u+u32(i)];
+        // Start from the stored bytes. With opposite, very large weights,
+        // even one bit of variation in the input normalization matters.
+        let bytes = round(extended(f, q, edge) * 255.0);
+        let scale = select(1.0 / 255.0, 1.0 / max(1.0, bytes.a), preserve);
+        let weight = numbers[f.start + 7u + u32(i)];
+        total = fma(bytes * scale, vec4f(weight), total);
     }
     if preserve {
         return premultiply(vec4f(total.rgb+bias,read_first(f,p).a));

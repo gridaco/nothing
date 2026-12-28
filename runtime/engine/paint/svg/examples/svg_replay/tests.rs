@@ -83,3 +83,29 @@ fn filtered_grids_repeat_at_either_quality_and_match_device_free_queries() -> Re
     }
     Ok(())
 }
+
+#[test]
+fn transfer_intervals_use_whole_byte_boundaries_even_before_amplification() -> Result<()> {
+    // Every opaque white texel is at the last point of the last interval.
+    // Choosing even a slightly earlier point erases the red channel.
+    let art = picture(
+        r##"
+      <filter id="f" color-interpolation-filters="sRGB">
+        <feComponentTransfer>
+          <feFuncR type="gamma" amplitude="-57384.26171875" exponent="1" offset="57384.265625"/>
+        </feComponentTransfer>
+        <feComponentTransfer>
+          <feFuncR type="linear" slope="255"/>
+        </feComponentTransfer>
+      </filter>
+      <rect width="24" height="16" fill="white" filter="url(#f)"/>"##,
+    )?;
+    assert_eq!(art.at([5.5, 6.5]), [1.; 4]);
+    let mut gpu = Replay::new()?;
+    for quality in [Quality::Draft, Quality::Finished] {
+        gpu.quality = quality;
+        let data = gpu.render("last interval", &art)?;
+        assert!(data.iter().all(|&channel| channel == 255));
+    }
+    Ok(())
+}
