@@ -50,6 +50,47 @@ pub(super) fn stored(v: f64) -> f64 {
 }
 
 impl Gradient {
+    /// Average the straight channels over a full period of the ramp,
+    /// including the constant lengths before and after the outside stops.
+    /// This is the limiting color of a repeating ramp of vanishing length.
+    pub fn mean_color(&self) -> Color {
+        let channel = |get: fn(&Color) -> f32, linear: bool| {
+            let mut total = 0.;
+            let mut length = 0.;
+            let mut last = f64::from(get(&self.stops[0].color));
+            for stop in self.stops.iter() {
+                let next = f64::from(get(&stop.color));
+                let at = f64::from(stop.at);
+                let mean = if linear && last != next {
+                    // Integrate the sRGB transfer function along the
+                    // straight segment in linear light.
+                    let integral = |x: f64| {
+                        let bend = 0.0031308;
+                        let a = x.min(bend);
+                        let power = 1. + 1. / 2.4;
+                        6.46 * a * a + 1.055 * (x.powf(power) - a.powf(power)) / power
+                            - 0.055 * (x - a)
+                    };
+                    let [a, b] = [last, next].map(light);
+                    (integral(b) - integral(a)) / (b - a)
+                } else {
+                    (last + next) * 0.5
+                };
+                total += (at - length) * mean;
+                length = at;
+                last = next;
+            }
+            (total + (1. - length) * last) as f32
+        };
+        let linear = self.space == ColorSpace::Linear;
+        Color {
+            red: channel(|c| c.red, linear),
+            green: channel(|c| c.green, linear),
+            blue: channel(|c| c.blue, linear),
+            alpha: channel(|c| c.alpha, false),
+        }
+    }
+
     /// The average of points all over the reach.
     fn around(&self, spot: Spot) -> Shade {
         let points = spot.reach.spread(spot.sample.colors);

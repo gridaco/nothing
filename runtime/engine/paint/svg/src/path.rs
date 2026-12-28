@@ -44,7 +44,14 @@ fn geometry(path: &usvg::Path, budget: usize) -> Result<Geometry> {
                 usvg::LineJoin::Round => Join::Round,
             },
         };
-        let shape = if let Some(dash) = style.dasharray() {
+        // Percentages and pathLength can overflow during resolution. An
+        // invalid dash or offset leaves an ordinary continuous stroke in
+        // the 0.51 reader. A valid but excessive repeat count is an error.
+        let pattern = style.dasharray().filter(|values| {
+            let period = values.iter().sum::<f32>();
+            style.dashoffset().is_finite() && period.is_finite() && period > 0.
+        });
+        let shape = if let Some(dash) = pattern {
             // The tree has already applied any pathLength adjustment.
             let runs = outline
                 .dashed(dash, style.dashoffset(), budget)

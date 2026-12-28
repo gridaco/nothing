@@ -150,3 +150,51 @@ fn a_blur_stays_on_its_own_axes_and_a_shadow_keeps_the_source() -> Result<()> {
     assert_eq!(pixel(&picture, 20, 3), [0; 4]);
     Ok(())
 }
+
+#[test]
+fn a_collapsed_gradient_resolves_before_its_transform() -> Result<()> {
+    let art = scene(
+        r##"
+        <defs>
+          <linearGradient id="pad" x1="0.5" x2="0.5">
+            <stop offset="0.25" stop-color="red"/>
+            <stop offset="0.75" stop-color="blue"/>
+          </linearGradient>
+          <linearGradient id="repeat" href="#pad" spreadMethod="repeat"/>
+          <linearGradient id="reflect" href="#pad" spreadMethod="reflect" color-interpolation="linearRGB"/>
+          <radialGradient id="same" href="#pad" fr="50%" r="50%"/>
+          <radialGradient id="empty" href="#same" spreadMethod="repeat"/>
+        </defs>
+        <rect width="10" height="2" fill="url(#pad)"/>
+        <rect width="10" height="2" y="2" fill="url(#repeat)"/>
+        <rect width="10" height="2" y="4" fill="url(#reflect)"/>
+        <rect width="10" height="10" y="6" fill="url(#same)"/>
+        <rect width="10" height="10" y="16" fill="url(#empty)"/>"##,
+        [10, 26],
+    )?;
+    assert_eq!(pixel(&art, 1, 1), [0, 0, 255, 255]);
+    assert_eq!(pixel(&art, 3, 3), [128, 0, 128, 255]);
+    let mixed = pixel(&art, 3, 5);
+    // Half the domain is constant. The other half transitions in light.
+    assert_eq!(mixed, [152, 0, 152, 255]);
+    assert_eq!(pixel(&art, 4, 10), [255, 0, 0, 255]);
+    assert_eq!(pixel(&art, 0, 6), [0, 0, 255, 255]);
+    assert_eq!(pixel(&art, 4, 20), [0; 4]);
+    Ok(())
+}
+
+#[test]
+fn invalid_resolved_dashes_and_excessive_work_are_distinct() -> Result<()> {
+    // Each dash is representable, but a complete period is not.
+    let invalid = scene(
+        r#"<path d="M2 3H14" stroke="red" stroke-width="2" stroke-dasharray="0 3.4e38 0 3.4e38"/>"#,
+        [16, 6],
+    )?;
+    assert_eq!(pixel(&invalid, 9, 3), [255, 0, 0, 255]);
+    let excessive = scene(
+        r#"<path d="M2 3H14" stroke="red" stroke-width="2" stroke-dasharray=".000001 .000001"/>"#,
+        [16, 6],
+    );
+    assert!(excessive.unwrap_err().to_string().contains("dash count"));
+    Ok(())
+}

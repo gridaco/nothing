@@ -50,8 +50,8 @@ impl Compiler<'_> {
             Paint::Pattern(tile) => return self.pattern(tile, opacity, frame),
         };
         let key = (std::ptr::from_ref(base).addr(), opacity.get().to_bits());
-        if let Some(gradient) = self.cache.gradients.get(&key) {
-            return Ok(Fill::Gradient(gradient.clone()));
+        if let Some(fill) = self.cache.gradients.get(&key) {
+            return Ok(fill.clone());
         }
         let stops = base
             .stops()
@@ -72,8 +72,9 @@ impl Compiler<'_> {
             usvg::ColorInterpolation::SRGB => ColorSpace::Srgb,
             usvg::ColorInterpolation::LinearRGB => ColorSpace::Linear,
         };
-        self.cache.gradients.insert(key, gradient.clone());
-        Ok(Fill::Gradient(gradient))
+        let fill = resolved(gradient);
+        self.cache.gradients.insert(key, fill.clone());
+        Ok(fill)
     }
 
     fn pattern(&mut self, pattern: &usvg::Pattern, opacity: Opacity, frame: Frame) -> Result<Fill> {
@@ -125,4 +126,68 @@ impl Compiler<'_> {
             opacity: opacity.get(),
         }))
     }
+}
+
+/// Resolve the 0.51 limiting cases in paint coordinates, before applying
+/// the gradient transform. They cannot be recovered from an inverse that
+/// divides by the collapsed length.
+fn resolved(mut gradient: Gradient) -> Fill {
+    const SMALL: f32 = 1. / 32768.;
+    let clear = || {
+        Fill::Color(Color {
+            red: 0.,
+            green: 0.,
+            blue: 0.,
+            alpha: 0.,
+        })
+    };
+    let distance = |a: [f32; 2], b: [f32; 2]| (b[0] - a[0]).hypot(b[1] - a[1]);
+    let first = gradient.stops[0].color;
+    let last = gradient.stops[gradient.stops.len() - 1].color;
+    match gradient.ramp {
+        Ramp::Linear { from, to } => {
+            let length = distance(from, to);
+            if !length.is_finite() {
+                return clear();
+            }
+            if length <= SMALL {
+                return Fill::Color(match gradient.spread {
+                    Spread::Pad => last,
+                    Spread::Repeat | Spread::Reflect => gradient.mean_color(),
+                });
+            }
+        }
+        Ramp::TwoCircle {
+            focus,
+            start_radius,
+            center,
+            radius,
+        } if distance(focus, center) <= SMALL && (start_radius - radius).abs() <= SMALL => {
+            if gradient.spread != Spread::Pad || radius <= SMALL {
+                // No interval to repeat between identical circles.
+                return clear();
+            }
+            gradient.ramp = Ramp::Radial {
+                center: focus,
+                radius,
+            };
+            gradient.stops = vec![
+                Stop {
+                    at: 0.,
+                    color: first,
+                },
+                Stop {
+                    at: 1.,
+                    color: first,
+                },
+                Stop {
+                    at: 1.,
+                    color: last,
+                },
+            ]
+            .into();
+        }
+        _ => {}
+    }
+    Fill::Gradient(gradient)
 }

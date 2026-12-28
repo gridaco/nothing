@@ -29,7 +29,7 @@ pub struct Document {
 struct Cache {
     paths: HashMap<usize, path::Geometry>,
     pixels: HashMap<usize, Pixels>,
-    gradients: HashMap<(usize, u32), nothing_picture::Gradient>,
+    gradients: HashMap<(usize, u32), Fill>,
 }
 
 type Decode<'a> = dyn FnMut(&[u8]) -> Result<Pixels> + 'a;
