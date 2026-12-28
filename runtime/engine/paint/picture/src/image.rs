@@ -1,7 +1,7 @@
 //! A picture can serve as a texture, just like a photograph. Its pixel grid
 //! and crop belong to the source and are independent of where it is shown.
 
-use crate::{Picture, Pixels, Place, Shared};
+use crate::{Picture, Pixels, Place, Shared, filter::Graph};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ImageSource {
@@ -17,7 +17,10 @@ impl From<Pixels> for ImageSource {
 
 impl From<Picture> for ImageSource {
     fn from(picture: Picture) -> Self {
-        Self::Artwork(Shared::new(Artwork { picture }))
+        Self::Artwork(Shared::new(Artwork {
+            picture,
+            filters: Graph::default(),
+        }))
     }
 }
 
@@ -35,6 +38,8 @@ impl ImageSource {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Artwork {
     pub picture: Picture,
+    /// Evaluated on the complete grid before it is placed or sampled.
+    pub filters: Graph,
 }
 
 /// A pixel's center lies half a unit from its corner in each direction.

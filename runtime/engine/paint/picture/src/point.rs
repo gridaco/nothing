@@ -2,9 +2,11 @@
 //!
 //! It answers what somebody points at, and it tells the tests of a painter
 //! what they should see. It is no painter: it knows no pixels, and it can't say
-//! how much a blur leaves of a color.
+//! how much a scene blur leaves of a color. Sampled artwork has an explicit
+//! grid, so the query evaluates its filters at just the texels it needs.
 mod blend;
 mod color;
+mod filtered;
 mod image;
 mod reach;
 use image::Samples;

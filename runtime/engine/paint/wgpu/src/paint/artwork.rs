@@ -34,6 +34,7 @@ impl Painter {
                 "sampled pictures exceed the texture budget"
             );
             let texture = self.render(&art.picture, art.picture.size, quality, name, room)?;
+            let texture = self.filter(&art, texture, room, name)?;
             self.textures.store(id, &self.tools.bindings, &texture);
         }
         Ok(())
@@ -43,6 +44,11 @@ impl Painter {
 /// Only reached for a cache miss. Placed scenes and masks are part of
 /// this picture, sampled artwork starts a new grid.
 fn inputs<'a>(art: &'a Artwork, mut visit: impl FnMut(&Shared<Artwork>)) {
+    for step in art.filters.steps() {
+        if let nothing_picture::filter::Operation::Image(other) = &step.operation {
+            visit(other);
+        }
+    }
     let mut scenes = vec![&art.picture.scene];
     let mut seen = HashSet::new();
     let mut image = |source: &ImageSource| {

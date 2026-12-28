@@ -1,12 +1,15 @@
 //! A pick needs only the texels under the pointer, even when it goes through
 //! another sampled picture. Share repeated taps for the life of this query.
 use super::{NOTHING, Point, Sample, Shade};
-use crate::{Alpha, Artwork, Edge, Format, ImageSource, Sampling};
+use crate::{
+    Alpha, Artwork, Edge, Format, ImageSource, Sampling,
+    filter::{Input, Operation},
+};
 use std::collections::HashMap;
 
 #[derive(Default)]
 pub(super) struct Samples {
-    stored: HashMap<(usize, [i32; 2]), Shade>,
+    stored: HashMap<(usize, Input, [i32; 2]), Shade>,
 }
 
 impl Samples {
@@ -78,10 +81,58 @@ impl Samples {
     }
 
     fn texel(&mut self, art: &Artwork, at: [i32; 2]) -> Shade {
-        let key = (std::ptr::from_ref(art).addr(), at);
-        if let Some(&color) = self.stored.get(&key) {
-            return color;
+        let id = std::ptr::from_ref(art).addr();
+        let graph = &art.filters;
+        let output = graph.output();
+        if !graph.region(output, art.picture.size).contains(at) {
+            return NOTHING;
         }
+        // Walk backward only as far as this query reaches. A missing tap
+        // schedules that result before the caller retries. A displacement
+        // can discover a new address once its map is available.
+        let mut todo = vec![(output, at)];
+        while let Some(&(index, p)) = todo.last() {
+            let key = (id, index, p);
+            if self.stored.contains_key(&key) {
+                todo.pop();
+                continue;
+            }
+            let color = if let Some(step) = graph.step(index) {
+                if let Operation::Image(image) = &step.operation {
+                    self.texel(image, [0, 1].map(|i| p[i] - step.region.min[i]))
+                } else {
+                    let count = todo.len();
+                    let result = super::filtered::sample(step, p, |input, q| {
+                        if !graph.region(input, art.picture.size).contains(q) {
+                            return NOTHING;
+                        }
+                        self.stored
+                            .get(&(id, input, q))
+                            .copied()
+                            .unwrap_or_else(|| {
+                                todo.push((input, q));
+                                NOTHING
+                            })
+                    });
+                    if count != todo.len() {
+                        continue;
+                    }
+                    if step.operation.keeps_fraction() {
+                        result
+                    } else {
+                        result.map(|v| (v * 255.).round().clamp(0., 255.) / 255.)
+                    }
+                }
+            } else {
+                self.source(art, p)
+            };
+            self.stored.insert(key, color);
+            todo.pop();
+        }
+        self.stored[&(id, output, at)]
+    }
+
+    fn source(&mut self, art: &Artwork, at: [i32; 2]) -> Shade {
         // A regular 4 by 4 grid resolves coverage independently of the
         // painter. Ink coordinates stay at the center of the pixel.
         let [x, y] = at.map(f64::from);
@@ -98,9 +149,7 @@ impl Samples {
                 }
             }
         }
-        let color = sum.map(|v| (v * (255. / 16.)).round().clamp(0., 255.) / 255.);
-        self.stored.insert(key, color);
-        color
+        sum.map(|v| (v * (255. / 16.)).round().clamp(0., 255.) / 255.)
     }
 }
 

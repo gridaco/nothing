@@ -1,5 +1,6 @@
 //! Runs a plan on the device.
 mod artwork;
+mod filter;
 mod jobs;
 mod painting;
 mod prepared;
@@ -231,7 +232,14 @@ impl Painter {
         name: &str,
         room: Room,
     ) -> Result<wgpu::Texture> {
-        let [width, height] = picture.size;
+        let texture = self.target(picture.size)?;
+        let view = texture.create_view(&Default::default());
+        let to = Destination { name, view };
+        self.on(&to, (picture, corner), quality, room)?;
+        Ok(texture)
+    }
+
+    fn target(&self, [width, height]: [u32; 2]) -> Result<wgpu::Texture> {
         ensure!(width > 0 && height > 0, "a picture without pixels");
         ensure!(
             width.max(height) <= self.device.limits().max_texture_dimension_2d,
@@ -255,9 +263,6 @@ impl Painter {
             view_formats: &[],
             texture_binding_view_dimension: None,
         });
-        let view = texture.create_view(&Default::default());
-        let to = Destination { name, view };
-        self.on(&to, (picture, corner), quality, room)?;
         Ok(texture)
     }
 

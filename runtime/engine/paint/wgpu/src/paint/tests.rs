@@ -7,6 +7,7 @@ mod crisp;
 mod crowded;
 mod deep;
 mod endless;
+mod filters;
 mod flat;
 mod footage;
 mod kept;

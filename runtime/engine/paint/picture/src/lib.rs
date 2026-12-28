@@ -39,6 +39,7 @@ mod bounds;
 mod coverage;
 mod effect;
 mod extent;
+pub mod filter;
 mod image;
 mod ink;
 mod item;
