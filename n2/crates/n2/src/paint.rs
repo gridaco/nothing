@@ -221,7 +221,7 @@ pub struct PaintEnvironmentKey {
 
 fn fresh_paint_context_id() -> u64 {
     NEXT_PAINT_CONTEXT_ID
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
             next.checked_add(1)
         })
         .expect("paint context identity space exhausted")

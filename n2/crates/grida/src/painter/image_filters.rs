@@ -388,7 +388,7 @@ pub fn create_shadows_highlights_filter(params: ShadowsHighlightsParams) -> sk::
 /// * `filters` - A slice of Skia ColorFilters to combine
 ///
 /// # Returns
-/// A combined Skia ColorFilter, or None if the slice is empty
+/// A combined Skia ColorFilter, or None if the slice is empty or composition fails
 pub fn combine_color_filters(filters: &[sk::ColorFilter]) -> Option<sk::ColorFilter> {
     if filters.is_empty() {
         return None;
@@ -403,12 +403,7 @@ pub fn combine_color_filters(filters: &[sk::ColorFilter]) -> Option<sk::ColorFil
     // combine the color matrices directly for better performance
     let mut combined = filters[0].clone();
     for filter in &filters[1..] {
-        if let Some(new_combined) = color_filters::compose(filter, &combined) {
-            combined = new_combined;
-        } else {
-            // If composition fails, return None
-            return None;
-        }
+        combined = color_filters::compose(filter, &combined)?;
     }
 
     Some(combined)

@@ -452,10 +452,7 @@ fn template_chain<'d>(servers: &PaintServers<'d>, first: HtmlElement<'d>) -> Vec
     let mut chain = vec![first];
     let mut visited: HashSet<NodeId> = HashSet::from([first.node_id()]);
     let mut current = first;
-    loop {
-        let Some(reference) = paint_server_href(current) else {
-            break;
-        };
+    while let Some(reference) = paint_server_href(current) {
         let Some(fragment) = reference.strip_prefix('#') else {
             // An external href template: the edge is not followed. The
             // element's own attributes still resolve; if its meaning

@@ -178,9 +178,8 @@ impl StrokeDashIntervals {
     }
 
     fn has_positive_painted_interval(&self) -> bool {
-        self.intervals
-            .chunks_exact(2)
-            .any(|paint_and_gap| paint_and_gap[0] > 0.0)
+        let (pairs, _) = self.intervals.as_chunks::<2>();
+        pairs.iter().any(|&[paint, _]| paint > 0.0)
     }
 
     fn cycle_length(&self) -> f32 {

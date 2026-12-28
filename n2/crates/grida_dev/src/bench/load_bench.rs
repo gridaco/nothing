@@ -29,6 +29,7 @@ use grida::resources::ByteStore;
 use grida::runtime::camera::Camera2D;
 use grida::runtime::font_repository::FontRepository;
 use grida::runtime::scene::{Backend, Renderer};
+use std::cmp::Reverse;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -317,7 +318,7 @@ fn layout_diff(scene: &Scene, width: i32, height: i32, threshold: f32) {
         }
         println!("\n  By node type:");
         let mut type_vec: Vec<_> = type_counts.into_iter().collect();
-        type_vec.sort_by(|a, b| b.1.cmp(&a.1));
+        type_vec.sort_by_key(|&(_, count)| Reverse(count));
         for (t, count) in &type_vec {
             println!("    {}: {}", t, count);
         }
@@ -349,7 +350,7 @@ fn layout_diff(scene: &Scene, width: i32, height: i32, threshold: f32) {
         }
         println!("  By parent type:");
         let mut parent_vec: Vec<_> = parent_counts.into_iter().collect();
-        parent_vec.sort_by(|a, b| b.1.cmp(&a.1));
+        parent_vec.sort_by_key(|&(_, count)| Reverse(count));
         for (p, count) in &parent_vec {
             println!("    {}: {}", p, count);
         }

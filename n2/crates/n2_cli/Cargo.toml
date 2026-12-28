@@ -1,7 +1,7 @@
 [package]
 name = "n2_cli"
 version = "0.0.0"
-edition = "2024"
+edition.workspace = true
 description = "The n2 Web render command. Renders standalone SVG and inline-HTML SVG through websem -> rframe -> n2 as Base or exact-time Sample frames to CPU PNGs."
 license.workspace = true
 repository.workspace = true

@@ -918,10 +918,9 @@ fn decode_paint_item(item: &fbs::PaintStackItem<'_>) -> Option<Paint> {
             let ip = item.paint_as_image_paint()?;
             let image_ref = if let Some(hash_ref) = ip.image_as_resource_ref_hash() {
                 ResourceRef::HASH(hash_ref.hash().unwrap_or("").to_owned())
-            } else if let Some(rid_ref) = ip.image_as_resource_ref_rid() {
-                ResourceRef::RID(rid_ref.rid().unwrap_or("").to_owned())
             } else {
-                return None;
+                let rid_ref = ip.image_as_resource_ref_rid()?;
+                ResourceRef::RID(rid_ref.rid().unwrap_or("").to_owned())
             };
             let alignement = ip
                 .alignement()

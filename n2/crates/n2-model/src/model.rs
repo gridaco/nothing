@@ -32,7 +32,7 @@ pub struct ArenaId(u64);
 
 fn fresh_arena_id() -> ArenaId {
     let id = NEXT_ARENA_ID
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
             next.checked_add(1)
         })
         .expect("document arena identity space exhausted");

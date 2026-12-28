@@ -64,6 +64,7 @@ jobs:
             bin/check-fixtures \
             docs/wg/consolidation/lock-graph-changes.toml \
             docs/wg/consolidation/paint-vocabulary-gap.md \
+            rust-toolchain.toml \
             n2 \
             fixtures \
             third_party/externals/fixtures \
@@ -149,11 +150,6 @@ jobs:
             libxrandr-dev \
             libxxf86vm-dev \
             mesa-common-dev
-
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.92.0
 
       - name: Cache cargo build outputs
         uses: Swatinem/rust-cache@v2
@@ -248,9 +244,6 @@ jobs:
         run: |
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.92.0
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: n2 -> target
@@ -328,11 +321,6 @@ jobs:
             libxxf86vm-dev \
             mesa-common-dev
 
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.92.0
-
       - name: Cache cargo build outputs
         uses: Swatinem/rust-cache@v2
         with:
@@ -362,7 +350,6 @@ jobs:
       N2_GATE_REQUIRE_HOST_BASELINES: "1"
       N2_GATE_SOURCE_SHA: ${{ needs.scope.outputs.head }}
       N2_GATE_CI_RUN_ID: ${{ github.run_id }}
-      N2_GATE_RUST_TOOLCHAIN: "1.92.0"
       N2_GATE_SKIA_SAFE: "0.158.0"
     steps:
       - name: Checkout head revision
@@ -406,11 +393,6 @@ jobs:
             libxxf86vm-dev \
             mesa-common-dev
 
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.92.0
-
       - name: Cache cargo build outputs
         uses: Swatinem/rust-cache@v2
         with:
@@ -419,6 +401,9 @@ jobs:
           cache-all-crates: true
           cache-workspace-crates: true
           cache-on-failure: true
+
+      - name: Record the compiler used for the gate
+        run: echo "N2_GATE_RUST_TOOLCHAIN=$(rustc --version | cut -d ' ' -f2)" >> "$GITHUB_ENV"
 
       - name: Build the shot host and gate together
         run: >-
@@ -503,11 +488,6 @@ jobs:
             libxrandr-dev \
             libxxf86vm-dev \
             mesa-common-dev
-
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.92.0
 
       - name: Cache cargo build outputs
         uses: Swatinem/rust-cache@v2

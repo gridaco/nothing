@@ -1913,7 +1913,7 @@ impl Track {
         let source = source.into();
         validate_track_identity(&source, target, TrackKind::PathGeometry)?;
         let effect = EasedDiscretePair::path(from, to, easing);
-        validate_discrete_path_values(&source, [effect.from(), effect.to()].into_iter())?;
+        validate_discrete_path_values(&source, [effect.from(), effect.to()])?;
         Ok(Self {
             source,
             target,

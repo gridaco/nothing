@@ -782,10 +782,7 @@ fn read_property_with_inheritance(
                 // Inheritable + absent → take parent's computed value.
             }
         }
-        cur = match cur.parent {
-            Some(id) => dom.node(id),
-            None => return None,
-        };
+        cur = dom.node(cur.parent?);
     }
 }
 
@@ -1420,13 +1417,7 @@ fn parse_lighting(
             "feSpotLight" => {
                 let cone_raw = get_attr(child, "limitingConeAngle").and_then(parse_length_px);
                 // Blink fallback: out-of-range `[-90, 90]` or absent → 90°.
-                let limiting_cone_angle = cone_raw.and_then(|v| {
-                    if (-90.0..=90.0).contains(&v) {
-                        Some(v)
-                    } else {
-                        None
-                    }
-                });
+                let limiting_cone_angle = cone_raw.filter(|v| (-90.0..=90.0).contains(v));
                 let specular_exponent = get_attr(child, "specularExponent")
                     .and_then(parse_length_px)
                     .unwrap_or(1.0)

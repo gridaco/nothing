@@ -40,3 +40,4 @@ glow = "0.17"
 # Workspace-lints opt-in deferred: `unreachable_pub = warn` flags 46
 # internal `pub` items in this binary crate. Demoting them to
 # pub(crate) is follow-up hygiene, not landing scope.
+[lints]

@@ -9,6 +9,7 @@ on:
       - ".gitmodules"
       - "n2/Cargo.toml"
       - "n2/Cargo.lock"
+      - "rust-toolchain.toml"
       - "n2/rust-toolchain.toml"
       - "n2/crates/**"
       - "fixtures/**"
@@ -22,6 +23,7 @@ on:
       - ".gitmodules"
       - "n2/Cargo.toml"
       - "n2/Cargo.lock"
+      - "rust-toolchain.toml"
       - "n2/rust-toolchain.toml"
       - "n2/crates/**"
       - "fixtures/**"
@@ -45,11 +47,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.92.0
 
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -98,12 +95,6 @@ jobs:
             libxxf86vm-dev \
             mesa-common-dev
 
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.92.0
-          components: clippy
-
       - name: Cache cargo build outputs
         uses: Swatinem/rust-cache@v2
         with:
@@ -116,7 +107,7 @@ jobs:
       - name: Run clippy
         env:
           FORCE_SKIA_BINARIES_DOWNLOAD: "1"
-        run: cargo clippy --no-deps --workspace --exclude grida-canvas-wasm -- -D warnings
+        run: cargo clippy --locked --no-deps --workspace --exclude grida-canvas-wasm -- -D warnings
 
   test:
     name: cargo test
@@ -164,11 +155,6 @@ jobs:
             libxxf86vm-dev \
             mesa-common-dev
 
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.92.0
-
       - name: Cache cargo build outputs
         uses: Swatinem/rust-cache@v2
         with:
@@ -182,7 +168,7 @@ jobs:
         env:
           FORCE_SKIA_BINARIES_DOWNLOAD: "1"
           N2_REFTEST_ARTIFACTS: ${{ runner.temp }}/n2-reftest-${{ github.run_id }}-${{ github.run_attempt }}
-        run: cargo test --workspace --exclude grida-canvas-wasm
+        run: cargo test --locked --workspace --exclude grida-canvas-wasm
 
       - name: Test vendored usvg
         run: cargo test --manifest-path ../third_party/usvg/Cargo.toml --target-dir target
