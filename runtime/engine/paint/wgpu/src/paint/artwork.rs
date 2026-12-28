@@ -40,10 +40,6 @@ impl Painter {
     }
 
     pub(super) fn supply(&mut self, quality: Quality, name: &str, room: Room) -> Result<()> {
-        ensure!(
-            self.textures.grid_bytes() <= room.bytes,
-            "sampled pictures exceed the texture budget"
-        );
         for (id, art) in std::mem::take(&mut self.textures.grids) {
             let texture = self.render(&art.picture, art.picture.size, quality, name, room)?;
             let texture = self.filter(&art, texture, room, name)?;

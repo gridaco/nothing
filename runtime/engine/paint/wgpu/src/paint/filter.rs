@@ -48,6 +48,8 @@ struct Schedule {
     values: Vec<f32>,
     draws: Vec<Draw>,
     last: Vec<usize>,
+    /// Peak temporary texture bytes. Source and output are reserved separately.
+    bytes: u64,
 }
 
 impl Schedule {
@@ -146,6 +148,7 @@ impl Schedule {
             values,
             draws,
             last,
+            bytes: taken.most,
         })
     }
 }
@@ -171,7 +174,7 @@ impl Painter {
         if last.region != finish.region || last.operation.keeps_fraction() {
             steps.push(&finish);
         }
-        let grids = self.textures.grid_bytes();
+        let grids = self.textures.reserved_grids();
         let source_bytes = u64::from(size[0]) * u64::from(size[1]) * 4;
         ensure!(
             grids + source_bytes <= room.bytes,
@@ -184,6 +187,8 @@ impl Painter {
             room.bytes - grids - source_bytes,
             &self.device.limits(),
         )?;
+        self.textures
+            .fit_grids(room.bytes - source_bytes - schedule.bytes);
         let buffer = |data| {
             self.device
                 .create_buffer_init(&wgpu::util::BufferInitDescriptor {

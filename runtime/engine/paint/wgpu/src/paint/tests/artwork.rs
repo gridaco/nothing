@@ -76,6 +76,52 @@ fn a_nested_grid_is_shared_by_ink_and_a_mesh_and_lives_only_while_referenced() {
 }
 
 #[test]
+fn a_sampled_outline_mask_uses_the_same_chord_as_a_drawing() {
+    let mut pen = nothing_picture::Pen::default();
+    pen.start([0., 0.]);
+    pen.quad([0.5, 0.02], [1., 0.]);
+    pen.line([1., 0.015]);
+    pen.line([0., 0.015]);
+    pen.close();
+    let curve = Shared::new(Outline::Trace(pen.finish(Rule::NonZero)));
+    let mut painter = painter();
+    for masked in [false, true] {
+        let mut items = Items::default();
+        let open = items.open();
+        let outline = if masked {
+            rect([0; 2], [1; 2])
+        } else {
+            curve.clone()
+        };
+        items.push(Place::HERE, drawing(outline, plain(color(1., 1., 1., 1.))));
+        let mask = masked.then(|| Mask::Outline {
+            place: Place::HERE,
+            outline: curve.clone(),
+        });
+        items.close(
+            open,
+            Place::HERE,
+            Group {
+                mask,
+                ..Group::default()
+            },
+        );
+        let picture = Picture::of([1; 2], items);
+        // This point is outside the actual curve but inside its chord.
+        assert_eq!(picture.at([38.5 / 64., 0.5 / 64.])[3], 0.);
+        let mut sampled = Items::default();
+        sampled.push(
+            Place::HERE,
+            coat(ImagePaint::new(picture, Place::HERE), [1; 2]),
+        );
+        let art = Picture::of([1; 2], sampled);
+        let pixel = paint(&mut painter, &art, Quality::Finished)[0];
+        assert_eq!(pixel, [4; 4], "masked = {masked}");
+        assert_eq!(art.at([0.5; 2]), [4. / 255.; 4], "masked = {masked}");
+    }
+}
+
+#[test]
 fn every_tap_obeys_the_edge_and_opacity_is_applied_once() {
     let mut painter = painter();
     let source = stripes();
@@ -362,7 +408,7 @@ fn a_cold_window_reserves_the_whole_chain_before_it_fits_its_textures() {
     let mut room = Room::of(4096);
     let prepared = prepare(&mut cold, room).ok().unwrap();
     let grids = (8 * 8 + 2 * 2) * 4;
-    assert_eq!(cold.textures.grid_bytes(), grids);
+    assert_eq!(cold.textures.reserved_grids(), grids);
     assert!(prepared.memory.bytes > 0);
     room.bytes = grids + prepared.memory.bytes - 1;
     // Reserving only the direct child would let this through.
@@ -370,12 +416,23 @@ fn a_cold_window_reserves_the_whole_chain_before_it_fits_its_textures() {
         prepare(&mut painter(), room),
         Err(Unpainted::Full(_))
     ));
-    let mut warm = painter();
-    paint(&mut warm, &picture, quality);
-    assert!(matches!(prepare(&mut warm, room), Err(Unpainted::Full(_))));
     room.bytes += 1;
     assert!(prepare(&mut cold, room).is_ok());
     assert_eq!(cold.textures.grids.len(), 2);
+
+    // A ready 8x8 already contains its tile. The tile can go if that
+    // makes room, but the 8x8 itself is still needed.
+    let mut warm = painter();
+    paint(&mut warm, &picture, quality);
+    assert_eq!(warm.textures.bytes(), grids);
+    room.bytes -= 2 * 2 * 4;
+    assert!(prepare(&mut warm, room).is_ok());
+    assert_eq!(warm.textures.bytes(), 8 * 8 * 4);
+    room.bytes -= 1;
+    assert!(matches!(prepare(&mut warm, room), Err(Unpainted::Full(_))));
+    room.bytes = 8 * 8 * 4 - 1;
+    let err = within(&mut warm, &picture, quality, room).unwrap_err();
+    assert!(err.to_string().contains("sampled pictures"));
 }
 
 #[test]

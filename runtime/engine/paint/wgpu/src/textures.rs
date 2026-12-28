@@ -55,6 +55,10 @@ struct Kept {
 }
 
 impl Kept {
+    fn is_grid(&self) -> bool {
+        matches!(self.owner, Owner::Grid(_))
+    }
+
     fn bytes(&self) -> u64 {
         let (_, [width, height], format, _) = self.key;
         u64::from(width) * u64::from(height) * u64::from(each(format))
@@ -214,30 +218,41 @@ impl Textures {
         self.waiting.clear();
         self.grids.clear();
         self.let_go(|kept| kept.group.is_none() || kept.owner.gone() || kept.is_past());
-        self.trim();
+        self.trim(self.room, |_| true);
         for kept in self.kept.iter_mut().flatten() {
             kept.waits = kept.waits.saturating_add(1);
         }
     }
 
-    /// Reserve the grids a window reads before dividing its other work.
-    pub(crate) fn grid_bytes(&mut self) -> u64 {
-        self.trim();
+    /// Only grids needed by this picture compete with its working textures.
+    /// Any others can go as soon as we know the peak of the next pass.
+    pub(crate) fn reserved_grids(&self) -> u64 {
         self.kept
             .iter()
             .flatten()
-            .filter(|kept| matches!(kept.owner, Owner::Grid(_)))
+            .filter(|kept| kept.is_grid() && kept.waits == 0)
             .map(Kept::bytes)
             .sum()
     }
 
-    fn trim(&mut self) {
-        while self.bytes() > self.room {
-            let waits = self.kept.iter().flatten().map(|kept| kept.waits).max();
+    /// Make the window or filter fit even if an earlier picture is still live.
+    /// Keep a ready grid that the current picture reads, including nested inputs.
+    pub(crate) fn fit_grids(&mut self, bytes: u64) {
+        self.trim(bytes, Kept::is_grid);
+        self.trim(self.room, |_| true);
+    }
+
+    fn trim(&mut self, room: u64, counts: impl Fn(&Kept) -> bool) {
+        loop {
+            let kept = self.kept.iter().flatten().filter(|k| counts(k));
+            if kept.clone().map(Kept::bytes).sum::<u64>() <= room {
+                break;
+            }
+            let waits = kept.map(|kept| kept.waits).max();
             let Some(longest) = waits.filter(|&waits| waits > 0) else {
                 break;
             };
-            self.let_go(|kept| kept.waits == longest);
+            self.let_go(|kept| kept.waits == longest && counts(kept));
         }
     }
 
@@ -250,6 +265,7 @@ impl Textures {
     }
 
     /// How much memory all pixels take.
+    #[cfg(test)]
     pub(crate) fn bytes(&self) -> u64 {
         self.kept.iter().flatten().map(Kept::bytes).sum()
     }

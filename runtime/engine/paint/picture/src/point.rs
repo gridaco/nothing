@@ -100,6 +100,15 @@ impl Spot {
             || outline.any_curve(|curve| self.reach.meets(curve, self.sample.edges))
     }
 
+    /// Drawing and masking use the same tessellated edges on a stored grid.
+    fn covered(&self, outline: &Outline, query: Query) -> bool {
+        if query == Query::Coverage && self.reach.is_point() {
+            outline.covers_sample(self.sample.edges, self.sample.pixel)
+        } else {
+            self.sees(outline)
+        }
+    }
+
     /// Whether it sees something that is outside of an outline.
     fn sees_past(&self, outline: &Outline) -> bool {
         !outline.holds(self.sample.edges)
@@ -253,12 +262,7 @@ impl<'a> Walk<'a> {
                 match &thing.item.kind {
                     Kind::Drawing(drawing) => {
                         let shows = match &drawing.shape {
-                            Shape::Outline(outline)
-                                if self.query == Query::Coverage && spot.reach.is_point() =>
-                            {
-                                share(outline.covers_sample(spot.sample.edges, spot.sample.pixel))
-                            }
-                            Shape::Outline(outline) => share(spot.sees(outline)),
+                            Shape::Outline(outline) => share(spot.covered(outline, self.query)),
                             Shape::Crisp(outline) => {
                                 share(outline.covers_center(spot.sample.colors, spot.sample.pixel))
                             }
@@ -346,9 +350,10 @@ impl<'a> Walk<'a> {
                 shows,
             } => {
                 let through = match &group.mask {
-                    Some(Mask::Outline { place, outline }) => {
-                        share((spot.stand(place)).is_some_and(|spot| spot.sees(outline)))
-                    }
+                    Some(Mask::Outline { place, outline }) => share(
+                        spot.stand(place)
+                            .is_some_and(|spot| spot.covered(outline, self.query)),
+                    ),
                     Some(Mask::Silhouette(mesh)) => share(mesh.triangle(spot).is_some()),
                     Some(Mask::Painted { .. }) | None => 1.,
                 };

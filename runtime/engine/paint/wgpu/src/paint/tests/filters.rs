@@ -45,6 +45,38 @@ fn check(painter: &mut Painter, graph: Graph) -> Vec<[u8; 4]> {
 }
 
 #[test]
+fn a_filter_can_reclaim_room_from_an_unrelated_live_picture() {
+    let first = picture(Graph::default());
+    let mut graph = Graph::default();
+    let large = Region::grid([512; 2]);
+    let fill = graph
+        .push(large, Operation::Flood([1., 0., 0., 1.]))
+        .unwrap();
+    graph
+        .push(Region::grid(SIZE), Operation::Offset(fill, [0; 2]))
+        .unwrap();
+    let next = picture(graph);
+    let quality = Quality::Finished;
+    let mut room = Room::of(4096);
+    // Exactly enough for the source, the final grid and the flood.
+    let grid = u64::from(SIZE[0] * SIZE[1] * 4);
+    room.bytes = 2 * grid + 512 * 512 * 4;
+    let expected = bytes(&within(&mut painter(), &next, quality, room).unwrap());
+    let mut warm = painter();
+    let other = paint(&mut warm, &first, quality);
+    assert_eq!(warm.textures.bytes(), grid);
+    assert_eq!(
+        bytes(&within(&mut warm, &next, quality, room).unwrap()),
+        expected
+    );
+    assert_eq!(warm.textures.bytes(), grid);
+    assert_eq!(paint(&mut warm, &first, quality), other);
+    // Removing a byte from the fresh budget must still reject the graph.
+    room.bytes -= 1;
+    assert!(within(&mut painter(), &next, quality, room).is_err());
+}
+
+#[test]
 fn two_inputs_can_share_an_earlier_result_and_the_unfiltered_grid() {
     let mut painter = painter();
     let mut graph = Graph::default();
