@@ -28,6 +28,15 @@ fn main() -> Result<()> {
             std::process::exit(2);
         }
     };
+    // The comparison runner keeps the two workspaces in separate
+    // processes. Leave stdout as raw RGBA, including for binary callers.
+    if args.next().as_deref() == Some(std::ffi::OsStr::new("--intrinsic")) {
+        if let Some([w, h]) = doc.intrinsic() {
+            eprintln!("[{w:?},{h:?}]");
+        } else {
+            eprintln!("null");
+        }
+    }
     io::stdout().write_all(&premultiply(doc.rasterize(size)?.rgba))?;
     Ok(())
 }

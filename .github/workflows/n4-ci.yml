@@ -169,9 +169,17 @@ jobs:
           persist-credentials: false
       - name: Build portable Rust crates and test the format
         run: |
-          cargo build --locked --no-default-features -p nothing-format -p nothing-picture -p nothing-paint-wgpu -p nothing-installed-fonts -p nothing-editor-hud -p nothing-openusd
+          cargo build --locked --no-default-features -p nothing-format -p nothing-picture -p nothing-paint-wgpu -p nothing-svg -p nothing-installed-fonts -p nothing-editor-hud -p nothing-openusd
           cargo check --locked -p nothing-spatial-cycles --lib
           cargo test --locked -p nothing-format
+          cargo test --locked -p nothing-svg --lib
+      - name: Check the native SVG dependency boundary
+        run: |
+          cargo tree --locked --edges normal --prefix none -p nothing-engine --features host-audio,native-decode > "$RUNNER_TEMP/native-tree"
+          if grep -E '^(resvg|tiny-skia|filtra_kernels) v' "$RUNNER_TEMP/native-tree"; then
+            echo "Native linked artwork must use the shared painter."
+            exit 1
+          fi
       - name: Test the search for installed fonts
         if: runner.os != 'Linux'
         run: cargo test --locked -p nothing-installed-fonts
@@ -349,7 +357,9 @@ jobs:
           node ../sdk/tools/docs.mjs check
       - name: Compare painted pictures with the rules of their description on Metal
         if: steps.metal.outputs.available == 'true'
-        run: cargo test --locked -p nothing-paint-wgpu
+        run: |
+          cargo test --locked -p nothing-paint-wgpu
+          cargo test --locked -p nothing-svg --example svg_replay
       - name: Generate shared fixtures for the tests on Metal
         if: steps.metal.outputs.available == 'true'
         run: |
@@ -559,6 +569,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers
+      - name: Check linked SVGs and device-free picks against the software device
+        if: ${{ !inputs.painter_arguments }}
+        run: cargo test --locked -p nothing-svg --example svg_replay
       - name: Compare painted pictures with the rules of their description in software
         env:
           ARGUMENTS: ${{ inputs.painter_arguments }}
