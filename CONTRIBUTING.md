@@ -4,6 +4,30 @@ Start in the [project that owns the change](AGENTS.md). Each project has
 its own build and test commands. For bugs in the Grida product editor or
 services, use [gridaco/grida](https://github.com/gridaco/grida/issues).
 
+## Rust toolchains
+
+Use the latest [stable Rust release](https://blog.rust-lang.org/releases/latest/)
+and pin its exact patch version. Keep the [repository default](rust-toolchain.toml)
+and the independent [runtime](runtime/rust-toolchain.toml),
+[cycles-rs](libs/cycles-rs/rust-toolchain.toml), [NCF](ncf/rust-toolchain.toml)
+and [N2](n2/rust-toolchain.toml) pins in sync. Preserve each workspace's
+lockfile and run its checks separately. Document any older toolchain next
+to its pin with the incompatibility and the check needed to retire it.
+
+Use [rustup](https://rustup.rs/) and start Cargo in the owning directory.
+Rustup selects a toolchain from the working directory, even when Cargo
+takes a different `--manifest-path`. The root default covers repository
+commands and the standalone SDK experiment. If a version differs, check
+`rustup show active-toolchain`, `rustc --version`, `cargo --version`,
+`PATH`, `RUSTUP_TOOLCHAIN`, `RUSTC` and `CARGO_BUILD_RUSTC`.
+CI uses the same files. Native packaging checks both tool versions before
+building its dependencies.
+
+The [canvas WASM build](docs/contributing/setup.md#emscripten) needs its
+own compiler for the prebuilt Skia archives. Run native checks from `n2/`.
+See the [direct dependency review](docs/contributing/rust-dependencies.md)
+before refreshing lockfiles.
+
 ## Where examples belong
 
 Keep a focused demonstration with the engine or format it exercises. If you
