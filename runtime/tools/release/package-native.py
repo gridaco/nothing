@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 
 import linux_runtime
 import windows_runtime
@@ -78,6 +79,19 @@ def output(*args, **kwargs):
 
 def dump(path, payload):
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def release_rust_version(source):
+    # Check before building native dependencies. A rustup override or a
+    # system compiler earlier on PATH can bypass the workspace pin.
+    with (source / "rust-toolchain.toml").open("rb") as file:
+        pin = tomllib.load(file)["toolchain"]["channel"]
+    compiler = os.getenv("RUSTC") or os.getenv("CARGO_BUILD_RUSTC") or "rustc"
+    rust = output(compiler, "--version", cwd=source)
+    cargo = output("cargo", "--version", cwd=source)
+    if rust.split()[:2] != ["rustc", pin] or cargo.split()[:2] != ["cargo", pin]:
+        raise ValueError(f"Expected Rust {pin} from {source / 'rust-toolchain.toml'}, got {rust} and {cargo}")
+    return rust
 
 
 def build_executables(source, build, prefix, jobs, rust_target, system):
@@ -325,6 +339,7 @@ def package_native(source, version, out, build):
     for tool in ("cmake", "ninja", "cargo", *platform_tools):
         if not shutil.which(tool):
             raise ValueError(f"Required build tool is missing: {tool}")
+    rust = release_rust_version(source)
     revision = output("git", "-C", source, "rev-parse", "HEAD")
     build_env = {**os.environ}
     recipe = ["bash"]
@@ -392,7 +407,7 @@ def package_native(source, version, out, build):
         })
         dump(package / "native-build.json", {
             "nothingCommit": revision, "target": rust_target, **platform_requirements, "buildSDK": build_sdk,
-            "rust": output("rustc", "--version", cwd=source),
+            "rust": rust,
             "compiler": compiler,
             "cargoLockSha256": digest(source / "Cargo.lock"),
             "engineCargoFeatures": list(FEATURES),
