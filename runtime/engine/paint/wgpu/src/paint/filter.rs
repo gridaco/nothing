@@ -204,6 +204,9 @@ impl Painter {
         let headers = buffer(bytemuck::cast_slice(&schedule.filters));
         let values = buffer(bytemuck::cast_slice(&schedule.values));
         let common = self.tools.workshop.shared(&headers, &values);
+        self.tools
+            .workshop
+            .want(schedule.draws.iter().map(|draw| draw.tool));
         let bindings = &self.tools.bindings;
         let view = source.create_view(&Default::default());
         let original = Finished {
@@ -237,7 +240,7 @@ impl Painter {
             };
             let tone = inputs.next().map(|i| &image(i).tone);
             let [w, h] = draw.size;
-            self.tools.workshop.want(draw.tool);
+
             for y in (0..h).step_by(draw.rows as usize) {
                 let mut pass = recorder.pass(draw.tool.name(), target, y == 0, None);
                 pass.set_pipeline(self.tools.workshop.pipeline(draw.tool));

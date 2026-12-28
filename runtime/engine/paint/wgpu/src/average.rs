@@ -199,6 +199,7 @@ impl TurnData {
 /// together.
 pub(crate) struct Averager {
     average: wgpu::RenderPipeline,
+    single: wgpu::RenderPipeline,
     /// For the bytes of a picture.
     settle: wgpu::RenderPipeline,
     /// For a study.
@@ -207,8 +208,11 @@ pub(crate) struct Averager {
 
 impl Averager {
     pub(crate) fn new(device: &wgpu::Device, bindings: &Bindings) -> Self {
-        let make = |label, source: &str, groups: &[&wgpu::BindGroupLayout], format, adds: bool| {
-            let shaders = own_shader(device, label, source);
+        let make = |label,
+                    shaders: &wgpu::ShaderModule,
+                    groups: &[&wgpu::BindGroupLayout],
+                    format,
+                    adds: bool| {
             let groups: Vec<_> = groups.iter().copied().map(Some).collect();
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(label),
@@ -224,13 +228,13 @@ impl Averager {
                 label: Some(label),
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
-                    module: &shaders,
+                    module: shaders,
                     entry_point: Some("everywhere"),
                     compilation_options: Default::default(),
                     buffers: &[],
                 },
                 fragment: Some(wgpu::FragmentState {
-                    module: &shaders,
+                    module: shaders,
                     entry_point: Some(label),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
@@ -251,10 +255,9 @@ impl Averager {
         };
         let passes = include_str!("shaders/passes.wgsl");
         let average = [passes, include_str!("shaders/average.wgsl")].concat();
-        let settle = |format| {
-            let shader = include_str!("shaders/settle.wgsl");
-            make("settle", shader, &[&bindings.tone], format, false)
-        };
+        let average = own_shader(device, "average", &average);
+        let settle = own_shader(device, "settle", include_str!("shaders/settle.wgsl"));
+        let settle = |format| make("settle", &settle, &[&bindings.tone], format, false);
         Self {
             average: make(
                 "average",
@@ -263,6 +266,13 @@ impl Averager {
                 pool::STILL,
                 true,
             ),
+            single: make(
+                "average",
+                &average,
+                &[&bindings.turn, &bindings.sheet, &bindings.tone],
+                PICTURE,
+                false,
+            ),
             settle: settle(PICTURE),
             keep: settle(pool::STILL),
         }
@@ -270,20 +280,25 @@ impl Averager {
 
     /// Add up what the passes of one turn left. The first turn starts anew.
     /// `split` says which pixels need more than that one.
-    pub(crate) fn average(
+    pub(crate) fn average<'r>(
         &self,
-        recorder: &mut Recorder<'_>,
-        turn: (&wgpu::BindGroup, u32),
+        recorder: &'r mut Recorder<'_>,
         (sheet, split): (&pool::Sheet, &pool::Finished),
-        still: &pool::Finished,
+        to: &wgpu::TextureView,
         first: bool,
-    ) {
-        let mut pass = recorder.pass("average", &still.view, first, None);
-        pass.set_pipeline(&self.average);
-        pass.set_bind_group(0, turn.0, &[turn.1]);
+    ) -> wgpu::RenderPass<'r> {
+        // All multiples of 1/2048 from average.wgsl fit exactly in
+        // float16. A single turn needs no intermediate sum.
+        let (name, pipeline) = if to.texture().format() == PICTURE {
+            ("settle", &self.single)
+        } else {
+            ("average", &self.average)
+        };
+        let mut pass = recorder.pass(name, to, first, None);
+        pass.set_pipeline(pipeline);
         pass.set_bind_group(1, &sheet.samples, &[]);
         pass.set_bind_group(2, &split.tone, &[]);
-        pass.draw(0..3, 0..1);
+        pass
     }
 
     /// Put a finished window where it belongs on the texture of a picture or of a

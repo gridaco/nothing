@@ -83,10 +83,10 @@ pub(crate) fn released(bytes: u64) {
     note(|f| f.targets_bytes -= bytes);
 }
 
-pub(crate) fn pool(total: u64, added: u64) {
+pub(crate) fn pool(before: u64, after: u64, added: u64) {
     note(|f| {
         f.pooled += usize::from(added != 0);
-        f.pool_bytes = total + added;
+        f.pool_bytes = f.pool_bytes - before + after;
         f.peak = f.peak.max(f.pool_bytes + f.targets_bytes);
     });
 }

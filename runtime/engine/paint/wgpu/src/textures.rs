@@ -24,8 +24,15 @@ pub(crate) struct Textures {
     kept: Vec<Option<Kept>>,
     waiting: Vec<(usize, Pixels)>,
     /// New picture grids reached while planning visible coats and meshes.
-    pub(crate) grids: Vec<(usize, Shared<Artwork>)>,
+    pub(crate) grids: Vec<Grid>,
     pub(crate) passes: usize,
+}
+
+/// A missing source. After planning, every input belongs to an earlier round.
+pub(crate) struct Grid {
+    pub(crate) id: usize,
+    pub(crate) art: Shared<Artwork>,
+    pub(crate) round: usize,
 }
 
 /// While the bytes live, their address tells them apart. How they are read
@@ -115,7 +122,11 @@ impl Textures {
             ImageSource::Artwork(artwork) => {
                 let (number, new) = self.grid(artwork);
                 if new {
-                    self.grids.push((number, artwork.clone()));
+                    self.grids.push(Grid {
+                        id: number,
+                        art: artwork.clone(),
+                        round: 0,
+                    });
                 }
                 number
             }

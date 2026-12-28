@@ -395,7 +395,12 @@ fn a_cold_window_reserves_the_whole_chain_before_it_fits_its_textures() {
         );
         Picture::of([8; 2], content)
     };
-    let picture = layer(layer(stripes()).into());
+    let mut picture = layer(layer(stripes()).into());
+    // A fractional edge makes this window need working textures even when
+    // its sources are ready. A one-to-one copy can now skip them.
+    if let Content::Flat { view, .. } = &mut picture.scene.content {
+        *view = Place::HERE.moved([0.25, 0.]);
+    }
     let quality = Quality::Finished;
     let prepare = |painter: &mut Painter, room| {
         painter.textures.passes = quality.passes();

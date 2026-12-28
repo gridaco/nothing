@@ -1,10 +1,11 @@
 //! Sampled pictures are dependencies of the window that first reads them.
 //! Finish their own dependencies first and bind the resulting textures
 //! directly. They use the same painter, quality, device and texture budget.
-use super::{Painter, Quality, Room};
+use super::Painter;
+use crate::textures::Grid;
 use anyhow::{Result, ensure};
 use nothing_picture::{Artwork, Content, Fill, ImageSource, Kind, Shared};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 impl Painter {
     /// Register all nested grids before the window sizes its own textures.
@@ -15,15 +16,25 @@ impl Painter {
         // filter input. Keep their order independent of the first encounter.
         let mut todo = std::mem::take(&mut self.textures.grids)
             .into_iter()
-            .map(|(id, art)| (id, art, false))
+            .map(|grid| (grid.id, grid.art, false))
             .collect::<Vec<_>>();
         let mut active = HashSet::new();
-        let mut planned = HashSet::new();
+        let mut planned = HashMap::new();
+        let mut parents = Vec::<usize>::new();
         while let Some((id, art, finish)) = todo.pop() {
-            if self.textures.ready(id) || planned.contains(&id) {
+            if self.textures.ready(id) {
                 continue;
             }
-            if !finish {
+            let round = if let Some(&round) = planned.get(&id) {
+                round
+            } else if finish {
+                active.remove(&id);
+                let round = parents.pop().unwrap();
+                planned.insert(id, round);
+                self.textures.grids.push(Grid { id, art, round });
+                round
+            } else {
+                parents.push(0);
                 ensure!(active.insert(id), "cycle in sampled pictures");
                 todo.push((id, art.clone(), true));
                 inputs(&art, |input| {
@@ -31,20 +42,13 @@ impl Painter {
                     todo.push((number, input.clone(), false));
                 });
                 continue;
+            };
+            if let Some(parent) = parents.last_mut() {
+                *parent = (*parent).max(round + 1);
             }
-            active.remove(&id);
-            planned.insert(id);
-            self.textures.grids.push((id, art));
         }
-        Ok(())
-    }
-
-    pub(super) fn supply(&mut self, quality: Quality, name: &str, room: Room) -> Result<()> {
-        for (id, art) in std::mem::take(&mut self.textures.grids) {
-            let texture = self.render(&art.picture, art.picture.size, quality, name, room)?;
-            let texture = self.filter(&art, texture, room, name)?;
-            self.textures.store(id, &self.tools.bindings, &texture);
-        }
+        // Paint independent inputs together before the pictures using them.
+        self.textures.grids.sort_by_key(|grid| grid.round);
         Ok(())
     }
 }

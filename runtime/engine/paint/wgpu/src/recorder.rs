@@ -117,6 +117,13 @@ impl<'p> Recorder<'p> {
         });
     }
 
+    pub(crate) fn copy(&mut self, from: &wgpu::Texture, top: u32, to: &wgpu::Texture) {
+        let mut source = from.as_image_copy();
+        source.origin.y = top;
+        self.encoder()
+            .copy_texture_to_texture(source, to.as_image_copy(), to.size());
+    }
+
     fn encoder(&mut self) -> &mut wgpu::CommandEncoder {
         self.encoder.get_or_insert_with(|| {
             // What isn't in a pass gets this one: whatever is copied.

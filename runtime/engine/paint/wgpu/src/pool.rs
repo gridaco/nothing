@@ -97,11 +97,19 @@ pub(crate) struct Pool {
 #[cfg(test)]
 #[derive(Default)]
 pub(crate) struct Load {
+    live: u64,
     now: u64,
     /// The most at one time.
     pub(crate) most: u64,
     /// All that it ever had.
     pub(crate) all: u64,
+}
+
+#[cfg(test)]
+impl Drop for Load {
+    fn drop(&mut self) {
+        crate::testing::cost::pool(self.live, 0, 0);
+    }
 }
 
 impl Pool {
@@ -142,7 +150,12 @@ impl Pool {
         let wanted = Wanted::new(kind, size);
         self.stills.free(&wanted).unwrap_or_else(|| {
             self.make_room(wanted.bytes());
-            let texture = wanted.texture(&self.device, USED);
+            let usage = if kind.format == crate::average::PICTURE {
+                USED | wgpu::TextureUsages::COPY_SRC
+            } else {
+                USED
+            };
+            let texture = wanted.texture(&self.device, usage);
             let one = |copy: u32| {
                 texture.create_view(&wgpu::TextureViewDescriptor {
                     base_mip_level: copy,
@@ -166,7 +179,19 @@ impl Pool {
 
     /// The depths for one pass on a texture of the same size.
     pub(crate) fn depth(&mut self, kind: Kind, size: [u32; 2]) -> Arc<wgpu::TextureView> {
-        let wanted = Wanted::new(kind, size);
+        self.depth_for(Wanted::new(kind, size))
+    }
+
+    /// A depth attachment has to match its picture, including exact
+    /// dimensions that would otherwise round up in the pool.
+    pub(crate) fn picture_depth(&mut self, size: [u32; 2]) -> Arc<wgpu::TextureView> {
+        self.depth_for(Wanted {
+            kind: Kind::plain(crate::sheet::DEPTH),
+            size,
+        })
+    }
+
+    fn depth_for(&mut self, wanted: Wanted) -> Arc<wgpu::TextureView> {
         self.depths.free(&wanted).unwrap_or_else(|| {
             #[cfg(test)]
             crate::testing::cost::depth();
@@ -183,15 +208,26 @@ impl Pool {
         self.make_room(0);
     }
 
-    /// Let go of all that waits, but for what fits the textures that come next,
-    /// and wait until the device has done so, too. It keeps whatever it still
-    /// paints with, so hand in what was recorded before.
-    pub(crate) fn wait(&mut self, next: &[(Kind, [u32; 2])]) {
+    /// Drop any idle surfaces that cannot be reused by the next batch.
+    /// Already submitted commands keep their own references.
+    pub(crate) fn keep(&mut self, next: &[(Kind, [u32; 2])]) {
         let next = next.iter().map(|&(kind, size)| Wanted::new(kind, size));
         let mut next: Vec<_> = next.collect();
         self.sheets.keep(&mut next);
         self.stills.keep(&mut next);
         self.depths.keep(&mut next);
+        #[cfg(test)]
+        {
+            crate::testing::cost::pool(self.load.live, self.bytes(), 0);
+            self.load.live = self.bytes();
+        }
+    }
+
+    /// Let go of all that waits, but for what fits the textures that come next,
+    /// and wait until the device has done so, too. It keeps whatever it still
+    /// paints with, so hand in what was recorded before.
+    pub(crate) fn wait(&mut self, next: &[(Kind, [u32; 2])]) {
+        self.keep(next);
         // If it is lost, whoever wants the picture finds out.
         #[cfg(test)]
         let _wait = crate::testing::cost::Part::Wait.start();
@@ -199,7 +235,6 @@ impl Pool {
         #[cfg(test)]
         {
             self.load.now = self.bytes();
-            crate::testing::cost::pool(self.load.now, 0);
         }
     }
 
@@ -215,7 +250,9 @@ impl Pool {
         }
         #[cfg(test)]
         {
-            crate::testing::cost::pool(self.bytes(), bytes);
+            let live = self.bytes() + bytes;
+            crate::testing::cost::pool(self.load.live, live, bytes);
+            self.load.live = live;
             self.load.now += bytes;
             self.load.all += bytes;
             self.load.most = self.load.most.max(self.load.now);

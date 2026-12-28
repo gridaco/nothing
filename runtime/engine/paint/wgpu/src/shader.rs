@@ -158,6 +158,40 @@ fn first_error(words: &str) -> &str {
     error.unwrap_or_else(all).trim()
 }
 
+/// Prepare the missing built-in pipelines of one window. The modules are
+/// already checked on the calling thread. Authors' shaders have their own
+/// diagnostics and never go through this path.
+pub(crate) fn compile<K: Copy + Send + Sync>(
+    keys: &[K],
+    make: impl Fn(K) -> wgpu::RenderPipeline + Sync,
+) -> Vec<(K, wgpu::RenderPipeline)> {
+    let part = |slice: &[K]| slice.iter().map(|&k| (k, make(k))).collect::<Vec<_>>();
+    if keys.len() < 2 {
+        return part(keys);
+    }
+    let workers = thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(4);
+    thread::scope(|scope| {
+        let mut parts = keys.chunks(keys.len().div_ceil(workers));
+        let first = parts.next().unwrap();
+        let mut tasks = Vec::new();
+        let mut out = Vec::with_capacity(keys.len());
+        for chunk in parts {
+            let part = &part;
+            match thread::Builder::new().spawn_scoped(scope, move || part(chunk)) {
+                Ok(task) => tasks.push(task),
+                Err(_) => out.extend(part(chunk)),
+            }
+        }
+        out.extend(part(first));
+        for task in tasks {
+            out.extend(task.join().unwrap());
+        }
+        out
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

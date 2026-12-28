@@ -132,7 +132,7 @@ pub(crate) struct Pipelines {
     device: wgpu::Device,
     bindings: Bindings,
     shaders: wgpu::ShaderModule,
-    made: HashMap<Pipeline, wgpu::RenderPipeline>,
+    made: HashMap<(Pipeline, bool), wgpu::RenderPipeline>,
 }
 
 impl Pipelines {
@@ -151,21 +151,31 @@ impl Pipelines {
         }
     }
 
-    /// Make a pipeline ready.
-    pub(crate) fn want(&mut self, which: Pipeline) {
-        if !self.made.contains_key(&which) {
+    /// Make the first draws of a window ready together.
+    pub(crate) fn want(&mut self, draws: impl Iterator<Item = Pipeline>, single: bool) {
+        let mut missing = Vec::new();
+        for key in draws {
+            if single && key == Pipeline::Spare {
+                continue;
+            }
+            let key = (key, single);
+            if !self.made.contains_key(&key) && !missing.contains(&key) {
+                missing.push(key);
+            }
+        }
+        if !missing.is_empty() {
             #[cfg(test)]
             let _pipeline = crate::testing::cost::Part::Pipeline.start();
-            let pipeline = self.make(which);
-            self.made.insert(which, pipeline);
+            let made = crate::shader::compile(&missing, |(key, single)| self.make(key, single));
+            self.made.extend(made);
         }
     }
 
-    pub(crate) fn get(&self, which: Pipeline) -> &wgpu::RenderPipeline {
-        &self.made[&which]
+    pub(crate) fn get(&self, which: Pipeline, single: bool) -> &wgpu::RenderPipeline {
+        &self.made[&(which, single)]
     }
 
-    fn make(&self, which: Pipeline) -> wgpu::RenderPipeline {
+    fn make(&self, which: Pipeline, single: bool) -> wgpu::RenderPipeline {
         let bindings = &self.bindings;
         let (source, share) = match which {
             Pipeline::Paint {
@@ -278,7 +288,7 @@ impl Pipelines {
                     bias: wgpu::DepthBiasState::default(),
                 }),
                 multisample: wgpu::MultisampleState {
-                    count: SAMPLES,
+                    count: if single { 1 } else { SAMPLES },
                     ..Default::default()
                 },
                 multiview_mask: None,

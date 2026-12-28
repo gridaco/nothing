@@ -21,6 +21,7 @@ mod random;
 mod soft;
 mod space;
 mod split;
+mod strips;
 mod tree;
 mod wide;
 mod windows;
