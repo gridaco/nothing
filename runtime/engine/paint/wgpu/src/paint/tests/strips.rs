@@ -115,7 +115,8 @@ fn isolated_rows_keep_their_colors_edges_and_masks() {
                 })
                 .collect();
             for mask in [false, true] {
-                let reference = paint(&mut one, &show(&separate, mask), quality);
+                let independent = show(&separate, mask);
+                let reference = paint(&mut one, &independent, quality);
                 let picture = show(&sources, mask);
                 many.clear();
                 let (actual, counts) = measure(&mut many, &picture, quality);
@@ -133,8 +134,24 @@ fn isolated_rows_keep_their_colors_edges_and_masks() {
                 assert!(again == reference);
                 assert_eq!(warm.misses, 0);
                 // Split only the parent, after its sources have become ready.
-                let split = squeezed(&mut many, &picture, quality, 1024).unwrap();
-                assert!(bytes(&split) == reference);
+                // Compare the exact bytes at the same window boundaries. Moving a
+                // boundary can change how the device rounds a transformed sample.
+                let expected = bytes(&squeezed(&mut one, &independent, quality, 1024).unwrap());
+                cost::begin(&many.device, many.textures.bytes(), many.pool.bytes());
+                let split = bytes(&squeezed(&mut many, &picture, quality, 1024).unwrap());
+                let counts = cost::end();
+                assert!(counts.submits > 1);
+                assert_eq!(counts.misses, 0);
+                assert!(
+                    split == expected,
+                    "{quality:?} {blend:?} mask {mask} split {:?}",
+                    apart(&split, &expected)
+                );
+                assert_eq!(
+                    apart(&split, &reference),
+                    (0, 0),
+                    "{quality:?} {blend:?} mask {mask} across window sizes"
+                );
             }
         }
     }
