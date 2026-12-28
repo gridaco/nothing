@@ -1,12 +1,36 @@
 //! What is inside of an outline, exactly.
 use super::{CORNERS, Curve, Outline, Rule};
-use crate::{Bounds, Point};
+use crate::{Bounds, Place, Point};
 
 fn within(bounds: &Bounds, at: Point) -> bool {
     (0..2).all(|axis| bounds.min[axis] <= at[axis] && at[axis] < bounds.max[axis])
 }
 
 impl Outline {
+    /// Tolerance in pixels when a crisp edge lies on a row of centers.
+    pub const CRISP_TOLERANCE: f64 = 1e-6;
+
+    /// Scan in the grid's axes. At a center on a boundary the span ending
+    /// there owns the pixel. First choose the row's edges, then intersect
+    /// them at the actual row center. A diagonal shift would stay on some
+    /// edges and cross others in the wrong direction.
+    pub(crate) fn covers_center(&self, [x, y]: Point, [dx, dy]: [Point; 2]) -> bool {
+        let local = Place {
+            across: [dx[0], dy[0], x],
+            down: [dx[1], dy[1], y],
+        };
+        let grid = local.back().unwrap_or_else(|| Place::HERE.moved([-x, -y]));
+        let mut turns = 0;
+        self.any_curve(|curve| {
+            turns += count::<true>(&curve.placed(&grid), [0.; 2]);
+            false
+        });
+        match self.rule() {
+            Rule::NonZero => turns != 0,
+            Rule::EvenOdd => turns % 2 != 0,
+        }
+    }
+
     /// Whether a point is inside, in the outline's units.
     pub fn holds(&self, at: [f64; 2]) -> bool {
         match self {
@@ -54,6 +78,17 @@ fn cut_off(bounds: &Bounds, radii: &[Point; 4], at: Point) -> bool {
 /// minus up. All weights are above zero, so the curve stays between its
 /// points.
 pub(super) fn crossings(curve: &Curve, at: Point) -> i32 {
+    count::<false>(curve, at)
+}
+
+fn count<const CRISP: bool>(curve: &Curve, at: Point) -> i32 {
+    let before = |p: f64, axis: usize| {
+        if CRISP {
+            p < at[axis] - Outline::CRISP_TOLERANCE
+        } else {
+            p <= at[axis]
+        }
+    };
     // So deep only a hair is left.
     const DEEPEST: u32 = 48;
     if !curve.is_finite() {
@@ -63,19 +98,22 @@ pub(super) fn crossings(curve: &Curve, at: Point) -> i32 {
     let mut parts = vec![(*curve, 0)];
     while let Some((curve, depth)) = parts.pop() {
         let all = |test: &dyn Fn(Point) -> bool| curve.frame().all(test);
-        if all(&|[_, y]| y <= at[1]) || all(&|[_, y]| y > at[1]) || all(&|[x, _]| x <= at[0]) {
+        if all(&|[_, y]| before(y, 1))
+            || all(&|[_, y]| !before(y, 1))
+            || all(&|[x, _]| before(x, 0))
+        {
             continue;
         }
         let (first, last) = (curve.start(), curve.end());
         // Everything lies to the right, so only the ends count.
-        let ends = i32::from(first[1] <= at[1]) - i32::from(last[1] <= at[1]);
-        if all(&|[x, _]| x > at[0]) || depth == DEEPEST {
+        let ends = i32::from(before(first[1], 1)) - i32::from(before(last[1], 1));
+        if all(&|[x, _]| !before(x, 0)) || depth == DEEPEST {
             total += ends;
             continue;
         }
         if curve.is_line() {
             let share = (at[1] - first[1]) / (last[1] - first[1]);
-            if first[0] + (last[0] - first[0]) * share > at[0] {
+            if !before(first[0] + (last[0] - first[0]) * share, 0) {
                 total += ends;
             }
             continue;

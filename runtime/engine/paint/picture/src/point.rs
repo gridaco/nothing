@@ -243,10 +243,7 @@ impl<'a> Walk<'a> {
                         let shows = match &drawing.shape {
                             Shape::Outline(outline) => share(spot.sees(outline)),
                             Shape::Crisp(outline) => {
-                                let [dx, dy] = spot.sample.pixel;
-                                let p =
-                                    [0, 1].map(|i| spot.sample.colors[i] - (dx[i] + dy[i]) * 1e-9);
-                                share(outline.holds(p))
+                                share(outline.covers_center(spot.sample.colors, spot.sample.pixel))
                             }
                             Shape::Mark(mark) => mark.at(spot),
                         };

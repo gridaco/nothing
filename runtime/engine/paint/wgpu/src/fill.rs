@@ -20,7 +20,7 @@ use crate::{
     textures::Textures,
 };
 pub(crate) use coat::{CoatData, StopData};
-use nothing_picture::{Blend, Bounds, Mesh, Place};
+use nothing_picture::{Blend, Bounds, Mesh, Outline, Place};
 use pipelines::{Mix, Pipeline};
 use std::ops::Range;
 
@@ -423,7 +423,7 @@ impl<'a> Fill<'a> {
     /// intersection the same way. A fractional clip still splits the pixel.
     fn crisp(&mut self, shape: &Cut, place: &Place, area: &Bounds, coat: u32) {
         // Centers on an edge belong to the span ending there.
-        let snap = |x: f64| (x + 0.5 + 1e-6).floor();
+        let snap = |x: f64| (x + 0.5 + Outline::CRISP_TOLERANCE).floor();
         let start = self.lists.triangles.len();
         for corners in shape.triangles() {
             let mut points = corners.map(|p| place.at(p.map(f64::from)));
@@ -437,7 +437,7 @@ impl<'a> Fill<'a> {
                     snap(from[0] + (center - from[1]) / (to[1] - from[1]) * (to[0] - from[0]))
                 };
                 let x = cross(a, c);
-                let z = if center <= b[1] + 1e-6 {
+                let z = if center <= b[1] + Outline::CRISP_TOLERANCE {
                     cross(a, b)
                 } else {
                     cross(b, c)

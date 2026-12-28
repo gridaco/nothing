@@ -26,7 +26,7 @@ fn stripes() -> ImageSource {
     Picture::of([2, 2], items).into()
 }
 
-fn coat(paint: ImagePaint, size: [i32; 2]) -> Kind {
+pub(super) fn coat(paint: ImagePaint, size: [i32; 2]) -> Kind {
     drawing(
         rect([0, 0], size),
         vec![Ink {
@@ -336,5 +336,140 @@ fn blends_read_only_the_covered_backdrop_sample() {
             "{:?} at ({x},{y}) {pixel:?} expected {want:?}",
             modes[y / 4]
         );
+    }
+}
+
+#[test]
+fn a_cold_window_reserves_the_whole_chain_before_it_fits_its_textures() {
+    let layer = |source: ImageSource| {
+        let mut content = Items::default();
+        content.push(
+            Place::HERE,
+            coat(ImagePaint::new(source, Place::HERE), [8; 2]),
+        );
+        Picture::of([8; 2], content)
+    };
+    let picture = layer(layer(stripes()).into());
+    let quality = Quality::Finished;
+    let prepare = |painter: &mut Painter, room| {
+        painter.textures.passes = quality.passes();
+        let subject = Subject::Picture(&picture);
+        let all = subject.block();
+        let job = Job::new(subject, all, room);
+        painter.prepare(&job, &Window::first(all), (quality, 0))
+    };
+    let mut cold = painter();
+    let mut room = Room::of(4096);
+    let prepared = prepare(&mut cold, room).ok().unwrap();
+    let grids = (8 * 8 + 2 * 2) * 4;
+    assert_eq!(cold.textures.grid_bytes(), grids);
+    assert!(prepared.memory.bytes > 0);
+    room.bytes = grids + prepared.memory.bytes - 1;
+    // Reserving only the direct child would let this through.
+    assert!(matches!(
+        prepare(&mut painter(), room),
+        Err(Unpainted::Full(_))
+    ));
+    let mut warm = painter();
+    paint(&mut warm, &picture, quality);
+    assert!(matches!(prepare(&mut warm, room), Err(Unpainted::Full(_))));
+    room.bytes += 1;
+    assert!(prepare(&mut cold, room).is_ok());
+    assert_eq!(cold.textures.grids.len(), 2);
+}
+
+#[test]
+fn small_circle_differences_and_a_zero_end_radius_keep_the_quadratic() {
+    use nothing_picture::Spread;
+    let mut painter = painter();
+    for (start_radius, radius, center, spread, pixel, expected) in [
+        (
+            2.,
+            0.,
+            [0.5, 0.5],
+            Spread::Pad,
+            [1, 0],
+            [128, 128, 128, 255],
+        ),
+        (1., 1., [0.5 + 1. / 8192., 0.5], Spread::Pad, [0, 2], [0; 4]),
+        (
+            4095.,
+            4096.,
+            [0.5, 0.5],
+            Spread::Repeat,
+            [0, 0],
+            [0, 0, 0, 255],
+        ),
+    ] {
+        let ramp = Ramp::TwoCircle {
+            focus: [0.5; 2],
+            center,
+            start_radius,
+            radius,
+        };
+        let stops = [0., 1.].map(|at| Stop {
+            at,
+            color: color(at, at, at, 1.),
+        });
+        let mut gradient = Gradient::new(ramp, stops.to_vec()).unwrap();
+        gradient.spread = spread;
+        let mut items = Items::default();
+        items.push(
+            Place::HERE,
+            drawing(
+                rect([0; 2], [3; 2]),
+                vec![Ink {
+                    fill: Fill::Gradient(gradient),
+                    blend: Blend::Normal,
+                }],
+            ),
+        );
+        let art = Picture::of([3; 2], items);
+        let query = art
+            .at(pixel.map(|v| v as f64 + 0.5))
+            .map(|v| (v * 255.).round() as u8);
+        assert_eq!(query, expected, "{ramp:?}");
+        let output = paint(&mut painter, &art, Quality::Finished);
+        let got = output[3 * pixel[1] + pixel[0]];
+        assert!(
+            got.iter().zip(expected).all(|(&a, b)| a.abs_diff(b) <= 1),
+            "{ramp:?} {got:?}"
+        );
+    }
+}
+
+#[test]
+fn diagonal_centers_belong_to_the_span_ending_there() {
+    let mut pen = nothing_picture::Pen::default();
+    pen.polygon([[1., 1.], [5., 5.], [1., 5.]]);
+    let shape = Shape::Crisp(Outline::Trace(pen.finish(Rule::NonZero)).into());
+    let mut items = Items::default();
+    items.push(
+        Place::HERE,
+        Kind::Drawing(Drawing {
+            shape,
+            inks: plain(color(1., 0., 0., 1.)),
+        }),
+    );
+    let picture = Picture::of([6; 2], items);
+    assert_eq!(picture.at([2.5; 2])[3], 1.);
+    let mut layer = Items::default();
+    layer.push(
+        Place::HERE,
+        coat(ImagePaint::new(picture.clone(), Place::HERE), [6; 2]),
+    );
+    let sampled = Picture::of([6; 2], layer);
+    let mut painter = painter();
+    for art in [&picture, &sampled] {
+        let output = paint(&mut painter, art, Quality::Finished);
+        for (i, pixel) in output.iter().enumerate() {
+            let (x, y) = (i % 6, i / 6);
+            let covered = (1..5).contains(&y) && (1..=y).contains(&x);
+            assert_eq!(pixel[3], if covered { 255 } else { 0 }, "{x} {y}");
+            assert_eq!(
+                art.at([x as f64 + 0.5, y as f64 + 0.5])[3],
+                f64::from(pixel[3]) / 255.
+            );
+        }
     }
 }

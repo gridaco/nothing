@@ -17,6 +17,7 @@ struct Coat {
 
 const RAMP = 67u;
 const TWO_CIRCLE = 64u;
+const END_POINT = 256u;
 const LIGHT = 128u;
 const REFLECT = 32u;
 const LINEAR = 0u;
@@ -107,11 +108,11 @@ fn gradient(coat: Coat, pixel: vec2f) -> vec4f {
         case TWO_CIRCLE: {
             let d = coat.color.xy;
             let r = coat.color.z;
-            let dr = 1.0 - r;
+            let dr = select(1.0, 0.0, (coat.how & END_POINT) != 0u) - r;
             let a = dot(d,d) - dr * dr;
             let b = dot(q,d) + r * dr;
             let c = dot(q,q) - r * r;
-            if abs(a) < 1e-7 {
+            if a == 0.0 {
                 if b == 0.0 {
                     t = select(1.0, 0.0, c <= 0.0);
                 } else {

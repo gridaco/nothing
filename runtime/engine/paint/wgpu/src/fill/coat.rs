@@ -30,6 +30,7 @@ const REPEAT: u32 = 16;
 const TRANSPARENT: u32 = 32;
 const REFLECT: u32 = 32;
 const TWO_CIRCLE: u32 = 64;
+const END_POINT: u32 = 256;
 const LIGHT: u32 = 128;
 const INVERTED: u32 = 4;
 const BRIGHTNESS: u32 = 8;
@@ -73,7 +74,7 @@ impl<'a> Fill<'a> {
                     on.move_by()
                 };
                 let back = place.moved(adjusted).after(&gradient.place).back()?;
-                let (how, ramp) = ramp(&gradient.ramp);
+                let (how, ramp) = ramp(&gradient.ramp, &mut data.color);
                 units(ramp.after(&back));
                 data.how = how
                     | match gradient.spread {
@@ -83,18 +84,6 @@ impl<'a> Fill<'a> {
                     };
                 if gradient.space == ColorSpace::Linear {
                     data.how |= LIGHT;
-                }
-                if let Ramp::TwoCircle {
-                    focus,
-                    center,
-                    start_radius,
-                    radius,
-                } = gradient.ramp
-                    && radius > 0.
-                {
-                    data.color[0] = (center[0] - focus[0]) / radius;
-                    data.color[1] = (center[1] - focus[1]) / radius;
-                    data.color[2] = start_radius / radius;
                 }
                 data.from_corner = self.stops(gradient);
                 (Colored::Gradient, Source::Nothing, Share::All)
@@ -247,7 +236,7 @@ fn countable(row: [f64; 3]) -> [f32; 3] {
 
 /// From the units of a ramp to those that the shader reads it in: how far
 /// along it is, or a circle or a diamond with the radius one, or directions.
-fn ramp(ramp: &Ramp) -> (u32, Place) {
+fn ramp(ramp: &Ramp, color: &mut [f32; 4]) -> (u32, Place) {
     // A ramp without a length is past its end everywhere.
     let over = Place {
         across: [0., 0., 2.],
@@ -273,8 +262,28 @@ fn ramp(ramp: &Ramp) -> (u32, Place) {
             let across = [x / square, y / square, -start];
             (LINEAR, Place { across, ..over })
         }
-        Ramp::TwoCircle { radius: 0., .. } | Ramp::Radial { radius: 0., .. } => (LINEAR, over),
-        Ramp::TwoCircle { focus, radius, .. } => (TWO_CIRCLE, around(focus, [radius; 2])),
+        Ramp::TwoCircle {
+            focus,
+            center,
+            start_radius,
+            radius,
+        } => {
+            // A ramp may shrink all the way to a point. The fourth color
+            // channel is the coat's opacity, so encode the end in the flags.
+            let (unit, end) = if radius != 0. {
+                (radius, 0)
+            } else {
+                (
+                    if start_radius != 0. { start_radius } else { 1. },
+                    END_POINT,
+                )
+            };
+            color[0] = (center[0] - focus[0]) / unit;
+            color[1] = (center[1] - focus[1]) / unit;
+            color[2] = start_radius / unit;
+            (TWO_CIRCLE | end, around(focus, [unit; 2]))
+        }
+        Ramp::Radial { radius: 0., .. } => (LINEAR, over),
         Ramp::Radial { center, radius } => (RADIAL, around(center, [radius; 2])),
         Ramp::Sweep { center } => (SWEEP, around(center, [1.; 2])),
         Ramp::Diamond { radii, .. } if radii.contains(&0.) => (LINEAR, over),

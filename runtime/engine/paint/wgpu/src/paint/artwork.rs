@@ -7,7 +7,10 @@ use nothing_picture::{Artwork, Content, Fill, ImageSource, Kind, Shared};
 use std::collections::HashSet;
 
 impl Painter {
-    pub(super) fn supply(&mut self, quality: Quality, name: &str, room: Room) -> Result<()> {
+    /// Register all nested grids before the window sizes its own textures.
+    /// Keep the dependency order for supply, including if the budget forces
+    /// this window to split and try again.
+    pub(super) fn reserve_grids(&mut self) -> Result<()> {
         // The same grid can be a direct dependency as well as a tile or a
         // filter input. Keep their order independent of the first encounter.
         let mut todo = std::mem::take(&mut self.textures.grids)
@@ -15,8 +18,9 @@ impl Painter {
             .map(|(id, art)| (id, art, false))
             .collect::<Vec<_>>();
         let mut active = HashSet::new();
+        let mut planned = HashSet::new();
         while let Some((id, art, finish)) = todo.pop() {
-            if self.textures.ready(id) {
+            if self.textures.ready(id) || planned.contains(&id) {
                 continue;
             }
             if !finish {
@@ -29,10 +33,18 @@ impl Painter {
                 continue;
             }
             active.remove(&id);
-            ensure!(
-                self.textures.grid_bytes() <= room.bytes,
-                "sampled pictures exceed the texture budget"
-            );
+            planned.insert(id);
+            self.textures.grids.push((id, art));
+        }
+        Ok(())
+    }
+
+    pub(super) fn supply(&mut self, quality: Quality, name: &str, room: Room) -> Result<()> {
+        ensure!(
+            self.textures.grid_bytes() <= room.bytes,
+            "sampled pictures exceed the texture budget"
+        );
+        for (id, art) in std::mem::take(&mut self.textures.grids) {
             let texture = self.render(&art.picture, art.picture.size, quality, name, room)?;
             let texture = self.filter(&art, texture, room, name)?;
             self.textures.store(id, &self.tools.bindings, &texture);
