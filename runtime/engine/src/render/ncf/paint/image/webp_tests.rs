@@ -37,7 +37,7 @@ fn pixels_match_original_art_libwebp_and_littlecms() -> Result<()> {
         ("alpha-lossy", 1),
         ("linear-rgb", 1),
     ] {
-        let texture = StillImage::open(&fixture(name))?.texture()?;
+        let texture = StillImage::open(&fixture(name))?.raster()?;
         assert_eq!(texture.size(), [24, 16]);
         let expected = reference(name)?;
         assert_eq!(texture.bytes().len(), expected.len());
@@ -59,7 +59,7 @@ fn lossless_webp_uses_pixel_alpha_even_when_the_header_hint_is_clear() -> Result
     for name in ["decal", "linear-rgb"] {
         let mut bytes = fs::read(fixture(name))?;
         fs::write(&path, &bytes)?;
-        let expected = StillImage::open(&path)?.texture()?;
+        let expected = StillImage::open(&path)?.raster()?;
         let alphas = expected.bytes().chunks_exact(4).map(|pixel| pixel[3]);
         assert!(alphas.into_iter().any(|alpha| (1..255).contains(&alpha)));
         let lossless = bytes.windows(4).position(|v| v == b"VP8L").unwrap();
@@ -69,7 +69,7 @@ fn lossless_webp_uses_pixel_alpha_even_when_the_header_hint_is_clear() -> Result
             bytes[20] &= !0x10;
         }
         fs::write(&path, &bytes)?;
-        let shown = StillImage::open(&path)?.texture()?;
+        let shown = StillImage::open(&path)?.raster()?;
         assert_eq!(shown.bytes(), expected.bytes(), "{name}");
     }
     Ok(())
@@ -133,9 +133,9 @@ fn mesh_pixels_match_stills_with_alpha_and_icc_conversion() -> Result<()> {
     for name in ["decal", "opaque-lossy", "alpha-lossy", "linear-rgb"] {
         let path = fixture(name);
         let mesh = StillImage::open_mesh(&path)?;
-        assert_eq!(mesh.texture()?.size(), [24, 16]);
+        assert_eq!(mesh.raster()?.size(), [24, 16]);
         assert!(mesh == StillImage::open(&path)?, "{name}");
-        let texture = mesh.texture()?;
+        let texture = mesh.raster()?;
         let pixels = texture.bytes();
         assert!(
             pixels
@@ -210,8 +210,8 @@ fn cached_webp_stays_immutable_on_invalid_replacements_and_undo() -> Result<()> 
     fs::write(&path, valid)?;
     let restored = StillImage::open_mesh(&path)?;
     assert!(Arc::ptr_eq(
-        original.texture()?.bytes(),
-        restored.texture()?.bytes()
+        original.raster()?.bytes(),
+        restored.raster()?.bytes()
     ));
     Ok(())
 }
@@ -228,6 +228,6 @@ fn mesh_checks_authored_suffix_even_for_a_cached_symlink_target() -> Result<()> 
     std::os::unix::fs::symlink(&source, &png)?;
     let picture = StillImage::open_mesh(&webp)?;
     assert!(StillImage::open_mesh(&png).is_err());
-    assert_eq!(**picture.texture()?.bytes(), reference("decal")?);
+    assert_eq!(**picture.raster()?.bytes(), reference("decal")?);
     Ok(())
 }

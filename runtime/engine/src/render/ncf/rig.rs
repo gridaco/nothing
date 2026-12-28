@@ -355,7 +355,7 @@ fn bent(ctx: &Moment, node: Node, points: Vec<[f64; 2]>) -> Result<Bent> {
         .context("missing mesh href")?;
     let image = ctx.file.images.get(href).context("missing mesh image")?;
     Ok(Bent {
-        image: image.texture()?.into(),
+        image: image.texture()?,
         mesh: over(ctx, node, points)?,
     })
 }

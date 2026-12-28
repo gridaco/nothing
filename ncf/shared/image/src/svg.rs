@@ -9,7 +9,7 @@ use data_url::DataUrl;
 #[cfg(feature = "decode")]
 use resvg::tiny_skia;
 use roxmltree::{Document, Node, ParsingOptions};
-use std::{borrow::Cow, ops::Range};
+use std::{borrow::Cow, ops::Range, sync::Arc};
 use svgtypes::{Length, LengthUnit};
 
 const SVG_NS: &str = "http://www.w3.org/2000/svg";
@@ -44,7 +44,7 @@ pub struct Svg {
 
 #[derive(Debug)]
 enum View {
-    Fixed(Box<usvg::Tree>),
+    Fixed(Arc<usvg::Tree>),
     /// Byte offset after the outer svg tag name for the concrete dimensions.
     Responsive(usize),
 }
@@ -141,14 +141,14 @@ impl Svg {
 
     /// Resolve percentages at logical size. A device scale change alone
     /// never requires another parse, even for a responsive document.
-    pub fn tree(&self, bounds: [f32; 2]) -> Result<Cow<'_, usvg::Tree>> {
+    pub fn tree(&self, bounds: [f32; 2]) -> Result<Arc<usvg::Tree>> {
         valid_bounds(bounds)?;
         match &self.view {
-            View::Fixed(tree) => Ok(Cow::Borrowed(tree.as_ref())),
+            View::Fixed(tree) => Ok(Arc::clone(tree)),
             View::Responsive(_) => {
                 // usvg otherwise auto-sizes to artwork bounds and loses margins.
                 let xml = self.fitted_source(bounds)?;
-                Ok(Cow::Owned(build_tree(std::str::from_utf8(&xml)?)?))
+                Ok(Arc::new(build_tree(std::str::from_utf8(&xml)?)?))
             }
         }
     }
@@ -460,7 +460,7 @@ pub fn parse(bytes: &[u8]) -> Result<Svg> {
 
     let tree = build_tree(&source)?;
     let view = if fixed {
-        View::Fixed(Box::new(tree))
+        View::Fixed(Arc::new(tree))
     } else {
         View::Responsive(at)
     };

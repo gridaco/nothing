@@ -36,11 +36,12 @@ path = "../hosts/native/src/player/main.rs"
 required-features = ["device-probe"]
 
 [dependencies]
-ncf-image = { path = "../../ncf/shared/image" }
+ncf-image = { path = "../../ncf/shared/image", default-features = false, features = ["read"] }
 nothing-editor-hud = { path = "hud", optional = true }
 nothing-format = { path = "../format" }
 nothing-installed-fonts = { path = "installed-fonts" }
 nothing-picture = { path = "paint/picture" }
+nothing-svg = { path = "paint/svg" }
 nothing-paint-wgpu = { path = "paint/wgpu" }
 nothing-spatial = { path = "spatial/scene" }
 nothing-openusd = { path = "../adapters/openusd", default-features = false }
