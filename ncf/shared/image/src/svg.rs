@@ -139,7 +139,7 @@ impl Svg {
         let mut rgba = surface.take();
         // All still-image consumers receive straight channels. Undo tiny-skia
         // premultiplication in place without an additional surface allocation.
-        for pixel in rgba.chunks_exact_mut(4) {
+        for pixel in rgba.as_chunks_mut::<4>().0 {
             let a = u16::from(pixel[3]);
             if a != 0 && a != 255 {
                 for c in &mut pixel[..3] {
@@ -491,8 +491,10 @@ mod tests {
         assert!(
             cropped
                 .rgba
-                .chunks_exact(4)
-                .all(|px| px == [0, 0, 255, 255])
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|px| *px == [0, 0, 255, 255])
         );
     }
 

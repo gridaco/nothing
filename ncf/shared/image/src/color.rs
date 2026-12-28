@@ -88,11 +88,12 @@ fn convert(raster: &mut Raster, profile: ColorProfile) -> Result<()> {
             let mut gray = zeroed_bytes(width)?;
             let mut rgb = zeroed_bytes(width * 3)?;
             for row in raster.rgba.chunks_exact_mut(width * 4) {
-                for (sample, pixel) in gray.iter_mut().zip(row.chunks_exact(4)) {
+                let (pixels, _) = row.as_chunks_mut::<4>();
+                for (sample, pixel) in gray.iter_mut().zip(pixels.iter()) {
                     *sample = pixel[0];
                 }
                 transform.transform(&gray, &mut rgb)?;
-                for (dst, src) in row.chunks_exact_mut(4).zip(rgb.chunks_exact(3)) {
+                for (dst, src) in pixels.iter_mut().zip(rgb.as_chunks::<3>().0) {
                     dst[..3].copy_from_slice(src);
                 }
             }

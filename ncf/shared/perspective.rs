@@ -295,7 +295,7 @@ pub fn render(
                 for (j, row) in chunk.chunks_mut(row_bytes).enumerate() {
                     let y =
                         (n as f64 * band as f64 + j as f64 + 0.5 - size[1] as f64 * 0.5) * step[1];
-                    for (i, pixel) in row.chunks_exact_mut(4).enumerate() {
+                    for (i, pixel) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                         let x = (i as f64 + 0.5 - size[0] as f64 * 0.5) * step[0];
                         let mut sum = [0.0f32; 4];
                         for surfaces in rays {
