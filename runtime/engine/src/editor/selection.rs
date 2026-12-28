@@ -32,7 +32,7 @@ impl Bookmark {
                     return false;
                 }
                 let holder = path.rsplit_once('/').map(|(parent, _)| parent);
-                if !session.index_file(holder).is_some_and(&same_source) {
+                if !session.index_file(holder).is_some_and(same_source) {
                     return false;
                 }
                 path = holder.unwrap_or(ROOT);

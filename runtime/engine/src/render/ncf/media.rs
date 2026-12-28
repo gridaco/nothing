@@ -43,7 +43,7 @@ impl OpeningProbes {
 
     fn try_park(&self) -> Option<ParkedProbe> {
         self.parked
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
                 (count < Self::MAX_PARKED).then_some(count + 1)
             })
             .ok()?;

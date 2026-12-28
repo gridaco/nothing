@@ -116,7 +116,7 @@ impl Curve {
         part.points[last] = self.sum(to);
         // A point between the ends brings each step nearer by the share of one
         // of them.
-        for number in 1..last {
+        for (number, point) in part.points[..last].iter_mut().enumerate().skip(1) {
             let mut points = self.points;
             for step in 0..last {
                 let share = if step < number { to } else { from };
@@ -124,7 +124,7 @@ impl Curve {
                     points[at] = mix(points[at], points[at + 1], share);
                 }
             }
-            part.points[number] = points[0];
+            *point = points[0];
         }
         part
     }

@@ -2,7 +2,7 @@
 # Launch the native review instrument from Finder or a terminal on macOS.
 set -eu
 repo_dir="${0:a:h:h:h}"
-export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.cargo/bin:$PATH"
+export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 export LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
 # NOTHING_CYCLES=1 adds the path-traced Final. Provision ../libs/cycles-rs before building.
 features="device-probe,native-decode${NOTHING_CYCLES:+,cycles}"
