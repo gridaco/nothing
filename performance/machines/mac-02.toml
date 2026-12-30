@@ -1,0 +1,15 @@
+schema = 1
+id = "mac-02"
+profile_revision = 1
+role = "reference"
+
+[hardware]
+model = "Mac14,14"
+chip = "Apple M2 Ultra"
+architecture = "arm64"
+memory_gb = 128
+cpu_cores = 24
+gpu_cores = 76
+
+[capabilities]
+graphics = ["Metal"]

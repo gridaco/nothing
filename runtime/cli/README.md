@@ -12,6 +12,14 @@ target/debug/nothing --help
 
 [Source quickstart](https://nothing.graphics/docs/quickstart)
 
+For the [3D studio trial](../spec/spatial-trial.md), use
+`nothing render examples/recorder/studio/main.nothing --frames 59 --final --out /tmp/recorder-59`
+from `runtime/` with a new output directory. The Apple silicon package uses
+[N3](../adapters/n3/README.md). Look for `render.fidelity` equal to `final`
+and `trace.graphics.n3_final` equal to one in `receipt.json`. Without
+`--final`, an uncached studio gives a Draft. Movie export requires Final
+and fails if the selected renderer cannot finish.
+
 `nothing init <directory>` creates a 4.5-second teaser with a focus pull, a motion study grid, an editable word, a bouncing period, and a muted tap. The initializer can create the destination directory and preserves existing files. The generated film opens in the viewer and includes local instructions for editing it. [Starter film](../templates/blank/README.md) · [Authoring skill](../skills/nothing-film/SKILL.md)
 
 `read-detail PROJECT --detail ID` returns `{"source": ...}` with the exact authored text. `patch-detail` reads pending source from stdin and returns the same shape with one attribute patched. Use the project-relative scene path for `ID`. Element indexes count XML element children from zero. A patch preserves the rest of the source. `check PROJECT --detail ID` checks a pending scene supplied on stdin.

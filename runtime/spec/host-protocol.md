@@ -207,9 +207,13 @@ lets go. The editor kit waits until nothing has moved for 150 ms. For a
 tentative picture, repeat the request with an `after` that is one less than
 the sequence shown. When playback stops, seek to the parked frame. After a
 `picturetarget` update, a parked or hovered picture is finished, and a
-playback goes on as it began. A path-traced scene can answer with `draft`
-although the request doesn't permit one, so repeat only what was permitted
-to be a draft. [Drafts and finished pictures](render-requests.md#drafts-and-finished-pictures)
+playback goes on as it began. For a path-traced scene the worker holds a
+parked transport seek's single response until Final when a tracer is
+available. A newer request can still supersede it. The parked picture
+accepted on reload follows the same quality rule. Independent hovers,
+seeks during export and builds without a tracer can still answer with
+`draft`, so repeat only what was permitted to be a draft.
+[Drafts and finished pictures](render-requests.md#drafts-and-finished-pictures)
 
 ### Timeline hover
 

@@ -100,8 +100,8 @@ to the requested operation and does not change document validity. The
 whole-document font report remains available for preflight. A request that
 permits Draft can receive a labeled Draft in either mode. A required Final
 that cannot be completed fails in either mode. Device recovery covers picture
-composition and its readback. Failure while extracting live material textures
-for path tracing is a Final error.
+composition and its readback. An error binding a drawing for N3 or reading
+it back for Cycles fails the requested Final.
 [Recovery contract](../wg/rfcs/0014-render-requests.md#recovery-and-strict-rendering) · [Native diagnostic transport](host-protocol.md#render-diagnostics)
 
 ## Drafts and finished pictures
@@ -187,8 +187,10 @@ fn render_pair(first: &Path, second: &Path) -> anyhow::Result<[RenderCompletion;
 
 The CLI `nothing render` submits exact samples and writes its PNGs and receipt
 in the requested order, including repeated frame numbers. The output directory
-is published after every frame succeeds. Its frames are never drafts. The optional `--final` mode follows
-the Cycles Final evaluator. [CLI](../cli/README.md) · [Path-traced Final](../wg/rfcs/0009-path-traced-final.md)
+is published after every frame succeeds. Ordinary 2D scenes use finished
+quality. A [studio](spatial-trial.md) can give a labeled Draft. Use
+`--final` to require its finished picture. Apple silicon packages use
+[N3](../adapters/n3/README.md). [CLI](../cli/README.md) · [Path-traced Final](../wg/rfcs/0009-path-traced-final.md)
 
 The CLI `render`, `thumbnail`, and `export` commands accept `--strict`.
 Warnings go to stderr and successful receipts carry structured diagnostics.

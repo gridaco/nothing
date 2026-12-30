@@ -7,6 +7,17 @@ source and build instructions. Gridaco grants no license to third-party codec
 patents. Additional licensing requirements may apply depending on use and
 jurisdiction. [FFmpeg licensing](https://ffmpeg.org/legal.html)
 
+## Apple silicon 3D renderer
+
+The macOS arm64 package carries [N3](../adapters/n3/README.md), the
+OpenUSD reader and its schema files. The packager extracts selected
+libraries and notices from [pinned conda-forge archives](../tools/release/openusd-macos.json).
+It copies each runtime dependency into `native/sdk/`, rewrites install
+names and checks the relocated files. The package inventory lists their
+digests. Archive pins and dependency notices are in `third-party/openusd/`.
+The renderer and its shader notices are in `third-party/rust/cargo/n3-render@0.1.0/`.
+No Conda installation, Python environment or Cycles bundle is needed to render.
+
 ## What the packages contain
 
 The existing playback runtime already ships LGPL FFmpeg libraries and tools
