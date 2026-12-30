@@ -50,6 +50,9 @@
   display: flex;
   flex-direction: column;
 }
+.card:has([data-film="afterglow"]) {
+  grid-column: 1 / -1;
+}
 .actions {
   margin-bottom: 0.85rem;
 }
@@ -192,6 +195,11 @@
 }
 .detail .screen[data-film="wren"] {
   aspect-ratio: 1;
+}
+.screen[data-film="afterglow"],
+.detail .screen[data-film="afterglow"] {
+  aspect-ratio: 16/9;
+  background: #132d34;
 }
 .detail h2 {
   margin-top: 1.2rem;

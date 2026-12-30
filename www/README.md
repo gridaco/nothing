@@ -98,7 +98,7 @@ text at `/docs/film/llms-full.txt`. Keep the short guide at `/docs/film/llms.txt
 
 Run `node scripts/prepare-films.mjs` to refresh the generated film docs and assets. The
 script reads the named project folders, guides, trial submissions, rendered
-media and Arcade's shared PNGs. It writes only under generated directories
+media, Arcade's shared PNGs and Afterglow’s USD set. It writes only under generated directories
 in `www/`. It bundles the relative resources for an editable copy, checks
 the comparison value and extracts the Pip project from the guide's code
 blocks. ZIPs at `/film/<id>.zip` contain regular files. The proof images in

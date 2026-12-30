@@ -49,7 +49,7 @@ export function FilmShowcase({ url }: { url: string }) {
           alt="Two Pip robots share one drawing. The right one blinks."
         />
         <div>
-          <h2>Character rig and motion</h2>
+          <h2>Try a single edit</h2>
           <p>
             Turn a drawing into a character and direct two performances on one
             timeline.
@@ -74,7 +74,7 @@ export function FilmShowcase({ url }: { url: string }) {
     return (
       <div className={styles.links}>
         <DownloadProject id="pip" />
-        <Link href={gallery}>Explore character films</Link>
+        <Link href={gallery}>Explore the examples</Link>
         <Link href={filmDocsRoute + "/authoring-trials"}>
           Try two more edits
         </Link>
@@ -82,12 +82,9 @@ export function FilmShowcase({ url }: { url: string }) {
     );
   if (url === gallery)
     return (
-      <section
-        aria-label="Character rig and motion"
-        className={styles.collection}
-      >
+      <section aria-label="Editable examples" className={styles.collection}>
         <div className={styles.heading}>
-          <h2>Character rig and motion</h2>
+          <h2>Try a single edit</h2>
           <Link href={tutorial}>
             Build your first character{" "}
             <ArrowUpRight size={16} aria-hidden="true" />
@@ -114,7 +111,9 @@ export function FilmShowcase({ url }: { url: string }) {
         </p>
         <DownloadProject id={film.id} />
         <div className={styles.links}>
-          <a href={`${root}/composition.timeline`}>Timeline</a>
+          <a href={`${root}/${film.entry}`}>
+            {film.entry === "composition.timeline" ? "Timeline" : "Scene"}
+          </a>
           <a href={`${root}/${film.source}`}>{film.source}</a>
           <a href={`${root}/preview.mp4`}>MP4</a>
         </div>
@@ -130,7 +129,9 @@ export function FilmShowcase({ url }: { url: string }) {
           <br />
           {film.after}
         </p>
-        <Link href={tutorial}>Learn how to build a character →</Link>
+        {film.entry === "composition.timeline" && (
+          <Link href={tutorial}>Learn how to build a character →</Link>
+        )}
       </div>
     </section>
   );

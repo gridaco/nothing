@@ -18,6 +18,7 @@
 !/runtime/examples/gallery.md
 !/runtime/examples/wren
 !/runtime/examples/arcade
+!/runtime/examples/afterglow
 !ncf
 /ncf/*
 !/ncf/AGENT_READINESS.md

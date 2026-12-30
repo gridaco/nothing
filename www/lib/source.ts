@@ -202,7 +202,8 @@ function filmMediaMarkdown(url: string) {
   const film = filmAt(url);
   if (!film) return "";
   const base = `${siteOrigin}/film/${film.id}`;
-  return `[Download the editable project](${base}.zip) · [Watch the silent film](${base}/preview.mp4) · [Timeline](${base}/composition.timeline) · [Edit ${film.source}](${base}/${film.source})
+  const entry = film.entry === "composition.timeline" ? "Timeline" : "Scene";
+  return `[Download the editable project](${base}.zip) · [Watch the silent film](${base}/preview.mp4) · [${entry}](${base}/${film.entry}) · [Edit ${film.source}](${base}/${film.source})
 
 Compare project frame ${film.frame} at 24 fps.
 

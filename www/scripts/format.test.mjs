@@ -162,7 +162,8 @@ test("Markdown links resolve published guides, format media, and repository sour
 
 test("Film publishing paths resolve from the files authors actually edit", async () => {
   const { resolvePublishedLink, publishedPagePath } = await loadFormatLinks();
-  const { filmPages, films } = await import("../lib/film-examples.ts");
+  const { filmPages, films, filmSources } =
+    await import("../lib/film-examples.ts");
   const ignore = await readFile(
     new URL("../../.vercelignore", import.meta.url),
     "utf8"
@@ -180,12 +181,15 @@ test("Film publishing paths resolve from the files authors actually edit", async
     ),
     "https://nothing.graphics/docs/film/character-motion"
   );
-  for (const { id, source } of films) {
+  for (const film of films) {
+    const { id } = film;
     const repo = `runtime/examples/${id}/README.md`;
-    assert.equal(
-      resolvePublishedLink(source, repo),
-      `https://nothing.graphics/film/${id}/${source}`
-    );
+    for (const source of filmSources(film)) {
+      assert.equal(
+        resolvePublishedLink(source, repo),
+        `https://nothing.graphics/film/${id}/${source}`
+      );
+    }
     assert.equal(
       resolvePublishedLink(`../../docs/media/${id}/poster.webp`, repo),
       `https://nothing.graphics/film/${id}/poster.webp`
