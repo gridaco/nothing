@@ -153,7 +153,12 @@ impl Painting<'_> {
         // The masks that a picture had with it once. Without this number, everybody's pictures
         // would be traced again.
         0usize.hash(&mut hasher);
-        // Devices agree to within noise, not exactly.
+        // Devices agree to within noise, not exactly. Keep the old Cycles
+        // bytes, including its seed, and give N3 a separate domain.
+        #[cfg(nothing_n3)]
+        if matches!(path_trace::selected()?, path_trace::Tracer::N3 { .. }) {
+            hasher.write(b"\0n3\0");
+        }
         path_trace::device().hash(&mut hasher);
         for model in &scene.models {
             let key = model.key();
@@ -211,7 +216,7 @@ impl Painting<'_> {
         eye: PerspectiveView,
     ) -> Result<wgpu::Texture> {
         let gpu = self.gpu;
-        // Cycles uses the native raster and its camera framing as one source.
+        // A Final uses the native raster and its camera framing as one source.
         // A preview can sample that same Final without starting another trace.
         let final_size = viewport.authored;
         let final_key = match &scene.path_trace {
@@ -220,6 +225,10 @@ impl Painting<'_> {
         };
         if let Some(picture) = final_key.and_then(|key| self.cache.finals.get(key, final_size)) {
             self.stats.path_traced_final += 1;
+            #[cfg(nothing_n3)]
+            if matches!(path_trace::selected()?, path_trace::Tracer::N3 { .. }) {
+                self.stats.n3_final += 1;
+            }
             return gpu.upload("path-traced spatial group", picture.size, &picture.rgba);
         }
         if let Some(picture) = &self.cache.progressive
@@ -242,11 +251,19 @@ impl Painting<'_> {
             ));
         }
 
+        #[cfg(nothing_n3)]
+        let live = final_key.is_some()
+            && matches!(
+                path_trace::selected()?,
+                path_trace::Tracer::N3 { live: true }
+            );
+        #[cfg(not(nothing_n3))]
+        let live = false;
         let mut final_models = Vec::new();
         let mut models = Vec::with_capacity(scene.models.len());
         for model in &scene.models {
             let key = model.key();
-            if !self.cache.mesh_buffers.contains_key(&key) {
+            if !live && !self.cache.mesh_buffers.contains_key(&key) {
                 let mesh = self.cache.meshes.get(&key).with_context(|| {
                     format!(
                         "mesh {} from {} was not prepared before drawing",
@@ -306,6 +323,68 @@ impl Painting<'_> {
             }
             models.push((key, Pose::rigid(position, rotation), surfaces, parts));
         }
+        let view = View {
+            position: eye.position,
+            rotation_degrees: eye.rotation_degrees,
+            fov_y_degrees: eye.fov_y_degrees,
+        };
+        let lights: Vec<_> = scene
+            .lights
+            .iter()
+            .map(|light| Light {
+                direction: light.direction.map(f32::from),
+                radiance: light.color.map(|v| linear(v) * f32::from(light.intensity)),
+            })
+            .collect();
+        let rects = rect_lights(scene);
+        let rig = (!rects.is_empty()).then(|| Rig {
+            rects: &rects,
+            ambient: scene.ambient.as_ref().map_or([0.; 3], |a| {
+                a.color.map(|v| linear(v) * f32::from(a.intensity))
+            }),
+        });
+        let sample = |channel: &AnimatedScalar| channel.at(time);
+        if let (Some(key), Some(recipe), Some(rig)) = (final_key, &scene.path_trace, &rig) {
+            self.stats.path_traced_draft += 1;
+            let request = FinalRequest {
+                key,
+                size: final_size,
+                camera_position: view.position,
+                camera_rotation_degrees: view.rotation_degrees,
+                fov_y_degrees: view.fov_y_degrees,
+                models: final_models,
+                rects: rects
+                    .iter()
+                    .map(|r| FinalRect {
+                        center: r.center,
+                        edge_u: r.edge_u,
+                        edge_v: r.edge_v,
+                        radiance: r.radiance,
+                    })
+                    .collect(),
+                ambient: rig.ambient,
+                exposure_ev: scene
+                    .studio
+                    .as_ref()
+                    .map_or(0., |look| sample(&look.exposure)),
+                recipe: recipe.clone(),
+            };
+            #[cfg(nothing_n3)]
+            if live {
+                let output = gpu.n3_live(
+                    self.commands,
+                    &request,
+                    &self.cache.meshes,
+                    viewport.raster.size,
+                    self.stats,
+                )?;
+                self.cache.finals.want(request);
+                self.stats.spatial_passes += 1;
+                grow(&mut self.stats.spatial_render_extent, &output);
+                return Ok(output);
+            }
+            self.cache.finals.want(request);
+        }
         let bindings: Vec<Vec<_>> = models
             .iter()
             .map(|(_, _, surfaces, _)| {
@@ -349,53 +428,6 @@ impl Painting<'_> {
             });
         }
 
-        let view = View {
-            position: eye.position,
-            rotation_degrees: eye.rotation_degrees,
-            fov_y_degrees: eye.fov_y_degrees,
-        };
-        let lights: Vec<_> = scene
-            .lights
-            .iter()
-            .map(|light| Light {
-                direction: light.direction.map(f32::from),
-                radiance: light.color.map(|v| linear(v) * f32::from(light.intensity)),
-            })
-            .collect();
-        let rects = rect_lights(scene);
-        let rig = (!rects.is_empty()).then(|| Rig {
-            rects: &rects,
-            ambient: scene.ambient.as_ref().map_or([0.; 3], |a| {
-                a.color.map(|v| linear(v) * f32::from(a.intensity))
-            }),
-        });
-        let sample = |channel: &AnimatedScalar| channel.at(time);
-        if let (Some(key), Some(recipe), Some(rig)) = (final_key, &scene.path_trace, &rig) {
-            self.stats.path_traced_draft += 1;
-            self.cache.finals.want(FinalRequest {
-                key,
-                size: final_size,
-                camera_position: view.position,
-                camera_rotation_degrees: view.rotation_degrees,
-                fov_y_degrees: view.fov_y_degrees,
-                models: final_models,
-                rects: rects
-                    .iter()
-                    .map(|r| FinalRect {
-                        center: r.center,
-                        edge_u: r.edge_u,
-                        edge_v: r.edge_v,
-                        radiance: r.radiance,
-                    })
-                    .collect(),
-                ambient: rig.ambient,
-                exposure_ev: scene
-                    .studio
-                    .as_ref()
-                    .map_or(0., |look| sample(&look.exposure)),
-                recipe: recipe.clone(),
-            });
-        }
         let mut state = gpu.spatial.borrow_mut();
         let pass = state.get_or_insert_with(|| SpatialPass::new(gpu, viewport.raster.size));
         pass.resize(gpu, viewport.raster.size);

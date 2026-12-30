@@ -405,9 +405,12 @@ impl Transport {
                 };
                 engine.revision = revision;
                 worker_cache.select(engine.render_policy());
-                // Finished path-traced pictures outlive this revision and this process.
-                let traces = Engine::path_trace_unavailable().is_none()
-                    && engine.persist_finals_in_user_cache().is_ok();
+                // A read-only or absent home directory can prevent disk
+                // reuse. The in-memory store can still deliver a Final.
+                let traces = Engine::path_trace_unavailable().is_none();
+                if traces {
+                    let _ = engine.persist_finals_in_user_cache();
+                }
                 let cancel = engine.final_cancel();
                 *worker_queue.interrupt.lock().unwrap() = Some(Arc::new(move |stop| {
                     if stop {

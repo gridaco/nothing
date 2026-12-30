@@ -159,7 +159,7 @@ pub(super) fn studio(
             path_trace: Some(PathTrace {
                 samples: required(rig, "samples")?
                     .parse()
-                    .context("invalid Cycles sample count")?,
+                    .context("invalid path-tracing sample count")?,
                 bounces: 8,
                 clamp: scalar(10.)?,
                 denoise: true,
@@ -276,7 +276,7 @@ mod tests {
     const RECORDER: &str = include_str!("../../../../examples/recorder/studio/main.nothing");
 
     #[test]
-    fn aperture_resolves_to_a_native_usd_scene_with_a_cycles_recipe() -> Result<()> {
+    fn aperture_resolves_to_a_native_usd_scene_with_a_path_tracing_recipe() -> Result<()> {
         let document = NcfDocument::parse("main.nothing", APERTURE.to_owned())?;
         assert!(document.validate().is_err());
         let rate = document.frame_rate()?.context("missing frame rate")?;
@@ -286,7 +286,10 @@ mod tests {
         assert_eq!(scene.models[0].prim, "/Aperture");
         assert_eq!(scene.rect_lights.len(), 3);
         assert_eq!(
-            scene.path_trace.context("missing Cycles recipe")?.samples,
+            scene
+                .path_trace
+                .context("missing path tracing recipe")?
+                .samples,
             48
         );
         let Camera::Perspective { position, .. } = camera else {

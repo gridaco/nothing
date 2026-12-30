@@ -1,0 +1,11 @@
+[package]
+name = "nothing-spatial-n3"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+anyhow = "1"
+nothing-spatial = { path = "../../engine/spatial/scene" }
+n3-render = { git = "https://github.com/gridaco/N3", rev = "3c51de3fd6d0bc66d3e877b9e83c5294707fe9d3" }
+wgpu.workspace = true

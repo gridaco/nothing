@@ -10,6 +10,13 @@ export function spawnWorker(executable: string, args: string[], signal?: AbortSi
     isAbsolute(executable) && existsSync(join(runtime, 'nothing-runtime.json'))
       ? { PATH: runtime }
       : undefined;
+  if (env && process.platform === 'darwin') {
+    // Resolve the user's Final store and the same renderer as the CLI.
+    for (const name of ['HOME', 'NOTHING_3D', 'NOTHING_FINAL_STORE', 'NOTHING_FINAL_STORE_GB']) {
+      const value = process.env[name];
+      if (value !== undefined) env[name] = value;
+    }
+  }
   if (env && process.platform === 'linux') {
     // SDL and the graphics drivers need the user's desktop session.
     for (const name of [

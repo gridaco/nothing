@@ -17,6 +17,8 @@ use std::{
 
 pub(crate) struct Card {
     name: String,
+    #[cfg(nothing_n3)]
+    pub(super) n3_unavailable: Option<String>,
     /// How long a frame may take before we stop waiting for it.
     pub(super) patience: Duration,
     pub(super) returned: Returned,
@@ -101,6 +103,23 @@ impl Card {
             label: Some("Nothing compositor"),
             ..Default::default()
         };
+        use crate::render::path_trace::{self, Tracer};
+        let tracer = path_trace::selected()?;
+        #[cfg(not(nothing_n3))]
+        let Tracer::Cycles = tracer;
+        #[cfg(nothing_n3)]
+        let (wanted, n3_unavailable) = match tracer {
+            Tracer::Cycles => (wanted, None),
+            Tracer::N3 { .. } => {
+                let mut combined = wanted.clone();
+                // A virtual device can still play ordinary films and raster
+                // Drafts. Fail visibly when asked to trace on such a device.
+                match nothing_spatial_n3::require(&adapter, &mut combined) {
+                    Ok(()) => (combined, None),
+                    Err(error) => (wanted, Some(error.to_string())),
+                }
+            }
+        };
         let context = "request the native compositor device";
         #[cfg(target_os = "macos")]
         let (device, handle, queue) = MetalQueue::open(&adapter, &wanted).context(context)?;
@@ -121,6 +140,8 @@ impl Card {
         }));
         let card = Self {
             name,
+            #[cfg(nothing_n3)]
+            n3_unavailable,
             patience,
             returned: Returned::default(),
             trouble,
@@ -372,8 +393,11 @@ mod tests {
         assert!(error.is::<GpuArtworkFault>());
         assert_eq!(
             error.to_string(),
-            "the graphics card refused: In Device::create_texture, label = 'test': \
-             Dimension X value 70000 exceeds the limit of 8192"
+            format!(
+                "the graphics card refused: In Device::create_texture, label = 'test': \
+             Dimension X value 70000 exceeds the limit of {}",
+                device.limits().max_texture_dimension_2d
+            )
         );
         card.forgive();
         card.finished()?;

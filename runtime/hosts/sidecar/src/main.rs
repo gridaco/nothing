@@ -1240,9 +1240,15 @@ impl Service {
                 RenderOutcome::Cancelled => Err(anyhow!("seek superseded")),
             }
         } else {
-            let Some(result) = self.session.viewer_mut().poll().transpose() else {
+            let viewer = self.session.viewer_mut();
+            let Some(result) = viewer.poll().transpose() else {
                 return Ok(());
             };
+            // A protocol seek has one response. While parked, keep polling
+            // through the intermediate samples. Scrubbing never waits here.
+            if result.is_ok() && viewer.controller.refining() {
+                return Ok(());
+            }
             result
         };
         let target = seek.target;

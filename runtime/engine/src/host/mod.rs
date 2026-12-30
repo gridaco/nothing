@@ -302,6 +302,9 @@ pub struct Viewer {
     pub inspection: Inspection,
     pub controller: Controller,
     pub prepared: PreparedSound,
+    // A local player keeps polling after a reload. A remote presenter
+    // receives just one parked picture with the new revision.
+    progressive: bool,
     audition_output_unavailable: bool,
     strip: Option<Arc<Filmstrip>>,
     clip_thumbnails: Option<Arc<ClipThumbnails>>,
@@ -438,6 +441,7 @@ impl Viewer {
             snapshot: next.snapshot,
             inspection: next.inspection,
             prepared: next.sound,
+            progressive: present,
             audition_output_unavailable: false,
             controller,
             strip: None,
@@ -540,6 +544,13 @@ impl Viewer {
             next.transport.seek_sized(cursor, target, true)?;
             loop {
                 if let Some(picture) = next.transport.try_next()? {
+                    let paint = &picture.trace.graphics;
+                    if !self.progressive
+                        && Engine::path_trace_unavailable().is_none()
+                        && (paint.path_traced_draft > 0 || paint.path_traced_preview > 0)
+                    {
+                        continue;
+                    }
                     next.finish_picture(
                         &picture,
                         cursor,
@@ -572,6 +583,7 @@ impl Viewer {
             snapshot: next.snapshot,
             inspection: next.inspection,
             prepared: next.sound,
+            progressive: self.progressive,
             audition_output_unavailable: self.audition_output_unavailable,
             strip: None,
             clip_thumbnails: None,

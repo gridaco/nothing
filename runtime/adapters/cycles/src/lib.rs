@@ -1,5 +1,5 @@
 //! Nothing's spatial scene conversion for the standalone Cycles renderer.
-pub mod pose;
+pub use nothing_spatial::pose;
 
 use anyhow::{Context, Result, ensure};
 use cycles_rs::{

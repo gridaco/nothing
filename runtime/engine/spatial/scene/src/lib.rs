@@ -1,5 +1,7 @@
 //! CPU geometry shared by spatial importers, renderers and host applications.
 
+pub mod pose;
+
 /// Vertex in right-handed, Y-up meters. The material index addresses the mesh table.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]

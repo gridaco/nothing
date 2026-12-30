@@ -10,8 +10,8 @@ use std::sync::Arc;
 
 /// Bump when the meaning of a stored picture changes.
 const FORMAT: u64 = 3;
-/// What traces the pictures. It is part of every disk key, so pictures from another Cycles release or
-/// another bridge are not mistaken for this one's. It must equal the bridge crate's `REVISION`.
+/// Frozen disk namespace for existing Cycles pictures. N3 additionally keys
+/// the renderer revision into the in-memory key, which reaches disk too.
 pub(crate) const TRACER: &str = "cycles 5.3.0, cycles-rs bridge 3";
 const MAGIC: &[u8; 8] = b"NTFINAL3";
 /// Number of masks following the color. This version writes only the color.
@@ -72,7 +72,7 @@ pub(crate) struct ProgressivePicture {
 }
 
 // Only a build with a path tracer reads a request.
-#[cfg_attr(not(feature = "cycles"), allow(dead_code))]
+#[cfg_attr(not(any(feature = "cycles", nothing_n3)), allow(dead_code))]
 pub(crate) struct FinalSurface {
     pub slot: String,
     pub texture: wgpu::Texture,
@@ -82,7 +82,7 @@ pub(crate) struct FinalSurface {
 }
 
 // Only a build with a path tracer reads a request.
-#[cfg_attr(not(feature = "cycles"), allow(dead_code))]
+#[cfg_attr(not(any(feature = "cycles", nothing_n3)), allow(dead_code))]
 pub(crate) struct FinalModel {
     pub mesh: (PathBuf, String),
     /// Identity of the mesh's content: the same path can come to hold another mesh.
@@ -94,7 +94,7 @@ pub(crate) struct FinalModel {
 }
 
 // Only a build with a path tracer reads a request.
-#[cfg_attr(not(feature = "cycles"), allow(dead_code))]
+#[cfg_attr(not(any(feature = "cycles", nothing_n3)), allow(dead_code))]
 pub(crate) struct FinalRect {
     pub center: [f32; 3],
     pub edge_u: [f32; 3],
@@ -104,7 +104,7 @@ pub(crate) struct FinalRect {
 
 /// One evaluated instant of a path-traced scene: everything a renderer needs, and nothing that
 /// refers back to the timeline.
-#[cfg_attr(not(feature = "cycles"), allow(dead_code))]
+#[cfg_attr(not(any(feature = "cycles", nothing_n3)), allow(dead_code))]
 pub(crate) struct FinalRequest {
     pub key: FinalKey,
     pub size: [u32; 2],

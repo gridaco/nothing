@@ -286,8 +286,9 @@ jobs:
       - name: Build the macOS CLI, sidecar, and SDL player
         if: runner.os == 'macOS'
         run: |
+          cargo test --locked -p nothing-spatial-n3 --lib
           LIBRARY_PATH="$(sdl2-config --prefix)/lib" \
-            cargo build --locked --features device-probe,native-decode \
+            cargo build --locked --features n3,device-probe,native-decode \
               --bin nothing --bin nothing-host --bin nothing-player --bin nothing-device
       - name: Prepare pinned fonts for native editor tests
         if: runner.os == 'macOS'

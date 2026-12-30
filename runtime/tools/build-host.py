@@ -24,8 +24,13 @@ def main():
     env = os.environ.copy()
     library_paths = (str(Path(sdl.stdout.strip()) / "lib"), env.get("LIBRARY_PATH"))
     env["LIBRARY_PATH"] = os.pathsep.join(filter(None, library_paths))
+    features = ["host-audio", "native-decode"]
+    if env.get("NOTHING_3D") in ("n3", "n3-live"):
+        features.append("n3")
+    elif env.get("NOTHING_3D") == "cycles":
+        features.append("cycles")
     command = [
-        "cargo", "build", "--locked", "--features", "host-audio,native-decode",
+        "cargo", "build", "--locked", "--features", ",".join(features),
         "--bin", "nothing-host", "--bin", "nothing",
     ]
     if args.print_path is None:

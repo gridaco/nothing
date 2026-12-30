@@ -37,12 +37,15 @@ pub struct Picture {
     cached: bool,
     target: Option<[u32; 2]>,
     readback: Option<[u32; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    spatial: Option<&'static str>,
     render: nothing_engine::render_policy::RenderMetadata,
     diagnostics: Vec<nothing_engine::render_policy::RenderDiagnostic>,
 }
 
 impl From<nothing_engine::Frame> for Picture {
     fn from(frame: nothing_engine::Frame) -> Self {
+        let stats = &frame.trace.graphics;
         Self {
             frame: frame.trace.request.timeline_frame,
             size: frame.size,
@@ -51,6 +54,21 @@ impl From<nothing_engine::Frame> for Picture {
             target: (!frame.trace.reused_composite)
                 .then_some(frame.trace.graphics.final_target_size),
             readback: (!frame.trace.reused_composite).then_some(frame.trace.graphics.readback_size),
+            spatial: if stats.n3_final > 0 {
+                Some("n3-final")
+            } else if stats.n3_warmup > 0 {
+                Some("n3-warmup")
+            } else if stats.n3_live > 0 {
+                Some("n3-live")
+            } else if stats.path_traced_draft > 0 {
+                Some("raster")
+            } else if stats.path_traced_preview > 0 {
+                Some("progressive")
+            } else if stats.path_traced_final > 0 {
+                Some("cycles-final")
+            } else {
+                None
+            },
             render: frame.render,
             diagnostics: frame.diagnostics,
         }

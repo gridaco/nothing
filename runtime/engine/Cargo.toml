@@ -12,6 +12,8 @@ rig-drafts = []
 openusd = ["nothing-openusd/sdk"]
 # Path-traced Final through the optional cycles-rs bundle.
 cycles = ["dep:cycles-rs", "dep:nothing-spatial-cycles"]
+# Shares the painter's Metal device on Apple silicon.
+n3 = ["dep:nothing-spatial-n3"]
 native-decode = []
 host-audio = ["dep:sdl2", "dep:getrandom", "dep:nothing-editor-hud"]
 device-probe = ["host-audio", "dep:egui"]
@@ -80,6 +82,9 @@ wgpu = { workspace = true, features = ["vulkan", "gles"] }
 
 [target.'cfg(any(unix, windows))'.dependencies]
 libc = "0.2"
+
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+nothing-spatial-n3 = { path = "../adapters/n3", optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"
