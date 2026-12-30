@@ -1,6 +1,6 @@
 # Nothing
 
-> Nothing is a creative engine for 2D graphics, animation, and film. A .nothing file is an editable scene with its own artwork and timing. A film places scenes alongside footage and audio using a .timeline composition index. libnothing is the authoring SDK.
+> Nothing is a creative engine for graphics, animation, and film. A .nothing file is an editable scene with its own artwork and timing. A film places scenes alongside footage and audio using a .timeline composition index. libnothing is the authoring SDK.
 
 ## Start with Nothing
 
@@ -9,7 +9,8 @@
 - [Edit and export a film](https://nothing.graphics/docs/quickstart#edit-and-export-a-film) with an existing timeline and scene assets.
 - [Film authoring guide](https://nothing.graphics/docs/film) and [plain-text edition](https://nothing.graphics/docs/film/llms.txt).
 - [Character rig and motion](https://nothing.graphics/docs/film/character-motion) shows how to build a 2D character, reuse a gesture, and direct two copies.
-- [Editable film examples](https://nothing.graphics/docs/film/examples) include Wren and Arcade with before-and-after frames.
+- [Editable film examples](https://nothing.graphics/docs/film/examples) include Wren, Arcade and Afterglow with before-and-after frames.
+- [Afterglow](https://nothing.graphics/docs/film/examples/afterglow) shows how to light a standalone 3D shot on an Apple silicon Mac. The native npm package includes the scene.
 - [Complete film guides as plain text](https://nothing.graphics/docs/film/llms-full.txt).
 
 ## Author with libnothing
@@ -31,7 +32,7 @@
 
 - [Nothing runtime source](https://github.com/gridaco/nothing/blob/main/runtime/README.md) covers the native engine, CLI, and desktop host.
 - [N2](https://github.com/gridaco/nothing/blob/main/n2/README.md) covers Web rendering, Grida WASM compatibility, and rendering tests.
-- [N3](https://github.com/gridaco/n3) is a 3D mesh editor for hard-surface modeling in a separate repository.
+- [N3](https://github.com/gridaco/n3) renders moving previews and finished pictures in [Nothing’s 3D studio trial](https://github.com/gridaco/nothing/blob/main/runtime/adapters/n3/README.md).
 - [Grida FlatBuffers](https://github.com/gridaco/nothing/blob/main/gfbs/README.md) defines the schema and tooling for .grida files.
 
 ## Documentation and source
