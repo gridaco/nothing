@@ -94,7 +94,8 @@ review the distribution terms for bundled codecs. [Runtime redistribution](docs/
 
 Use a clean reviewed checkout, Python 3.12 or newer, CMake, Ninja, Node 24,
 and the pinned pnpm and Rust toolchains. The macOS builder uses an Apple
-Silicon Mac with Metal, Xcode command-line tools, and pkg-config. The Linux
+Silicon Mac with Metal, Xcode command-line tools, pkg-config and zstd for the
+[pinned OpenUSD archives](tools/release/openusd-macos.json). The Linux
 builder uses Ubuntu 22.04 x64 for its glibc 2.35 baseline and Clang 22 as its
 C compiler. The Windows builder uses an MSVC x64 developer shell, MSYS2 for
 native dependency builds, and Direct3D 12 for playback.
@@ -107,7 +108,7 @@ Windows installations use the x64 [Microsoft Visual C++ v14 Redistributable](htt
 ```sh
 pnpm install --frozen-lockfile
 npm ci --ignore-scripts --prefix ../sdk/js
-version=0.9.11
+version=0.9.12
 node --test tools/release/*.test.mjs
 release_dir="$(mktemp -d)"
 python3 -IB tools/release/check_libnothing.py --candidate "$version" "$release_dir/python"
@@ -140,6 +141,18 @@ progressive reveal, refitted strokes and scattered marks at frames 13, 29,
 seeking to the open palm at frame 210 and back to the curled hand at 204.
 Review the [pixel checks](tools/release/verify-examples.mjs) when either
 film changes.
+
+On Apple silicon the installed CLI also checks text and binary USD scenes
+from the installed [Afterglow](examples/afterglow/README.md) example and copies of
+[Aperture](examples/aperture/README.md) and
+[Recorder](examples/recorder/README.md). On a physical Mac with Metal,
+set `NOTHING_VERIFY_3D=1` for candidate and registry verification. It
+renders an uncached N3 Draft and a Final for each scene without a renderer
+override. It checks the sunset and its reflection before and after the
+Afterglow edit, compares Aperture’s parked pixels with the encoder input
+and interrupts two Recorder reloads. The [device checks](adapters/n3/README.md)
+exercise live artwork and cancellation.
+
 The build writes the host’s native tarball,
 the shared selector and SDK, and a candidate manifest with their integrity
 hashes. The native package includes the runtime inventory, build inputs,

@@ -5,6 +5,7 @@ use super::{
 };
 use crate::{Project, media::assets::PreparedAnimations};
 use nothing_spatial::Mesh;
+#[cfg(any(feature = "cycles", all(test, not(nothing_n3))))]
 use nothing_spatial_wgpu::MeshBuffers;
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
@@ -18,6 +19,7 @@ pub(crate) struct PaintCache {
     /// Content identity of prepared meshes. Holding the mesh keeps its address from being
     /// reused by a different one.
     pub(crate) mesh_hashes: HashMap<(PathBuf, String), (Arc<Mesh>, u64)>,
+    #[cfg(any(feature = "cycles", all(test, not(nothing_n3))))]
     pub(crate) mesh_buffers: HashMap<(PathBuf, String), MeshBuffers>,
 }
 
@@ -42,6 +44,7 @@ impl PaintCache {
 
     pub(crate) fn clear_device_resources(&mut self) {
         self.progressive = None;
+        #[cfg(any(feature = "cycles", all(test, not(nothing_n3))))]
         self.mesh_buffers.clear();
         self.live_surfaces.clear();
     }
@@ -63,6 +66,7 @@ impl PaintCache {
                 .any(|model| model.surfaces.contains(surface))
         });
         self.mesh_hashes.retain(|key, _| meshes.contains_key(key));
+        #[cfg(any(feature = "cycles", all(test, not(nothing_n3))))]
         self.mesh_buffers.retain(|key, _| meshes.contains_key(key));
         self.meshes = meshes;
     }

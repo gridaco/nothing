@@ -54,6 +54,19 @@ def copy_rust_notices(packages, destination, notice_pins, downloads, download, r
             files.update(file for file in (source / name).rglob("*") if file.is_file())
         crate_destination = destination / "cargo" / key
         copy_files(source, crate_destination, files)
+        if package["name"] == "n3-render":
+            # Cargo pins the entire repository. Its MIT notice is at the
+            # root and two translated shaders carry their own notices.
+            crate_destination.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source.parents[1] / "LICENSE", crate_destination / "LICENSE")
+            pbr = source / "src/openpbr"
+            copy_files(pbr.parent, crate_destination, [pbr / "LICENSE"])
+            for shader in (pbr / "openpbr.wgsl", source / "src/shaders/noise.wgsl"):
+                notice = shader.read_text(encoding="utf-8").split("\n\n", 1)[0]
+                if "Copyright" not in notice:
+                    raise ValueError(f"Review N3 shader notice for {shader.name}")
+                (crate_destination / (shader.stem + ".txt")).write_text(notice + "\n", encoding="utf-8")
+            files.add(source.parents[1] / "LICENSE")
         upstream = notice_pins.get(key, [])
         for notice in upstream:
             cached = download(downloads, notice["sha256"], notice["url"], notice["sha256"])

@@ -782,7 +782,8 @@ for (const id of ["pip", "trials", ...films.map((film) => film.id)]) {
   assert.ok(filmFullText.includes(canonicalOrigin + root + ".zip"));
   const folder = id === "trials" ? "trials/moonrise" : id;
   assert.ok(
-    files[folder + "/composition.timeline"] && files[id + "/README.md"]
+    files[folder + "/" + (film?.entry ?? "composition.timeline")] &&
+      files[id + "/README.md"]
   );
   if (id === "trials") assert.ok(files["trials/glowtip.nothing"]);
   for (const [name, content] of Object.entries(files)) {
@@ -809,6 +810,15 @@ for (const id of ["pip", "trials", ...films.map((film) => film.id)]) {
   const page = filmDocs + "/examples/" + id;
   const source = Buffer.from(files[id + "/" + film.source]).toString();
   assert.equal(source.split(film.original).length, 2, id);
+  if (id === "afterglow") {
+    assert.ok(!files["afterglow/composition.timeline"]);
+    assert.match(source, /subLayers = \[@set\.usdc@\]/);
+    assert.equal(
+      Buffer.from(files["afterglow/studio/set.usdc"]).subarray(0, 8).toString(),
+      "PXR-USDC"
+    );
+    assert.ok(filmFullText.includes(`${canonicalOrigin}${root}/${film.entry}`));
+  }
   if (id === "arcade") {
     assert.match(source, /<morph id="pitch"/);
     assert.equal(

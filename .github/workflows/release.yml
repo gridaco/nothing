@@ -128,7 +128,7 @@ jobs:
       - name: Prepare macOS native build tools
         if: runner.os == 'macOS'
         run: |
-          for tool in cmake ninja; do
+          for tool in cmake ninja zstd; do
             command -v "$tool" || brew install "$tool"
           done
           command -v pkg-config || brew install pkgconf

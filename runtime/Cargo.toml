@@ -11,6 +11,7 @@ members = [
     "engine/spatial/wgpu",
     "adapters/openusd",
     "adapters/cycles",
+    "adapters/n3",
 ]
 resolver = "3"
 

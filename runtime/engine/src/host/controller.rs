@@ -167,6 +167,12 @@ impl Controller {
     pub fn seeking(&self) -> bool {
         self.seeking.is_some()
     }
+
+    /// A parked trace still has a replacement for the picture just returned.
+    /// A one-reply host can wait for it while it keeps servicing new requests.
+    pub fn refining(&self) -> bool {
+        self.awaiting_final && crate::Engine::path_trace_unavailable().is_none()
+    }
     pub fn sample(&self) -> u64 {
         self.sound.as_ref().map_or(0, Sound::current_sample)
     }

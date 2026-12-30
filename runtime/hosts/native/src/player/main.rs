@@ -307,7 +307,15 @@ fn action(
 fn final_label(frame: &nothing_engine::Frame) -> &'static str {
     let paint = &frame.trace.graphics;
     if paint.path_traced_preview > 0 {
-        " — Cycles · refining"
+        if nothing_engine::Engine::path_tracer_name() == Some("N3") {
+            " — N3 · refining"
+        } else {
+            " — Cycles · refining"
+        }
+    } else if paint.n3_live > 0 {
+        " — N3 · live Draft"
+    } else if paint.n3_final > 0 {
+        " — N3 · Final"
     } else if paint.path_traced_draft > 0 {
         match nothing_engine::Engine::path_trace_unavailable() {
             None => " — Draft · tracing Final",

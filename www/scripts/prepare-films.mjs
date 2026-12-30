@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { repositoryUrl, siteOrigin } from "../lib/shared.ts";
-import { films, filmPages } from "../lib/film-examples.ts";
+import { films, filmPages, filmSources } from "../lib/film-examples.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const website = join(root, "www");
@@ -33,16 +33,11 @@ async function put(name, data) {
 // they reference. A developer's working copies must never end up in a ZIP.
 async function project(film) {
   const base = join(root, "runtime/examples", film.id);
-  const names = new Set([
-    "README.md",
-    "composition.timeline",
-    "thumbnail.nothing",
-    film.source,
-  ]);
+  const names = new Set(["README.md", ...filmSources(film)]);
   const files = {};
   for (const name of names) {
     if (
-      !/^(?:[\w-]+\.nothing|composition\.timeline|README\.md|art\/[\w-]+\.png)$/.test(
+      !/^(?:studio\/(?:main\.nothing|paint\.usda|set\.usdc)|[\w-]+\.nothing|composition\.timeline|README\.md|art\/[\w-]+\.png)$/.test(
         name
       )
     ) {
@@ -64,7 +59,7 @@ async function project(film) {
     files[name] = bytes;
     if (name.endsWith(".nothing")) {
       for (const [, ref] of bytes.toString().matchAll(/\bhref="([^"]+)"/g))
-        names.add(ref);
+        names.add(name.startsWith("studio/") ? `studio/${ref}` : ref);
     }
   }
   if (files[film.source].toString().split(film.original).length !== 2)
@@ -79,6 +74,14 @@ async function project(film) {
         `${siteOrigin}/film/${film.id}/preview.mp4`
       )
       .replaceAll(`../../docs/media/${film.id}/`, "review/")
+      .replace(
+        "](build.py)",
+        `](${repositoryUrl(`runtime/examples/${film.id}/build.py`)})`
+      )
+      .replace(
+        /\]\(\.\.\/\.\.\/([\w-][\w./-]*)/g,
+        (_, path) => `](${repositoryUrl("runtime/" + path)}`
+      )
       .replace(
         /\]\(\.\.\/\.\.\/\.\.\/([\w./-]+)/g,
         (_, path) => `](${repositoryUrl(path)}`

@@ -156,7 +156,7 @@ enum Command {
         fps: Option<FrameRate>,
         #[arg(long, value_delimiter = ',', required = true)]
         frames: Vec<u32>,
-        /// Trace pending spatial scenes through Cycles before writing the frame.
+        /// Finish each 3D scene before writing. On Apple silicon N3 draws both Drafts and Finals.
         #[arg(long = "final")]
         trace_final: bool,
         /// A new directory for the PNG frames and JSON receipt.

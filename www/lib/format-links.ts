@@ -1,4 +1,4 @@
-import { films, filmPages } from "./film-examples";
+import { films, filmPages, filmSources } from "./film-examples";
 import { posix } from "node:path";
 import {
   docsRoute,
@@ -117,11 +117,13 @@ export function resolvePublishedLink(url: string, repoPath: string) {
   const page = publishedPagePath(target);
   if (page) return `${siteOrigin}${page}${suffix}`;
 
-  const file =
-    /^runtime\/examples\/([\w-]+)\/([\w-]+\.(?:timeline|nothing))$/.exec(
-      target
-    );
-  if (file && films.some((film) => film.id === file[1])) {
+  const file = /^runtime\/examples\/([\w-]+)\/(.+)$/.exec(target);
+  if (
+    file &&
+    films.some(
+      (film) => film.id === file[1] && filmSources(film).includes(file[2])
+    )
+  ) {
     return `${siteOrigin}/film/${file[1]}/${file[2]}${suffix}`;
   }
   if (/^runtime\/docs\/media\/[\w-]+\/[\w-]+\.(webp|mp4)$/.test(target)) {

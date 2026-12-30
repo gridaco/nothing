@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 // Sample interiors. Leave room for paper grain and differences in edge
 // rasterization across the native platforms.
 const colors = {
+  amber: (r, g, b) => r > 210 && g > 155 && b < 145,
+  blue: (r, g, b) => r < 185 && g > 165 && b > 205,
+  dusk: (r, g, b) => r < 110 && g < 100 && b > 95 && b < 160,
   ink: (r, g, b) => Math.max(r, g, b) < 90,
   paper: (r, g, b) => r > 205 && g > 195 && b > 165,
   red: (r, g, b) => r > 195 && g < 110 && b < 85,
@@ -14,6 +18,22 @@ function checkPixel(name, { frame, width, rgba }, x, y, color) {
   const pixel = rgba.subarray(offset, offset + 4);
   assert(pixel[3] === 255 && colors[color](...pixel),
     `${name} frame ${frame} at (${x}, ${y}) expected ${color}, got RGBA ${pixel.join(', ')}`);
+}
+
+// The color reaches the receiver, its status lamp, then the left rim of
+// the chrome ball. The night sky is a control. Edit only the scratch copy.
+export async function verifyAfterglow(NativeSession, host, scene, paint) {
+  const original = readFileSync(paint, 'utf8');
+  const edit = original.replace('(3.4, 0.68, 0.066)', '(0.025, 0.72, 3.4)');
+  assert.notEqual(edit, original, 'Afterglow material edit no longer applies');
+  for (const [source, color] of [[original, 'amber'], [edit, 'blue']]) {
+    writeFileSync(paint, source);
+    await verifyExample(NativeSession, host, scene, {
+      name: 'Afterglow ' + color,
+      size: [1280, 720],
+      samples: [[36, [[479, 275, color], [794, 348, color], [885, 519, color], [360, 229, 'dusk']]]],
+    });
+  }
 }
 
 export const examples = [

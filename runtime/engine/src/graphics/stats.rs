@@ -37,10 +37,19 @@ pub struct PaintStats {
     /// Path-traced scenes composited from a finished Final picture.
     #[serde(skip_serializing_if = "is_zero")]
     pub path_traced_final: u32,
-    /// Path-traced scenes drawn by the rasterizer because their Final is not rendered yet.
+    /// Of these completed pictures, how many use N3's recipe.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub n3_final: u32,
+    /// Path-traced scenes drawn as Draft because their Final is not rendered yet.
     #[serde(skip_serializing_if = "is_zero")]
     pub path_traced_draft: u32,
-    /// Path-traced scenes composited from intermediate Cycles samples.
+    /// Of these Drafts, how many came from N3's live picture.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub n3_live: u32,
+    /// Live pictures that needed a first sample with complete material shaders.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub n3_warmup: u32,
+    /// Path-traced scenes composited from intermediate samples.
     #[serde(skip_serializing_if = "is_zero")]
     pub path_traced_preview: u32,
 }

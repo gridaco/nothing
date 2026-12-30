@@ -30,7 +30,9 @@ test('packaged workers pin media lookup and preserve platform runtime variables'
   const runtime = await mkdtemp(join(tmpdir(), 'nothing-runtime-'));
   t.after(() => rm(runtime, { recursive: true, force: true }));
   const platform = t.mock.property(process, 'platform', 'darwin');
-  t.mock.property(process, 'env', { ...linuxSession, ...windowsSession, PATH: '/usr/bin', LD_LIBRARY_PATH: '/unrelated' });
+  const studio = { HOME: linuxSession.HOME, NOTHING_3D: 'n3', NOTHING_FINAL_STORE: '/cache', NOTHING_FINAL_STORE_GB: '1' };
+  t.mock.property(process, 'env', { ...linuxSession, ...windowsSession, ...studio,
+    PATH: '/usr/bin', LD_LIBRARY_PATH: '/unrelated', DYLD_LIBRARY_PATH: '/unrelated' });
   const executable = join(runtime, 'nothing-host');
   const workerEnvironments: SpawnOptions['env'][] = [];
   const launcher = t.mock.method(childProcess, 'spawn',
@@ -55,7 +57,7 @@ test('packaged workers pin media lookup and preserve platform runtime variables'
   spawnWorker(executable, []);
 
   assert.deepEqual(workerEnvironments, [
-    undefined, { PATH: runtime }, { PATH: runtime, ...linuxSession }, undefined,
+    undefined, { PATH: runtime, ...studio }, { PATH: runtime, ...linuxSession }, undefined,
     { PATH: runtime, ...windowsSession },
   ]);
 });

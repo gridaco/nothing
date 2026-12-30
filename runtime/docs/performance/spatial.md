@@ -1,5 +1,8 @@
 # Spatial rendering
 
+For the Metal player, headless frames, store reuse and the Cycles
+comparison, see [N3 in the studio](n3.md).
+
 Separate projected NCF artwork from imported geometry. A camera move can
 preserve an asset while changing visibility, sampling density and material
 inputs. Compare a fixed view, a moving camera and a return to the original

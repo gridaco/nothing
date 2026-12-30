@@ -1,6 +1,6 @@
 //! Rigid transforms as row-major 3x4 matrices, in the conventions of `nothing-spatial-wgpu`:
 //! Euler angles in degrees compose as Rz * Ry * Rx, and a part rotates in its own frame about its pivot.
-use nothing_spatial::Mesh;
+use crate::Mesh;
 
 pub type M34 = [f32; 12];
 pub const IDENTITY: M34 = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.];

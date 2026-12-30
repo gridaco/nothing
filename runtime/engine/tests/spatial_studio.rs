@@ -1,4 +1,4 @@
-#![cfg(all(feature = "cycles", feature = "host-audio"))]
+#![cfg(all(any(feature = "cycles", nothing_n3), feature = "host-audio"))]
 
 use anyhow::{Context, Result, bail, ensure};
 use nothing_engine::{Engine, Frame, Project, host::Controller, transport::Transport};
@@ -35,11 +35,11 @@ fn cached_finals(directory: &Path) -> Result<usize> {
 }
 
 #[test]
-#[ignore = "requires OpenUSD, a Cycles bundle, Metal, and an empty NOTHING_FINAL_STORE"]
+#[ignore = "requires OpenUSD, N3 or Cycles, Metal, and an empty NOTHING_FINAL_STORE"]
 fn recorder_viewer_follows_steps_and_caches_only_completed_finals() -> Result<()> {
     ensure!(
         Engine::path_trace_unavailable().is_none(),
-        "Cycles bundle required"
+        "path tracer required"
     );
     let directory =
         std::env::var_os("NOTHING_FINAL_STORE").context("supply a fresh NOTHING_FINAL_STORE")?;
@@ -56,6 +56,9 @@ fn recorder_viewer_follows_steps_and_caches_only_completed_finals() -> Result<()
 
     let draft = presented(&mut controller, 0)?;
     assert_eq!(draft.trace.graphics.path_traced_draft, 1);
+    let n3 = Engine::path_tracer_name() == Some("N3");
+    let live = u32::from(n3);
+    assert_eq!(draft.trace.graphics.n3_live, live);
     let first_preview = presented(&mut controller, 0)?;
     assert_eq!(first_preview.trace.graphics.path_traced_preview, 1);
     assert_eq!(first_preview.trace.graphics.path_traced_final, 0);
@@ -72,6 +75,7 @@ fn recorder_viewer_follows_steps_and_caches_only_completed_finals() -> Result<()
         stepped.elapsed().as_secs_f64()
     );
     assert_eq!(changed_draft.trace.graphics.path_traced_draft, 1);
+    assert_eq!(changed_draft.trace.graphics.n3_live, live);
     assert_eq!(cached_finals(directory)?, 0);
     let mut previews = 0;
     let mut first: Option<Arc<Vec<u8>>> = None;
@@ -90,13 +94,11 @@ fn recorder_viewer_follows_steps_and_caches_only_completed_finals() -> Result<()
         }
         previews += 1;
     };
-    assert!(
-        previews >= 2,
-        "expected a visible sequence of Cycles snapshots"
-    );
+    assert!(previews >= 2, "expected a visible sequence of snapshots");
+    assert_eq!(final_frame.trace.graphics.n3_final, u32::from(n3));
     assert!(
         changed,
-        "the Cycles preview pixels should change as samples accumulate"
+        "preview pixels should change as samples accumulate"
     );
     assert_eq!(cache.stats().entries, 1);
     assert_eq!(cached_finals(directory)?, 1);
@@ -107,6 +109,7 @@ fn recorder_viewer_follows_steps_and_caches_only_completed_finals() -> Result<()
     controller.step(1)?;
     let reused = presented(&mut controller, 1)?;
     assert_eq!(reused.trace.graphics.path_traced_final, 1);
+    assert_eq!(reused.trace.graphics.n3_final, u32::from(n3));
     assert!(reused.trace.reused_composite);
     assert_eq!(reused.rgba, final_frame.rgba);
     assert_eq!(cached_finals(directory)?, 1);
@@ -120,6 +123,7 @@ fn recorder_viewer_follows_steps_and_caches_only_completed_finals() -> Result<()
     reopened.step(1)?;
     let restored = presented(&mut reopened, 1)?;
     assert_eq!(restored.trace.graphics.path_traced_final, 1);
+    assert_eq!(restored.trace.graphics.n3_final, u32::from(n3));
     assert_eq!(restored.rgba, final_frame.rgba);
     assert_eq!(cached_finals(directory)?, 1);
     println!("Recorder frame 1 presented {previews} progressive pictures before its Final");

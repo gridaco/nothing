@@ -26,6 +26,11 @@ workflow.
 - **Start with a film.** Edit the route in Route Card, review both appearances,
   and export an MP4. [Edit and export a film](https://nothing.graphics/docs/quickstart#edit-and-export-a-film) · [Route Card source](./runtime/examples/route-card/README.md)
 
+For 3D on an Apple silicon Mac, try [Afterglow](./runtime/examples/afterglow/README.md).
+The npm package includes the editable shot. Change the sunset on a small
+television and follow its reflection across a chrome ball.
+[Watch the shot and compare the edit](https://nothing.graphics/docs/film/examples/afterglow)
+
 The [film authoring guide](https://nothing.graphics/docs/film) covers starting
 a film, animating a character, and downloading editable projects. Open
 standalone scenes or films in the [Electron reference app](./runtime/hosts/electron/README.md).
@@ -66,8 +71,9 @@ with `libnothing` and locate the packaged runtime through
 
 The [film examples](./runtime/examples/README.md) and [scene examples](./ncf/examples/README.md)
 show individual techniques through small, practical edits. [Grida Examples](https://github.com/gridaco/examples)
-collects standalone projects, and the [N3 repository](https://github.com/gridaco/n3)
-hosts a separate 3D mesh editor project.
+collects standalone projects. [N3](https://github.com/gridaco/n3) renders
+[Nothing’s 3D studio scenes](./runtime/adapters/n3/README.md) from the
+moving preview through the finished movie.
 
 [Working-group documents](./docs/wg/index.md) cover rendering, formats and
 editor behavior. The [archive](./archive/README.md) records completed

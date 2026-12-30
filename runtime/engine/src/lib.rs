@@ -319,7 +319,7 @@ impl Engine {
     }
 
     /// Render a picture now. A path-traced scene is shown from its finished Final when one
-    /// exists, and otherwise as a rasterized Draft; `trace.graphics.path_traced_draft` counts
+    /// exists, and otherwise as a Draft; `trace.graphics.path_traced_draft` counts
     /// those, so a presenter can label the picture.
     pub fn render(&mut self, frame: u32) -> Result<Frame> {
         self.render_at_size(frame, RasterTarget::native(self.project.size))
@@ -366,6 +366,17 @@ impl Engine {
     /// Why this build cannot finish a path-traced scene, or `None` when it can.
     pub fn path_trace_unavailable() -> Option<&'static str> {
         render::path_trace::unavailable()
+    }
+
+    /// Renderer for completed spatial groups, if this build has it.
+    pub fn path_tracer_name() -> Option<&'static str> {
+        use render::path_trace::{Tracer, selected};
+        match selected().ok()? {
+            #[cfg(nothing_n3)]
+            Tracer::N3 => Some("N3"),
+            #[cfg(any(not(nothing_n3), feature = "cycles"))]
+            Tracer::Reference => Self::path_trace_unavailable().is_none().then_some("Cycles"),
+        }
     }
 
     /// Keep finished path-traced pictures in the user's cache, so they outlive this engine. Every
@@ -434,51 +445,35 @@ impl Engine {
             }
             let device_generation = self.render_selection.device_generation;
             for request in pending {
-                let mut artwork = Vec::with_capacity(request.models.len());
-                for model in &request.models {
-                    let mut pixels = Vec::with_capacity(model.surfaces.len());
-                    for surface in &model.surfaces {
-                        pixels.push(self.gpu.read_texture(&surface.texture)?);
-                    }
-                    artwork.push(pixels);
-                }
-                let finished = if let Some(publish) = publish.as_deref_mut() {
-                    // The callback recomposites on this engine's thread while Cycles samples
-                    // on its device thread. Keep the active tracer and its cancellation handle.
-                    let mut tracer = std::mem::take(&mut self.path_tracer);
-                    let meshes = self.graphics.meshes.clone();
-                    let result = tracer.render(
-                        &request,
-                        &meshes,
-                        artwork,
-                        Some(&mut |rgba| {
-                            self.graphics.progressive = Some(graphics::ProgressivePicture {
-                                key: request.key,
-                                size: request.size,
-                                rgba,
-                            });
-                            let preview = self.render_view_with_recovery(
-                                frame,
-                                None,
-                                None,
-                                None,
-                                target,
-                                &mut recovery,
-                            );
-                            self.graphics.progressive = None;
-                            self.graphics.finals.take_pending();
-                            if let Ok(preview) = preview
-                                && preview.trace.graphics.path_traced_preview > 0
-                            {
-                                publish(preview);
-                            }
-                        }),
+                let mut show = |engine: &mut Engine, rgba, publish: &mut dyn FnMut(Frame)| {
+                    engine.graphics.progressive = Some(graphics::ProgressivePicture {
+                        key: request.key,
+                        size: request.size,
+                        rgba,
+                    });
+                    let preview = engine.render_view_with_recovery(
+                        frame,
+                        None,
+                        None,
+                        None,
+                        target,
+                        &mut recovery,
                     );
-                    self.path_tracer = tracer;
-                    result
+                    engine.graphics.progressive = None;
+                    engine.graphics.finals.take_pending();
+                    if let Ok(preview) = preview
+                        && preview.trace.graphics.path_traced_preview > 0
+                    {
+                        publish(preview);
+                    }
+                };
+                let finished = if let Some(publish) = publish.as_deref_mut() {
+                    self.trace_spatial(
+                        &request,
+                        Some(&mut |engine, rgba| show(engine, rgba, publish)),
+                    )
                 } else {
-                    self.path_tracer
-                        .render(&request, &self.graphics.meshes, artwork, None)
+                    self.trace_spatial(&request, None)
                 }
                 .context("path-traced Final")?;
                 self.graphics.finals.insert(request.key, finished)?;

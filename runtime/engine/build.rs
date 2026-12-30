@@ -9,6 +9,12 @@ use std::{
 };
 
 fn main() -> io::Result<()> {
+    println!("cargo:rustc-check-cfg=cfg(nothing_n3)");
+    if std::env::var_os("CARGO_FEATURE_N3").is_some()
+        && std::env::var("TARGET").as_deref() == Ok("aarch64-apple-darwin")
+    {
+        println!("cargo:rustc-cfg=nothing_n3");
+    }
     write_starter_directories()?;
     webp::compile();
     ffmpeg::compile();

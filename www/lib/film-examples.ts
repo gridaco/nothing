@@ -10,6 +10,7 @@ export const films = [
     size: [720, 1080],
     frames: 288,
     frame: 210,
+    entry: "composition.timeline",
     source: "wren.nothing",
     original: 'begin="184f"',
     edited: 'begin="190f"',
@@ -25,6 +26,7 @@ export const films = [
     size: [960, 920],
     frames: 96,
     frame: 24,
+    entry: "composition.timeline",
     source: "arcade.nothing",
     original: 'frame="24" value="0.92"',
     edited: 'frame="24" value="-0.92"',
@@ -32,9 +34,35 @@ export const films = [
     after:
       "She turns to the viewer’s left. The same painted layers bend with her.",
   },
+  {
+    id: "afterglow",
+    title: "Afterglow",
+    technique: "Light and reflection in 3D",
+    description:
+      "Change the sunset on a tabletop television. Follow its light into a chrome ball in a standalone N3 shot for Apple silicon.",
+    size: [1280, 720],
+    frames: 72,
+    frame: 36,
+    entry: "studio/main.nothing",
+    source: "studio/paint.usda",
+    original: "(3.4, 0.68, 0.066)",
+    edited: "(0.025, 0.72, 3.4)",
+    before: "The sun, indicator and reflected disk glow amber.",
+    after: "All three turn blue. The sky stays violet.",
+  },
 ] as const;
 
 export type Film = (typeof films)[number];
+
+// These relative files are served directly and go in the project ZIP.
+// A standalone shot has no timeline. Its material layer includes the set.
+export function filmSources(film: Film): string[] {
+  return [
+    film.entry,
+    film.source,
+    film.id === "afterglow" ? "studio/set.usdc" : "thumbnail.nothing",
+  ];
+}
 
 export const filmPages = [
   {
@@ -67,7 +95,7 @@ export const filmPages = [
     repo: "runtime/examples/gallery.md",
     title: "Editable film examples",
     description:
-      "Watch Wren and Arcade in motion, compare a single edit and download the complete film projects.",
+      "Watch Wren, Arcade and Afterglow in motion, compare a single edit and download each project.",
   },
   ...films.map((film) => ({
     path: `/examples/${film.id}`,

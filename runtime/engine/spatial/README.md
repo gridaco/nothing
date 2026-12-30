@@ -4,7 +4,7 @@ Nothing draws rigid objects with native artwork on their surfaces. The [recorder
 
 ## Development boundaries
 
-The [scene crate](scene/src/lib.rs) owns CPU geometry, materials and decoded images. The [OpenUSD adapter](../../adapters/openusd/PROFILE.md) produces this representation from a composed USD stage. The [wgpu renderer](wgpu/src/lib.rs) draws it on a device supplied by its caller. The engine owns the [spatial render pass](../src/render/gpu/spatial.rs), timeline clocks and native artwork. A shot may request a path-traced Final from the [Cycles adapter](../../adapters/cycles/README.md).
+The [scene crate](scene/src/lib.rs) owns CPU geometry, materials and decoded images. The [OpenUSD adapter](../../adapters/openusd/PROFILE.md) produces this representation from a composed USD stage. The engine owns the [spatial render pass](../src/render/gpu/spatial.rs), timeline clocks and native artwork. On Apple silicon, [N3](../../adapters/n3/README.md) draws every studio view on the 2D painter’s device. The [raster preview](wgpu/src/lib.rs) and [Cycles](../../adapters/cycles/README.md) are checkout comparisons. Neither ships in the runtime.
 
 Run these from `runtime/`. The CPU reader suite needs the [OpenUSD SDK](../../adapters/openusd/PROFILE.md#local-sdk-and-tests). The studio tests and headless example use a GPU and generate their own geometry.
 
@@ -22,7 +22,8 @@ cargo run --locked -p nothing-spatial-wgpu --example headless
 | Stage import and motion | The [reader tests](../../adapters/openusd/tests/rigid.rs) check hierarchy, rigid time samples, material subsets, indexed UVs and packaging. The [import profile](../../adapters/openusd/PROFILE.md) lists supported geometry, sampling modes and diagnostics. Stage time codes are explicit. The Nothing shot controls the recorder at its authored pivot. |
 | Rasterization and lighting | The [studio tests](wgpu/tests/studio.rs) check shadows, reflections, texture channels and tangent normals. The engine relight test (`39af076a:engine/tests/studio_relight.rs`) checks that changing and restoring the shot's light restores its pixels. |
 | Live surface sampling | A [single USD card with a video surface](../src/graphics/live_surface_cache.rs) exercises cache invalidation when the frame rate changes. The [recorder display](../../fixtures/usd/recorder-display.md) qualifies material bindings at the importer boundary. |
-| Path-traced Final | The [Nothing adapter tests](../../adapters/cycles/tests/bridge.rs) exercise spatial conversion with a provisioned bundle. The [standalone bridge tests](../../../libs/cycles-rs/tests/bridge.rs) exercise the renderer directly. The [qualification receipt](../../adapters/cycles/verification/macos-arm64.json) records one arm64 run. |
+| N3 live and Final | The [device checks](../src/render/gpu/spatial/tests/n3.rs) exercise drawings, lighting, camera order, interruption and export. [Replay instructions](../../adapters/n3/README.md) |
+| Cycles Final | The [Nothing adapter tests](../../adapters/cycles/tests/bridge.rs) exercise spatial conversion with a provisioned bundle. The [standalone bridge tests](../../../libs/cycles-rs/tests/bridge.rs) exercise the renderer directly. The [qualification receipt](../../adapters/cycles/verification/macos-arm64.json) records one arm64 run. |
 
 ## Updating coverage
 

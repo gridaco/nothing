@@ -7,11 +7,13 @@ use super::{
     linear,
     scenes::Extent,
 };
+#[cfg(any(test, feature = "cycles"))]
+use crate::graphics::{AnimatedScalar, SurfaceRole};
 use crate::{
     camera::PerspectiveView,
     graphics::{
-        AnimatedScalar, FinalKey, FinalModel, FinalRect, FinalRequest, FinalSurface, LiveSurface,
-        SampleTime, Scene3d, StableHasher, SurfaceRole, grow,
+        FinalKey, FinalModel, FinalRect, FinalRequest, FinalSurface, LiveSurface, PathTrace,
+        SampleTime, Scene3d, StableHasher, grow,
     },
     render::{affine::SampledTransform, path_trace},
     render_policy,
@@ -19,10 +21,6 @@ use crate::{
 };
 use anyhow::{Context, Result};
 use nothing_spatial::Mesh;
-use nothing_spatial_wgpu::{
-    Geometry, Light, MeshBuffers, Object, PartPose, Pose, RectLight, Renderer, Rig, Studio,
-    SurfaceBinding, SurfaceMode, View,
-};
 use std::{
     hash::{Hash, Hasher},
     sync::Arc,
@@ -31,30 +29,14 @@ use std::{
 #[cfg(test)]
 mod tests;
 
-/// It is kept from one frame to the next.
-pub(super) struct SpatialPass {
-    renderer: Renderer,
-    output: wgpu::Texture,
-}
-
-impl SpatialPass {
-    fn new(gpu: &Gpu, size: [u32; 2]) -> Self {
-        Self {
-            renderer: Renderer::new(&gpu.device),
-            output: gpu.render_texture("resolved spatial group", size),
-        }
-    }
-
-    fn resize(&mut self, gpu: &Gpu, size: [u32; 2]) {
-        if [self.output.width(), self.output.height()] != size {
-            self.output = gpu.render_texture("resolved spatial group", size);
-        }
-    }
-}
+#[cfg(any(feature = "cycles", all(test, not(nothing_n3))))]
+mod reference;
+#[cfg(any(feature = "cycles", all(test, not(nothing_n3))))]
+pub(super) use reference::SpatialPass;
 
 /// Authored rect lights as the renderers take them: a centre and two full edge vectors whose cross
 /// product is the emission direction. The long edge is horizontal.
-pub(crate) fn rect_lights(scene: &Scene3d) -> Vec<RectLight> {
+fn rect_lights(scene: &Scene3d) -> Vec<FinalRect> {
     scene
         .rect_lights
         .iter()
@@ -70,7 +52,7 @@ pub(crate) fn rect_lights(scene: &Scene3d) -> Vec<RectLight> {
             let u = unit(cross(n, up));
             let v = cross(n, u);
             let [w, h] = light.size.map(f32::from);
-            RectLight {
+            FinalRect {
                 center,
                 edge_u: u.map(|x| x * w),
                 edge_v: v.map(|x| x * h),
@@ -153,7 +135,12 @@ impl Painting<'_> {
         // The masks that a picture had with it once. Without this number, everybody's pictures
         // would be traced again.
         0usize.hash(&mut hasher);
-        // Devices agree to within noise, not exactly.
+        // Devices agree to within noise, not exactly. Keep the old Cycles
+        // bytes, including its seed, and give N3 a separate domain.
+        #[cfg(nothing_n3)]
+        if matches!(path_trace::selected()?, path_trace::Tracer::N3) {
+            hasher.write(b"\0n3\0");
+        }
         path_trace::device().hash(&mut hasher);
         for model in &scene.models {
             let key = model.key();
@@ -211,15 +198,17 @@ impl Painting<'_> {
         eye: PerspectiveView,
     ) -> Result<wgpu::Texture> {
         let gpu = self.gpu;
-        // Cycles uses the native raster and its camera framing as one source.
+        // A Final uses the native raster and its camera framing as one source.
         // A preview can sample that same Final without starting another trace.
         let final_size = viewport.authored;
-        let final_key = match &scene.path_trace {
-            Some(_) => Some(self.final_key(scene, final_size, time, eye)?),
-            None => None,
-        };
+        let key = self.final_key(scene, final_size, time, eye)?;
+        let final_key = scene.path_trace.as_ref().map(|_| key);
         if let Some(picture) = final_key.and_then(|key| self.cache.finals.get(key, final_size)) {
             self.stats.path_traced_final += 1;
+            #[cfg(nothing_n3)]
+            if matches!(path_trace::selected()?, path_trace::Tracer::N3) {
+                self.stats.n3_final += 1;
+            }
             return gpu.upload("path-traced spatial group", picture.size, &picture.rgba);
         }
         if let Some(picture) = &self.cache.progressive
@@ -229,213 +218,139 @@ impl Painting<'_> {
             self.stats.path_traced_preview += 1;
             return gpu.upload("path-traced spatial group", picture.size, &picture.rgba);
         }
-        let mut planes = Vec::with_capacity(scene.planes.len());
-        for plane in &scene.planes {
-            let artwork = (&plane.scene, Extent::Whole);
-            let texture = self.scene(artwork, time, viewport.authored.into())?;
-            let [width, height] = [texture.width(), texture.height()]
-                .map(|side| side as f32 / f32::from(scene.pixels_per_meter));
-            let position = plane.position.map(f32::from);
-            planes.push((
-                texture.create_view(&Default::default()),
-                Pose::plane(position, [width, 0., 0.], [0., -height, 0.]),
-            ));
-        }
-
-        let mut final_models = Vec::new();
+        // Evaluate the shot once. The interactive view and the pending
+        // Final borrow exactly the same posed geometry and painted artwork.
         let mut models = Vec::with_capacity(scene.models.len());
         for model in &scene.models {
-            let key = model.key();
-            if !self.cache.mesh_buffers.contains_key(&key) {
-                let mesh = self.cache.meshes.get(&key).with_context(|| {
-                    format!(
-                        "mesh {} from {} was not prepared before drawing",
-                        key.1,
-                        key.0.display()
-                    )
-                })?;
-                let buffers = MeshBuffers::upload(&gpu.device, &gpu.queue, mesh)?;
-                self.cache.mesh_buffers.insert(key.clone(), buffers);
-                self.stats.mesh_uploads += 1;
-            }
-            let position = model.position.map(f32::from);
-            let rotation = [&model.rotation_x, &model.rotation_y, &model.rotation_z]
-                .map(|channel| channel.at(time));
+            let mesh = model.key();
             let mut surfaces = Vec::with_capacity(model.surfaces.len());
             for surface in &model.surfaces {
-                let texture = self.live_surface(surface, time)?;
-                // The rasterizer shows a screen as authored. Its light on the scene is Final's work.
-                let mode = match surface.role {
-                    SurfaceRole::Unlit | SurfaceRole::Emissive => SurfaceMode::Unlit,
-                    SurfaceRole::BaseColor => SurfaceMode::BaseColor,
-                };
-                surfaces.push((surface.slot.as_str(), texture, mode));
-            }
-            let parts: Vec<_> = model
-                .parts
-                .iter()
-                .map(|p| PartPose {
-                    path: &p.prim,
-                    rotation_degrees: [&p.rotation_x, &p.rotation_y, &p.rotation_z]
-                        .map(|channel| channel.at(time)),
-                })
-                .collect();
-            if final_key.is_some() {
-                final_models.push(FinalModel {
-                    mesh: key.clone(),
-                    content: self.cache.mesh_hashes.get(&key).map_or(0, |m| m.1),
-                    position,
-                    rotation_degrees: rotation,
-                    parts: parts
-                        .iter()
-                        .map(|p| (p.path.to_string(), p.rotation_degrees))
-                        .collect(),
-                    surfaces: model
-                        .surfaces
-                        .iter()
-                        .zip(&surfaces)
-                        .map(|(surface, (_, view, _))| FinalSurface {
-                            slot: surface.slot.clone(),
-                            texture: view.texture().clone(),
-                            role: surface.role,
-                            emission: surface.emission.into(),
-                            glow: surface.glow.into(),
-                        })
-                        .collect(),
+                surfaces.push(FinalSurface {
+                    slot: surface.slot.clone(),
+                    texture: self.live_surface(surface, time)?.texture().clone(),
+                    role: surface.role,
+                    emission: surface.emission.into(),
+                    glow: surface.glow.into(),
                 });
             }
-            models.push((key, Pose::rigid(position, rotation), surfaces, parts));
-        }
-        let bindings: Vec<Vec<_>> = models
-            .iter()
-            .map(|(_, _, surfaces, _)| {
-                surfaces
+            models.push(FinalModel {
+                content: self.cache.mesh_hashes[&mesh].1,
+                mesh,
+                #[cfg(nothing_n3)]
+                inline: None,
+                position: model.position.map(f32::from),
+                rotation_degrees: [&model.rotation_x, &model.rotation_y, &model.rotation_z]
+                    .map(|channel| channel.at(time)),
+                parts: model
+                    .parts
                     .iter()
-                    .map(|(slot, texture, mode)| SurfaceBinding {
-                        slot,
-                        texture,
-                        mode: *mode,
+                    .map(|p| {
+                        (
+                            p.prim.clone(),
+                            [&p.rotation_x, &p.rotation_y, &p.rotation_z]
+                                .map(|channel| channel.at(time)),
+                        )
                     })
-                    .collect()
-            })
-            .collect();
-        let mut objects = Vec::with_capacity(models.len() + planes.len());
-        for ((key, pose, _, parts), surfaces) in models.iter().zip(&bindings) {
-            let mesh = &self.cache.mesh_buffers[key];
-            let geometry = if scene.studio.is_some()
-                || !scene.rect_lights.is_empty()
-                || !surfaces.is_empty()
-                || !parts.is_empty()
-            {
-                Geometry::Model {
-                    mesh,
-                    surfaces,
-                    parts,
-                }
-            } else {
-                Geometry::Mesh(mesh)
-            };
-            objects.push(Object {
-                id: None,
-                pose: *pose,
-                geometry,
+                    .collect(),
+                surfaces,
             });
         }
-        for (texture, pose) in &planes {
-            objects.push(Object {
-                id: None,
-                pose: *pose,
-                geometry: Geometry::Plane(texture),
-            });
-        }
-
-        let view = View {
-            position: eye.position,
-            rotation_degrees: eye.rotation_degrees,
+        let mut request = FinalRequest {
+            key,
+            size: final_size,
+            camera_position: eye.position,
+            camera_rotation_degrees: eye.rotation_degrees,
             fov_y_degrees: eye.fov_y_degrees,
-        };
-        let lights: Vec<_> = scene
-            .lights
-            .iter()
-            .map(|light| Light {
-                direction: light.direction.map(f32::from),
-                radiance: light.color.map(|v| linear(v) * f32::from(light.intensity)),
-            })
-            .collect();
-        let rects = rect_lights(scene);
-        let rig = (!rects.is_empty()).then(|| Rig {
-            rects: &rects,
+            models,
+            rects: rect_lights(scene),
             ambient: scene.ambient.as_ref().map_or([0.; 3], |a| {
                 a.color.map(|v| linear(v) * f32::from(a.intensity))
             }),
-        });
-        let sample = |channel: &AnimatedScalar| channel.at(time);
-        if let (Some(key), Some(recipe), Some(rig)) = (final_key, &scene.path_trace, &rig) {
-            self.stats.path_traced_draft += 1;
-            self.cache.finals.want(FinalRequest {
-                key,
-                size: final_size,
-                camera_position: view.position,
-                camera_rotation_degrees: view.rotation_degrees,
-                fov_y_degrees: view.fov_y_degrees,
-                models: final_models,
-                rects: rects
-                    .iter()
-                    .map(|r| FinalRect {
-                        center: r.center,
-                        edge_u: r.edge_u,
-                        edge_v: r.edge_v,
-                        radiance: r.radiance,
-                    })
-                    .collect(),
-                ambient: rig.ambient,
-                exposure_ev: scene
-                    .studio
-                    .as_ref()
-                    .map_or(0., |look| sample(&look.exposure)),
-                recipe: recipe.clone(),
-            });
-        }
-        let mut state = gpu.spatial.borrow_mut();
-        let pass = state.get_or_insert_with(|| SpatialPass::new(gpu, viewport.raster.size));
-        pass.resize(gpu, viewport.raster.size);
-        let projection = view.with_viewport(viewport.authored);
-        if scene.studio.is_some() || rig.is_some() {
-            let studio = scene
+            exposure_ev: scene
                 .studio
                 .as_ref()
-                .map_or_else(Studio::default, |look| Studio {
-                    environment_rotation_degrees: sample(&look.environment_rotation),
-                    environment_intensity: sample(&look.environment_intensity),
-                    exposure_ev: sample(&look.exposure),
-                    shadow_center: look.shadow_center.map(f32::from),
-                    shadow_extent: look.shadow_extent.into(),
-                    shadow_bias: look.shadow_bias.into(),
-                    shadow_softness: look.shadow_softness.into(),
-                });
-            pass.renderer.record_studio_rig(
-                self.commands,
-                &pass.output,
-                projection,
-                &objects,
-                &lights,
-                None,
-                &studio,
-                rig.as_ref(),
-            )?;
-        } else {
-            pass.renderer.record(
-                self.commands,
-                &pass.output,
-                projection,
-                &objects,
-                &lights,
-                None,
-            )?;
+                .map_or(0., |look| look.exposure.at(time)),
+            // Internal unlit groups finish in one full-size pass. Every
+            // authored studio instead carries its explicit sampling recipe.
+            recipe: scene.path_trace.clone().unwrap_or_else(|| PathTrace {
+                samples: 1,
+                bounces: 1,
+                clamp: Default::default(),
+                denoise: false,
+                seed: 0,
+            }),
+        };
+        let output = self.draw_spatial(scene, time, viewport, &mut request)?;
+        if scene.path_trace.is_some() {
+            self.stats.path_traced_draft += 1;
+            self.cache.finals.want(request);
         }
         self.stats.spatial_passes += 1;
-        grow(&mut self.stats.spatial_render_extent, &pass.output);
-        Ok(pass.output.clone())
+        grow(&mut self.stats.spatial_render_extent, &output);
+        Ok(output)
+    }
+
+    fn draw_spatial(
+        &mut self,
+        scene: &Scene3d,
+        time: SampleTime,
+        viewport: RenderViewport,
+        request: &mut FinalRequest,
+    ) -> Result<wgpu::Texture> {
+        match path_trace::selected()? {
+            #[cfg(nothing_n3)]
+            path_trace::Tracer::N3 if scene.path_trace.is_some() => self.gpu.n3_live(
+                self.commands,
+                request,
+                &self.cache.meshes,
+                viewport.raster.size,
+                self.stats,
+            ),
+            #[cfg(nothing_n3)]
+            path_trace::Tracer::N3 => {
+                anyhow::ensure!(
+                    scene.studio.is_none() || !request.rects.is_empty(),
+                    "N3 does not support the old analytic studio environment"
+                );
+                for plane in &scene.planes {
+                    let art = self.scene(
+                        (&plane.scene, Extent::Whole),
+                        time,
+                        viewport.authored.into(),
+                    )?;
+                    request.models.push(super::n3::plane(
+                        art,
+                        plane.position.map(f32::from),
+                        scene.pixels_per_meter.into(),
+                    ));
+                }
+                let lights = scene
+                    .lights
+                    .iter()
+                    .map(|light| {
+                        nothing_spatial_n3::distant(
+                            light.direction.map(f32::from),
+                            light.color.map(|v| linear(v) * f32::from(light.intensity)),
+                        )
+                    })
+                    .collect();
+                self.gpu.n3_direct(
+                    self.commands,
+                    request,
+                    &self.cache.meshes,
+                    viewport.raster.size,
+                    lights,
+                    self.stats,
+                )
+            }
+            #[cfg(any(feature = "cycles", all(test, not(nothing_n3))))]
+            path_trace::Tracer::Reference => self.raster_reference(scene, time, viewport, request),
+            #[cfg(not(any(nothing_n3, test, feature = "cycles")))]
+            path_trace::Tracer::Reference => {
+                let _ = (scene, time, viewport, request);
+                anyhow::bail!("this runtime does not support 3D. N3 requires Apple silicon")
+            }
+        }
     }
 }
 

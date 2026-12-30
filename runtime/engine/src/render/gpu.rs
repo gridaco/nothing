@@ -4,6 +4,8 @@ mod compose;
 mod layer;
 #[cfg(target_os = "macos")]
 mod metal_queue;
+#[cfg(nothing_n3)]
+pub(crate) mod n3;
 mod readback;
 mod scenes;
 pub(crate) mod spatial;
@@ -17,6 +19,7 @@ pub(crate) use compose::{FrameInputs, PrimaryPicture};
 use nothing_picture::{Format, Pixels};
 pub(crate) use readback::Readback;
 use scenes::Scenes;
+#[cfg(any(nothing_n3, test, feature = "cycles"))]
 use std::cell::RefCell;
 
 pub(crate) struct Gpu {
@@ -26,7 +29,10 @@ pub(crate) struct Gpu {
     layer_pipeline: wgpu::RenderPipeline,
     exposure_pipeline: wgpu::RenderPipeline,
     scenes: Scenes,
+    #[cfg(any(feature = "cycles", all(test, not(nothing_n3))))]
     spatial: RefCell<Option<spatial::SpatialPass>>,
+    #[cfg(nothing_n3)]
+    n3: RefCell<Option<Box<n3::Pass>>>,
 }
 
 const TARGET_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -90,7 +96,10 @@ impl Gpu {
             layer_pipeline,
             exposure_pipeline,
             scenes,
+            #[cfg(any(feature = "cycles", all(test, not(nothing_n3))))]
             spatial: Default::default(),
+            #[cfg(nothing_n3)]
+            n3: Default::default(),
         })
     }
 
@@ -100,6 +109,16 @@ impl Gpu {
         name: &str,
         fragment: &str,
         blend: Option<wgpu::BlendState>,
+    ) -> Result<wgpu::RenderPipeline> {
+        Self::pipeline_for(device, name, fragment, blend, TARGET_FORMAT)
+    }
+
+    fn pipeline_for(
+        device: &wgpu::Device,
+        name: &str,
+        fragment: &str,
+        blend: Option<wgpu::BlendState>,
+        format: wgpu::TextureFormat,
     ) -> Result<wgpu::RenderPipeline> {
         let errors = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let text = [include_str!("gpu/fullscreen.wgsl"), fragment].join("\n");
@@ -121,7 +140,7 @@ impl Gpu {
                 entry_point: Some("fragment"),
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
-                    format: TARGET_FORMAT,
+                    format,
                     blend,
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
@@ -140,6 +159,8 @@ impl Gpu {
 
     pub(crate) fn clear_scenes(&mut self) {
         self.scenes.clear();
+        #[cfg(nothing_n3)]
+        self.n3.take();
     }
 
     pub(crate) fn allocation_probe(&self) -> impl Fn() -> Option<u64> + Send + 'static {
@@ -174,7 +195,10 @@ impl Gpu {
             lost.shaders = self.scenes.suspects(self.card.gave_up_on());
         }
         self.scenes = Scenes::new(&self.device, &self.queue);
+        #[cfg(any(feature = "cycles", all(test, not(nothing_n3))))]
         self.spatial.take();
+        #[cfg(nothing_n3)]
+        self.n3.take();
         Some(trouble)
     }
 
@@ -202,13 +226,22 @@ impl Gpu {
     }
 
     fn render_texture(&self, label: &str, size: [u32; 2]) -> wgpu::Texture {
+        self.attachment(label, size, TARGET_FORMAT)
+    }
+
+    fn attachment(
+        &self,
+        label: &str,
+        size: [u32; 2],
+        format: wgpu::TextureFormat,
+    ) -> wgpu::Texture {
         self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some(label),
             size: extent(size),
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: TARGET_FORMAT,
+            format,
             view_formats: &[],
             texture_binding_view_dimension: None,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT
@@ -291,6 +324,7 @@ impl Gpu {
     }
 
     /// Copy a finished RGBA8 texture to memory, outside any frame in progress.
+    #[cfg(any(test, feature = "cycles"))]
     pub(crate) fn read_texture(&self, texture: &wgpu::Texture) -> Result<Vec<u8>> {
         let commands = self.device.create_command_encoder(&Default::default());
         Ok(self.readback(commands, texture)?.pixels)

@@ -102,7 +102,7 @@ impl ProjectSnapshot {
     }
 
     /// Whether the next revision runs shaders that this one may not run.
-    pub(crate) fn has_new_consent(&self) -> bool {
+    pub fn has_new_consent(&self) -> bool {
         self.allow_shaders_next.load(Ordering::Relaxed) && !self.document.project.allow_shaders
     }
 
@@ -296,12 +296,58 @@ impl PreparedSnapshot {
     }
 }
 
+/// A replacement project on its own transport. Dropping it cancels work and
+/// leaves the accepted project, its cursor and its audio untouched.
+pub struct PendingReopen {
+    prior: Arc<ProjectSnapshot>,
+    pub(crate) next: PreparedSnapshot,
+    change: RevisionChange,
+    cursor: u32,
+    picture_size: RenderSize,
+    target: RasterTarget,
+    wait_for_final: bool,
+    result: Option<Result<Frame>>,
+}
+
+impl PendingReopen {
+    /// Poll without waiting on the render thread. Save failures too, so the
+    /// caller can handle them on the same path as a failed input check.
+    pub fn is_ready(&mut self) -> bool {
+        while self.result.is_none() {
+            match self.next.transport.try_next() {
+                Ok(None) => return false,
+                Ok(Some(picture)) => {
+                    let paint = &picture.trace.graphics;
+                    if self.wait_for_final
+                        && (paint.path_traced_draft > 0 || paint.path_traced_preview > 0)
+                    {
+                        continue;
+                    }
+                    self.result = Some(Ok(picture));
+                }
+                Err(error) => self.result = Some(Err(error)),
+            }
+        }
+        true
+    }
+
+    pub(crate) fn wait(mut self) -> Self {
+        while !self.is_ready() {
+            thread::sleep(Duration::from_millis(1));
+        }
+        self
+    }
+}
+
 /// Resources for one accepted revision.
 pub struct Viewer {
     pub snapshot: Arc<ProjectSnapshot>,
     pub inspection: Inspection,
     pub controller: Controller,
     pub prepared: PreparedSound,
+    // A local player keeps polling after a reload. A remote presenter
+    // receives just one parked picture with the new revision.
+    progressive: bool,
     audition_output_unavailable: bool,
     strip: Option<Arc<Filmstrip>>,
     clip_thumbnails: Option<Arc<ClipThumbnails>>,
@@ -438,6 +484,7 @@ impl Viewer {
             snapshot: next.snapshot,
             inspection: next.inspection,
             prepared: next.sound,
+            progressive: present,
             audition_output_unavailable: false,
             controller,
             strip: None,
@@ -516,16 +563,21 @@ impl Viewer {
         path: &Path,
         desired_frame: Option<u32>,
     ) -> Result<(Frame, RevisionChange)> {
-        let (change, next) = PreparedSnapshot::reload(path, &self.snapshot, Some(&self.prepared))?;
-        self.accept_candidate(next, change, desired_frame)
+        let pending = self.begin_reopen(path, desired_frame)?;
+        self.finish_reopen(pending.wait())
     }
 
-    pub(crate) fn accept_candidate(
-        &mut self,
+    pub fn begin_reopen(&self, path: &Path, desired_frame: Option<u32>) -> Result<PendingReopen> {
+        let (change, next) = PreparedSnapshot::reload(path, &self.snapshot, Some(&self.prepared))?;
+        self.begin_candidate(next, change, desired_frame)
+    }
+
+    pub(crate) fn begin_candidate(
+        &self,
         next: PreparedSnapshot,
         change: RevisionChange,
         desired_frame: Option<u32>,
-    ) -> Result<(Frame, RevisionChange)> {
+    ) -> Result<PendingReopen> {
         let cursor = desired_frame
             .or(self.controller.displayed)
             .unwrap_or(self.controller.cursor)
@@ -536,22 +588,47 @@ impl Viewer {
             self.picture_size()
         };
         let target = RasterTarget::resolve(&next.snapshot.document.project, picture_size)?;
-        let park = || -> Result<Frame> {
-            next.transport.seek_sized(cursor, target, true)?;
-            loop {
-                if let Some(picture) = next.transport.try_next()? {
-                    next.finish_picture(
-                        &picture,
-                        cursor,
-                        &change,
-                        self.controller.frame_cache().as_ref(),
-                    )?;
-                    return Ok(picture);
-                }
-                thread::sleep(Duration::from_millis(1));
-            }
-        };
-        let picture = park().map_err(|error| error.context(next.snapshot.inputs.clone()))?;
+        next.transport
+            .seek_sized(cursor, target, true)
+            .with_context(|| next.snapshot.inputs.clone())?;
+        Ok(PendingReopen {
+            prior: Arc::clone(&self.snapshot),
+            next,
+            change,
+            cursor,
+            picture_size,
+            target,
+            wait_for_final: !self.progressive && Engine::path_trace_unavailable().is_none(),
+            result: None,
+        })
+    }
+
+    /// Commit only a ready replacement. Recheck its inputs just before the swap.
+    pub fn finish_reopen(&mut self, pending: PendingReopen) -> Result<(Frame, RevisionChange)> {
+        let PendingReopen {
+            prior,
+            next,
+            change,
+            cursor,
+            picture_size,
+            target,
+            result,
+            ..
+        } = pending;
+        ensure!(
+            Arc::ptr_eq(&prior, &self.snapshot) && change.from_revision == self.snapshot.revision,
+            "stale reload"
+        );
+        let picture = result
+            .context("reload is still painting")?
+            .with_context(|| next.snapshot.inputs.clone())?;
+        next.finish_picture(
+            &picture,
+            cursor,
+            &change,
+            self.controller.frame_cache().as_ref(),
+        )
+        .with_context(|| next.snapshot.inputs.clone())?;
         let sound = if change.damage.audio.is_empty() {
             self.controller.take_sound()
         } else {
@@ -572,6 +649,7 @@ impl Viewer {
             snapshot: next.snapshot,
             inspection: next.inspection,
             prepared: next.sound,
+            progressive: self.progressive,
             audition_output_unavailable: self.audition_output_unavailable,
             strip: None,
             clip_thumbnails: None,
@@ -958,15 +1036,17 @@ mod tests {
         viewer.seek(0)?;
         assert_eq!(await_picture(|| viewer.poll())?.rgba, before.rgba);
 
-        // Changing a candidate input after preparation cannot publish the staged pixels.
+        // Even a complete picture cannot commit after an input changes.
+        let pending = viewer.begin_candidate(next, change, Some(0))?.wait();
         fs::write(&mark, format!("{original}\n"))?;
-        assert!(viewer.accept_candidate(next, change, Some(0)).is_err());
+        assert!(viewer.finish_reopen(pending).is_err());
         assert_eq!(viewer.snapshot.revision, 0);
         viewer.seek(0)?;
         assert_eq!(await_picture(|| viewer.poll())?.rgba, before.rgba);
 
         let (change, next) = prepare(&viewer)?;
-        let (committed, _) = viewer.accept_candidate(next, change, Some(0))?;
+        let pending = viewer.begin_candidate(next, change, Some(0))?.wait();
+        let (committed, _) = viewer.finish_reopen(pending)?;
         assert_eq!(committed.trace.revision, 1);
         assert_ne!(committed.rgba, before.rgba);
         fs::write(&mark, &*draft[&mark])?;

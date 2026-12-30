@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import { releaseChannel } from './channels.mjs';
 import { execNpm } from './npm.mjs';
-import { examples, verifyExample } from './verify-examples.mjs';
+import { examples, verifyAfterglow, verifyExample } from './verify-examples.mjs';
 import { smokeFilm, verifyMovie } from './verify-movie.mjs';
 import { verifyNative } from './verify-native.mjs';
 import { executableName, hostTarget, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
@@ -159,7 +159,7 @@ async function verifySelector() {
   return runtime;
 }
 
-async function verifyExport(session, destination) {
+async function verifyExport(session, destination, expected = smokeFilm) {
   let status = await session.startExport(destination, session.document.revision, 'strict');
   const deadline = Date.now() + 60_000;
   while (status.state === 'running' && Date.now() < deadline) {
@@ -167,8 +167,9 @@ async function verifyExport(session, destination) {
     status = await session.exportStatus();
   }
   assert.equal(status.state, 'completed', JSON.stringify(status));
-  assert.equal(status.report.frames, smokeFilm.frames);
-  assert.equal(status.report.audio_sample_frames, smokeFilm.frames / smokeFilm.fps * 48000);
+  assert.equal(status.report.frames, expected.frames);
+  assert.equal(status.report.audio_sample_frames, expected.frames / expected.fps * 48000);
+  return status.report;
 }
 
 function firstPngRed(path) {
@@ -222,6 +223,65 @@ function verifyCli(run, cli, checkExport, project) {
   checkExport(movie);
 }
 
+// A changed studio must paint before it can replace the accepted project.
+// Send commands on the old revision while its replacement is still sampling.
+async function verifyStudioReload(NativeSession, host, scene) {
+  const original = readFileSync(scene, 'utf8');
+  for (const editor of [false, true]) {
+    writeFileSync(scene, original);
+    const session = await NativeSession.open(host, scene, AbortSignal.timeout(60_000),
+      { editor, renderPolicy: 'strict' });
+    const reload = async () => {
+      if (!editor) return session.reopen(3);
+      const reply = await session.editor({ op: 'reload', revision: session.document.revision });
+      assert(!reply.error, JSON.stringify(reply.error));
+      return reply.transition;
+    };
+    const interrupt = async (sampleCount) => {
+      writeFileSync(scene, original.replace(/samples="\d+"/, `samples="${sampleCount}"`));
+      const stopped = reload().catch(error => error);
+      // The acknowledgement must get through before the reload completes.
+      await session.audioLevels();
+      return { stopped };
+    };
+    try {
+      await session.seek(0, 1, false, undefined, true);
+      let changed = false;
+      const stopWatching = session.onProjectChange(() => { changed = true; });
+      const first = await interrupt(256);
+      const scrub = await session.seek(3, 2, false, undefined, true);
+      assert.match((await first.stopped).message, /reload superseded/);
+      await session.audioLevels();
+      stopWatching();
+      assert(changed, 'The interrupted file change needs a new reload hint');
+      assert.equal(scrub.revision, 0);
+      assert.equal(scrub.frame, 3);
+      assert.equal(session.document.revision, 0);
+      writeFileSync(scene, original.replace(/samples="\d+"/, 'samples="4"'));
+      // A pending replacement already captured the old permission. Its
+      // commit must leave a hint to load the newly approved revision.
+      let consentHint = false;
+      const stopConsent = session.onProjectChange(() => { consentHint = true; });
+      const candidate = reload();
+      await session.allowShaders();
+      const accepted = await candidate;
+      await session.audioLevels();
+      stopConsent();
+      assert(consentHint, 'An approval during a reload needs a new change notice');
+      assert.equal(accepted.parked.frame, 3);
+      assert.equal(accepted.parked.render.fidelity, 'final');
+      assert.equal(accepted.parked.revision, 1);
+      const second = await interrupt(512);
+      await session.close();
+      assert.match((await second.stopped).message, /reload superseded/);
+    } finally {
+      await session.close();
+      await session.closed;
+    }
+  }
+  console.log('Verified interrupted studio reloads, a complete retry and close in both worker modes');
+}
+
 async function verifyRuntime(runtime) {
   const { NativeSession } = await importInstalled(sdk + '/client');
   const directory = registry ? runtime.directory : join(scratch, 'Relocated Runtime');
@@ -231,6 +291,10 @@ async function verifyRuntime(runtime) {
   const project = join(scratch, 'Smoke Film');
   mkdirSync(project);
   process.env.PATH = directory;
+  if (os === 'darwin') {
+    process.env.NOTHING_FINAL_STORE = join(scratch, 'Final cache');
+    delete process.env.NOTHING_3D;
+  }
   for (const name of Object.keys(process.env))
     if (/^(?:DYLD_|LD_)/.test(name)) delete process.env[name];
   // A worker that relies on system media tools must fail this check.
@@ -238,6 +302,7 @@ async function verifyRuntime(runtime) {
     cwd: scratch,
     env: {
       PATH: searchPath,
+      ...(os === 'darwin' && { NOTHING_FINAL_STORE: process.env.NOTHING_FINAL_STORE }),
       ...(windows && { SystemRoot: process.env.SystemRoot, TEMP: scratch, TMP: scratch }),
     },
     timeout: 30_000,
@@ -286,6 +351,54 @@ async function verifyRuntime(runtime) {
   writeFileSync(index, `composition fps ${fps}/1 size ${width}x${height}\n[0,${frames}) V1 colors.mov\n[0,${frames}) A1 tone.wav\n`);
   const cli = join(directory, executableName('nothing'));
   verifyCli(run, cli, checkExport, project);
+
+  if (os === 'darwin') {
+    // Check both text and binary layers with only the relocated libraries
+    // and schemas available. Recorder's USDC is a relative fixture link.
+    for (const name of ['afterglow', 'aperture', 'recorder']) {
+      const copy = join(scratch, name + ' studio');
+      const source = join(import.meta.dirname, '../../examples', name, 'studio');
+      if (name === 'afterglow') {
+        cpSync(join(dirname(runtime.directory), 'examples', name), copy, { recursive: true });
+        for (const file of ['main.nothing', 'paint.usda', 'set.usdc'])
+          assert.deepEqual(readFileSync(join(copy, file)), readFileSync(join(source, file)), file);
+      } else {
+        cpSync(source, copy, { recursive: true, dereference: true });
+      }
+      const scene = join(copy, 'main.nothing');
+      run(cli, ['check', scene], scratch);
+      if (process.env.NOTHING_VERIFY_3D === '1') {
+        const draft = join(scratch, name + ' Draft');
+        run(cli, ['render', scene, '--strict', '--frames', '0', '--out', draft], scratch);
+        const [moving] = json(join(draft, 'receipt.json')).frames;
+        assert.equal(moving.render.fidelity, 'draft');
+        assert.equal(moving.trace.graphics.path_traced_draft, 1);
+        assert.equal(moving.trace.graphics.n3_live, 1);
+        const out = join(scratch, name + ' Final');
+        run(cli, ['render', scene, '--strict', '--final', '--frames', '0', '--out', out], scratch);
+        const [frame] = json(join(out, 'receipt.json')).frames;
+        assert.equal(frame.render.fidelity, 'final');
+        assert.equal(frame.trace.graphics.path_traced_final, 1);
+        assert.equal(frame.trace.graphics.n3_final, 1);
+        if (name === 'afterglow') await verifyAfterglow(NativeSession, host, scene, join(copy, 'paint.usda'));
+        if (name === 'recorder') await verifyStudioReload(NativeSession, host, scene);
+        if (name === 'aperture') {
+          const session = await NativeSession.open(host, scene, AbortSignal.timeout(60_000),
+            { editor: false, renderPolicy: 'strict' });
+          try {
+            const parked = await session.seek(0, 1);
+            assert.equal(parked.render.fidelity, 'final');
+            const report = await verifyExport(session, join(scratch, 'Aperture.mp4'), { frames: 1, fps: 24 });
+            assert.equal(report.rgba_sha256, createHash('sha256').update(parked.rgba).digest('hex'),
+              'Aperture export does not match the approved Final');
+          } finally {
+            await session.close();
+            await session.closed;
+          }
+        }
+      }
+    }
+  }
 
   for (const example of examples) {
     const copy = join(scratch, example.name);

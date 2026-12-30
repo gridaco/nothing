@@ -159,6 +159,7 @@ impl ComposedFrameCache {
             // The Final count describes the cached pixels. The work counters describe this request.
             picture.trace.graphics = PaintStats {
                 path_traced_final: picture.trace.graphics.path_traced_final,
+                n3_final: picture.trace.graphics.n3_final,
                 ..Default::default()
             };
             picture.trace.setup_us = 0;

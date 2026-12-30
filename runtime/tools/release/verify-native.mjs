@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { hash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkNativeFiles, executableName, runtimeManifest, targets } from './targets.mjs';
+import { checkNativeFiles, executableName, runtimeManifest, targets, usdSchema } from './targets.mjs';
 
 const buildTargets = {
   'darwin-arm64': ['aarch64-apple-darwin', 'minimumMacOS'],
@@ -30,6 +30,10 @@ function installedFiles(root, relative, files) {
 function verifyBuild(build, manifest, target, cargoLockSha256) {
   const [triple, requirement] = buildTargets[target];
   assert.equal(build.target, triple, `Wrong Rust build target for ${target}`);
+  if (target === 'darwin-arm64') {
+    for (const feature of ['n3', 'openusd'])
+      assert(build.engineCargoFeatures?.includes(feature), `Missing Apple silicon renderer feature: ${feature}`);
+  }
   assert.equal(build.cargoLockSha256, cargoLockSha256, 'Cargo.lock differs from checkout');
   for (const key of ['compiler', 'rust', 'buildSDK']) {
     assert.match(build[key], /\S/, `Missing native build metadata: ${key}`);
@@ -72,12 +76,13 @@ export function verifyNative(runtime, { packageDirectory, target, version, ffmpe
   // The packager writes this descriptor after recording the binaries and libraries.
   files.delete('native/' + runtimeManifest);
   const closure = readMetadata(join(root, 'native-closure.json'));
-  for (const { path, bytes, sha256, architecture } of closure) {
+  for (const { path, bytes, sha256, architecture, kind } of closure) {
     const file = files.get(path);
     assert(file, `Missing or duplicate native file: ${path}`);
     files.delete(path);
     const content = readFileSync(file);
-    assert.equal(architecture, cpu, `Wrong native architecture: ${path}`);
+    if (usdSchema.test(path)) assert.equal(kind, 'usd-schema', `Wrong OpenUSD resource: ${path}`);
+    else assert.equal(architecture, cpu, `Wrong native architecture: ${path}`);
     assert.equal(content.length, bytes, `Wrong native file size: ${path}`);
     assert.equal(hash('sha256', content), sha256, `Wrong native SHA-256: ${path}`);
   }
