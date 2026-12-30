@@ -31,7 +31,7 @@ use selection::Bookmark;
 
 use crate::{
     Frame, Project, RevisionChange,
-    host::{OpenOptions, PreparedSnapshot, ProjectSnapshot, Viewer},
+    host::{OpenOptions, PendingReopen, PreparedSnapshot, ProjectSnapshot, Viewer},
     inspect::Inspection,
     project::{
         Drafts, Lane, MovedPlacement, Side, landing_track, lane, move_placement, move_to_track,
@@ -628,6 +628,17 @@ struct EditResult {
     picture: Option<Frame>,
 }
 
+impl EditResult {
+    fn into_reply(self) -> Result<EditorReply, EditorError> {
+        let result = encode(&self)?;
+        let transition = self.change.map(|change| match self.picture {
+            Some(picture) => EditorTransition::Picture(picture, change),
+            None => EditorTransition::Metadata(change),
+        });
+        Ok(EditorReply { result, transition })
+    }
+}
+
 pub struct EditorReply {
     pub result: Value,
     pub transition: Option<EditorTransition>,
@@ -880,6 +891,22 @@ impl Marquee {
         let [u, v] = self.point;
         self.dragging
             .then_some([x.min(u), y.min(v), x.max(u), y.max(v)])
+    }
+}
+
+/// The file state that will accompany a successful parked picture.
+/// Neither the editable document nor its undo history changes while it paints.
+pub struct EditorReload {
+    revision: u64,
+    disk: Option<(PendingReopen, Draft)>,
+    retain_history: bool,
+}
+
+impl EditorReload {
+    pub fn is_ready(&mut self) -> bool {
+        self.disk
+            .as_mut()
+            .is_none_or(|(pending, _)| pending.is_ready())
     }
 }
 
@@ -1756,14 +1783,14 @@ impl EditorSession {
 
     fn activate(
         &mut self,
-        next: PreparedSnapshot,
-        change: RevisionChange,
+        pending: PendingReopen,
         external: bool,
     ) -> anyhow::Result<(Frame, RevisionChange)> {
         // A position in a changed layer tree has no durable identity. Compare
         // the containing authored branch before retaining it after reload.
         // TODO(editor): Attribute external changes to authored properties and
         // keys so the preview can highlight the affected layer.
+        let next = &pending.next;
         let selection = self
             .viewport_gesture
             .as_ref()
@@ -1784,9 +1811,7 @@ impl EditorSession {
             })
             .cloned()
             .collect();
-        let (parked, change) = self
-            .viewer
-            .accept_candidate(next, change, Some(self.frame))?;
+        let (parked, change) = self.viewer.finish_reopen(pending)?;
         if external {
             self.property_run = None;
         }
@@ -1824,8 +1849,12 @@ impl EditorSession {
         let (change, next) = candidate.map_err(EditorError::operation)?;
         let brought =
             read_texts(&self.path, &next.snapshot, &bytes).map_err(EditorError::operation)?;
+        let pending = self
+            .viewer
+            .begin_candidate(next, change, Some(self.frame))
+            .map_err(EditorError::operation)?;
         let transition = self
-            .activate(next, change, false)
+            .activate(pending.wait(), false)
             .map_err(EditorError::operation)?;
         self.working = bytes;
         if !brought.is_empty() {
@@ -2516,31 +2545,89 @@ impl EditorSession {
         Ok(self.state())
     }
 
-    /// Accept an external revision and retain replayable marker history.
-    fn absorb(&mut self) -> Result<EditResult, EditorError> {
-        // Read what is on disk before anything is given up for it.
-        let disk = (|| -> anyhow::Result<_> {
-            let (change, next) = self.prepare(None)?;
-            let bytes = read_texts(&self.path, &next.snapshot, &Drafts::new())?;
-            Ok((change, next, Arc::new(bytes)))
-        })();
-        let (change, next, bytes) = disk.map_err(|error| self.reject(error))?;
-        let inputs = next.snapshot.inputs.clone();
-        let notice = self
-            .dirty()
+    /// Read a replacement before giving up the working edit. The sidecar
+    /// polls the new transport while the accepted revision stays usable.
+    pub fn begin_reload(
+        &mut self,
+        revision: u64,
+        discard: bool,
+    ) -> Result<EditorReload, EditorError> {
+        self.check_revision(revision)?;
+        let disk_changed = self.check_disk().is_err();
+        let retain_history = self.saving == Saving::Auto && disk_changed && !discard;
+        if !retain_history && self.dirty() && !discard && disk_changed {
+            return Err(self.disk_conflict());
+        }
+        let disk = if disk_changed || (discard && self.dirty()) {
+            let load = || -> anyhow::Result<_> {
+                let pending = self.viewer.begin_reopen(&self.path, Some(self.frame))?;
+                let bytes = read_texts(&self.path, &pending.next.snapshot, &Drafts::new())?;
+                Ok((pending, Arc::new(bytes)))
+            };
+            Some(load().map_err(|error| self.reject(error))?)
+        } else {
+            None
+        };
+        Ok(EditorReload {
+            revision,
+            disk,
+            retain_history,
+        })
+    }
+
+    fn reload(&mut self, discard: bool) -> Result<EditResult, EditorError> {
+        let mut reload = self.begin_reload(self.viewer.snapshot.revision, discard)?;
+        while !reload.is_ready() {
+            thread::sleep(Duration::from_millis(1));
+        }
+        self.apply_reload(reload)
+    }
+
+    pub fn finish_reload(&mut self, reload: EditorReload) -> Result<EditorReply, EditorError> {
+        let mut edit = self.apply_reload(reload)?;
+        self.property_run = None;
+        self.settle();
+        edit.state = self.state();
+        edit.into_reply()
+    }
+
+    fn apply_reload(&mut self, reload: EditorReload) -> Result<EditResult, EditorError> {
+        self.check_revision(reload.revision)?;
+        let Some((pending, bytes)) = reload.disk else {
+            if self.viewer.snapshot.has_new_consent() {
+                return self.paint_again();
+            }
+            return Ok(self.result(None));
+        };
+        let inputs = pending.next.snapshot.inputs.clone();
+        let notice = (reload.retain_history && self.dirty())
             .then(|| "An unsaved edit was dropped because the project changed outside.".into());
         let transition = self
-            .activate(next, change, true)
+            .activate(pending, true)
             .map_err(|error| self.reject(error))?;
-        let mut selection_before = self
-            .placement_move
-            .take()
-            .map(|gesture| gesture.selection_before);
         self.saved = Arc::clone(&bytes);
         self.working = bytes;
         self.brought.clear();
         self.saved_inputs = inputs;
         self.watch.accepted(&self.saved_inputs);
+        if reload.retain_history {
+            self.retain_external_history();
+        } else {
+            self.history = History::default();
+            self.placement_move = None;
+        }
+        self.conflict = false;
+        self.rebind_text_edit();
+        let mut result = self.result(Some(transition));
+        result.notice = notice;
+        Ok(result)
+    }
+
+    fn retain_external_history(&mut self) {
+        let mut selection_before = self
+            .placement_move
+            .take()
+            .map(|gesture| gesture.selection_before);
         // A copy of the film as it was would undo what came from outside.
         let mut history = std::mem::take(&mut self.history);
         history.retain_mut(|step| match step {
@@ -2561,45 +2648,6 @@ impl EditorSession {
             before.rebind(self);
             self.restore_selection(before);
         }
-        self.conflict = false;
-        self.rebind_text_edit();
-        let mut result = self.result(Some(transition));
-        result.notice = notice;
-        Ok(result)
-    }
-
-    fn reload(&mut self, discard: bool) -> Result<EditResult, EditorError> {
-        let disk_changed = self.check_disk().is_err();
-        if self.saving == Saving::Auto && disk_changed && !discard {
-            return self.absorb();
-        }
-        if self.dirty() && !discard && disk_changed {
-            return Err(self.disk_conflict());
-        }
-        if !disk_changed && !(discard && self.dirty()) {
-            if self.viewer.snapshot.has_new_consent() {
-                return self.paint_again();
-            }
-            return Ok(self.result(None));
-        }
-        let mut install = || -> anyhow::Result<_> {
-            let (change, next) = self.prepare(None)?;
-            let bytes = read_texts(&self.path, &next.snapshot, &Drafts::new())?;
-            let inputs = next.snapshot.inputs.clone();
-            let transition = self.activate(next, change, true)?;
-            Ok((Arc::new(bytes), inputs, transition))
-        };
-        let (bytes, inputs, transition) = install().map_err(|error| self.reject(error))?;
-        self.saved = Arc::clone(&bytes);
-        self.working = bytes;
-        self.brought.clear();
-        self.saved_inputs = inputs;
-        self.watch.accepted(&self.saved_inputs);
-        self.history = History::default();
-        self.placement_move = None;
-        self.conflict = false;
-        self.rebind_text_edit();
-        Ok(self.result(Some(transition)))
     }
 
     /// Watch the files of a revision that wasn't accepted, so that repairing
@@ -2725,12 +2773,9 @@ impl EditorSession {
         transition: &mut Option<EditorTransition>,
     ) -> Result<Value, EditorError> {
         let mut finish_edit = |edit: EditResult| {
-            let result = encode(&edit)?;
-            *transition = edit.change.map(|change| match edit.picture {
-                Some(picture) => EditorTransition::Picture(picture, change),
-                None => EditorTransition::Metadata(change),
-            });
-            Ok(result)
+            let reply = edit.into_reply()?;
+            *transition = reply.transition;
+            Ok(reply.result)
         };
         match command {
             EditorCommand::GetState => encode(self.state()),

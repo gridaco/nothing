@@ -6,11 +6,11 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use nothing_engine::{
     Frame, RevisionChange,
     editor::{
-        EditorCommand, EditorError, EditorOpening, EditorSession, EditorTransition,
-        OpeningCancellation, Saving,
+        EditorCommand, EditorError, EditorOpening, EditorReload, EditorReply, EditorSession,
+        EditorTransition, OpeningCancellation, Saving,
     },
     export::failure_diagnostics,
-    host::{OpenOptions, ThumbnailTicket, Viewer},
+    host::{OpenOptions, PendingReopen, ThumbnailTicket, Viewer},
     init_project,
     project_watch::ProjectWatch,
     render_policy::{RenderDiagnostic, RenderFailure, RenderMetadata, RenderPolicy, diagnostics},
@@ -260,6 +260,20 @@ struct PendingSeek {
     skim: Option<RenderRequest>,
 }
 
+enum Reload {
+    View(PendingReopen),
+    Edit(EditorReload),
+}
+
+impl Reload {
+    fn is_ready(&mut self) -> bool {
+        match self {
+            Self::View(pending) => pending.is_ready(),
+            Self::Edit(pending) => pending.is_ready(),
+        }
+    }
+}
+
 struct SkimRenderer {
     snapshot: Option<RenderSnapshot>,
     stream: RenderStream,
@@ -315,6 +329,7 @@ struct Service {
     skim_frame: Option<u32>,
     audition_sequence: Option<u64>,
     seek: Option<PendingSeek>,
+    reload: Option<(u64, Box<Reload>)>,
     skim_renderer: Option<SkimRenderer>,
     editor_preview: Option<PreviewTarget>,
     thumbnail: Option<(Target, ThumbnailTicket)>,
@@ -403,23 +418,6 @@ impl Session {
         }
         Ok(())
     }
-
-    fn reopen(&mut self, frame: Option<u32>) -> Result<(Frame, RevisionChange)> {
-        let Self::ReadOnly {
-            viewer,
-            watch,
-            project,
-            ..
-        } = self
-        else {
-            bail!("editable sessions use the editor reload command");
-        };
-        let reopened = viewer
-            .reopen(project, frame)
-            .inspect_err(|error| watch.rejected(error))?;
-        watch.accepted(&viewer.snapshot.inputs);
-        Ok(reopened)
-    }
 }
 
 impl Service {
@@ -490,6 +488,7 @@ impl Service {
 
     fn advance(&mut self, generation: u64) -> Result<()> {
         ensure!(generation >= self.generation, "stale generation");
+        self.supersede_reload()?;
         self.generation = generation;
         self.awaiting = None;
         self.skim_frame = None;
@@ -552,8 +551,11 @@ impl Service {
             if result.is_err() {
                 self.session.viewer_mut().set_picture_size(previous.0)?;
                 self.picture_target_generation = previous.1;
-            } else if let Some(prior) = self.editor_preview.take() {
-                reply(prior.id, json!({"empty":true}))?;
+            } else {
+                self.supersede_reload()?;
+                if let Some(prior) = self.editor_preview.take() {
+                    reply(prior.id, json!({"empty":true}))?;
+                }
             }
         }
         result
@@ -663,6 +665,45 @@ impl Service {
         Ok(metadata)
     }
 
+    fn poll_reload(&mut self) -> Result<()> {
+        let Some((id, reload)) = self.reload.take_if(|(_, work)| work.is_ready()) else {
+            return Ok(());
+        };
+        let result = match (&mut self.session, *reload) {
+            (Session::ReadOnly { viewer, watch, .. }, Reload::View(pending)) => {
+                match viewer.finish_reopen(pending) {
+                    Ok((picture, change)) => {
+                        watch.accepted(&viewer.snapshot.inputs);
+                        self.finish_transition(id, picture, change)
+                    }
+                    Err(error) => {
+                        watch.rejected(&error);
+                        Err(error)
+                    }
+                }
+            }
+            (Session::Editable(editor), Reload::Edit(pending)) => editor
+                .finish_reload(pending)
+                .map_err(anyhow::Error::from)
+                .and_then(|response| self.editor_metadata(id, response)),
+            _ => unreachable!("a reload cannot change the session type"),
+        };
+        match result {
+            Ok(metadata) => reply(id, metadata),
+            Err(error) => reject(id, error),
+        }
+    }
+
+    fn supersede_reload(&mut self) -> Result<()> {
+        if let Some((id, _)) = self.reload.take() {
+            // The watcher may have already sent its only hint for these
+            // bytes. Let the client retry after the newer command.
+            self.announce_change |= self.session.viewer().snapshot.inputs.check().is_err();
+            reject(id, anyhow!("reload superseded"))?;
+        }
+        Ok(())
+    }
+
     fn editor_command(&mut self, id: u64, command: EditorCommand) -> Result<()> {
         ensure!(
             !matches!(
@@ -687,7 +728,20 @@ impl Service {
         let Session::Editable(editor) = &mut self.session else {
             bail!("the native session is read-only");
         };
+        if let EditorCommand::Reload {
+            revision,
+            discard_changes,
+        } = command
+        {
+            let pending = editor.begin_reload(revision, discard_changes)?;
+            self.reload = Some((id, Box::new(Reload::Edit(pending))));
+            return self.poll_reload();
+        }
         let response = editor.dispatch_with_picture(command)?;
+        reply(id, self.editor_metadata(id, response)?)
+    }
+
+    fn editor_metadata(&mut self, id: u64, response: EditorReply) -> Result<Value> {
         let mut metadata = match response.transition {
             Some(EditorTransition::Picture(picture, change)) => {
                 self.announce_change = false;
@@ -701,7 +755,7 @@ impl Service {
             None => json!({}),
         };
         metadata["result"] = response.result;
-        reply(id, metadata)
+        Ok(metadata)
     }
 
     fn poll_editor_preview(&mut self) -> Result<()> {
@@ -942,6 +996,15 @@ impl Service {
                 "picture target requires seek, play or picturetarget"
             );
         }
+        // Inspection can continue on the accepted project. Never let an
+        // older reload move the cursor back over a newer transport command,
+        // replace an edit or install a revision during export.
+        if matches!(&req.command, Command::Reopen { .. })
+            || matches!(&req.command, Command::Editor { command }
+                if !matches!(command, EditorCommand::GetState | EditorCommand::Inspect))
+        {
+            self.supersede_reload()?;
+        }
         match req.command {
             Command::OpeningPicture { .. } => bail!(
                 "the opening picture is only available on the first request of an opted-in editor"
@@ -977,12 +1040,25 @@ impl Service {
                     reply(prior.id, json!({"empty":true}))?;
                 }
                 reply(id, json!({}))?;
+                self.supersede_reload()?;
                 return Ok(false);
             }
             Command::Reopen { frame } => {
                 self.announce_change = false;
-                let (picture, change) = self.session.reopen(frame)?;
-                reply(id, self.finish_transition(id, picture, change)?)?;
+                let Session::ReadOnly {
+                    viewer,
+                    watch,
+                    project,
+                    ..
+                } = &mut self.session
+                else {
+                    bail!("editable sessions use the editor reload command");
+                };
+                let pending = viewer
+                    .begin_reopen(project, frame)
+                    .inspect_err(|error| watch.rejected(error))?;
+                self.reload = Some((id, Box::new(Reload::View(pending))));
+                self.poll_reload()?;
             }
             Command::AllowShaders => {
                 self.session.viewer().snapshot.allow_shaders();
@@ -1202,6 +1278,7 @@ impl Service {
                     reject(target.id, error)?;
                 }
                 self.export = Some(export?);
+                self.supersede_reload()?;
                 self.export_policy = Some(policy);
                 self.export_status(id)?;
             }
@@ -1267,6 +1344,7 @@ impl Service {
     }
 
     fn poll(&mut self) -> Result<()> {
+        self.poll_reload()?;
         self.poll_editor_preview()?;
         self.poll_seek()?;
         if let Some((target, ticket)) = &self.thumbnail
@@ -1292,22 +1370,27 @@ impl Service {
         loop {
             self.session.viewer_mut().retire_audition();
             self.refresh_export();
-            if self.export.is_none() && (self.session.take_input_change() || self.announce_change) {
+            if self.export.is_none()
+                && self.reload.is_none()
+                && (self.session.take_input_change() || self.announce_change)
+            {
                 self.announce_change = false;
                 write_control(
                     &json!({"event":"inputsChanged","revision":self.session.viewer().snapshot.revision}),
                 )?;
             }
-            let timeout =
-                if self.seek.is_some() || self.thumbnail.is_some() || self.editor_preview.is_some()
-                {
-                    self.poll()?;
-                    Duration::from_millis(1)
-                } else {
-                    // The engine observes files on its own worker. Only check its
-                    // coalesced signal while waiting for the next host command.
-                    Duration::from_millis(100)
-                };
+            let timeout = if self.reload.is_some()
+                || self.seek.is_some()
+                || self.thumbnail.is_some()
+                || self.editor_preview.is_some()
+            {
+                self.poll()?;
+                Duration::from_millis(1)
+            } else {
+                // The engine observes files on its own worker. Only check its
+                // coalesced signal while waiting for the next host command.
+                Duration::from_millis(100)
+            };
             let line = match commands.recv_timeout(timeout) {
                 Ok(line) => line?,
                 Err(mpsc::RecvTimeoutError::Timeout) => continue,
@@ -1694,6 +1777,7 @@ fn main() -> Result<()> {
         skim_frame: None,
         audition_sequence: None,
         seek: None,
+        reload: None,
         skim_renderer: None,
         editor_preview: None,
         thumbnail: None,

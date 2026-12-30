@@ -223,6 +223,56 @@ function verifyCli(run, cli, checkExport, project) {
   checkExport(movie);
 }
 
+// A changed studio must paint before it can replace the accepted project.
+// Send commands on the old revision while its replacement is still sampling.
+async function verifyStudioReload(NativeSession, host, scene) {
+  const original = readFileSync(scene, 'utf8');
+  for (const editor of [false, true]) {
+    writeFileSync(scene, original);
+    const session = await NativeSession.open(host, scene, AbortSignal.timeout(60_000),
+      { editor, renderPolicy: 'strict' });
+    const reload = async () => {
+      if (!editor) return session.reopen(3);
+      const reply = await session.editor({ op: 'reload', revision: session.document.revision });
+      assert(!reply.error, JSON.stringify(reply.error));
+      return reply.transition;
+    };
+    const interrupt = async (sampleCount) => {
+      writeFileSync(scene, original.replace(/samples="\d+"/, `samples="${sampleCount}"`));
+      const stopped = reload().catch(error => error);
+      // The acknowledgement must get through before the reload completes.
+      await session.audioLevels();
+      return { stopped };
+    };
+    try {
+      await session.seek(0, 1, false, undefined, true);
+      let changed = false;
+      const stopWatching = session.onProjectChange(() => { changed = true; });
+      const first = await interrupt(256);
+      const scrub = await session.seek(3, 2, false, undefined, true);
+      assert.match((await first.stopped).message, /reload superseded/);
+      await session.audioLevels();
+      stopWatching();
+      assert(changed, 'The interrupted file change needs a new reload hint');
+      assert.equal(scrub.revision, 0);
+      assert.equal(scrub.frame, 3);
+      assert.equal(session.document.revision, 0);
+      writeFileSync(scene, original.replace(/samples="\d+"/, 'samples="4"'));
+      const accepted = await reload();
+      assert.equal(accepted.parked.frame, 3);
+      assert.equal(accepted.parked.render.fidelity, 'final');
+      assert.equal(accepted.parked.revision, 1);
+      const second = await interrupt(512);
+      await session.close();
+      assert.match((await second.stopped).message, /reload superseded/);
+    } finally {
+      await session.close();
+      await session.closed;
+    }
+  }
+  console.log('Verified interrupted studio reloads, a complete retry and close in both worker modes');
+}
+
 async function verifyRuntime(runtime) {
   const { NativeSession } = await importInstalled(sdk + '/client');
   const directory = registry ? runtime.directory : join(scratch, 'Relocated Runtime');
@@ -308,6 +358,7 @@ async function verifyRuntime(runtime) {
         assert.equal(frame.render.fidelity, 'final');
         assert.equal(frame.trace.graphics.path_traced_final, 1);
         assert.equal(frame.trace.graphics.n3_final, 1);
+        if (name === 'recorder') await verifyStudioReload(NativeSession, host, scene);
         if (name === 'aperture') {
           const session = await NativeSession.open(host, scene, AbortSignal.timeout(60_000),
             { editor: false, renderPolicy: 'strict' });
