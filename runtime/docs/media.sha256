@@ -1,4 +1,7 @@
 # Media checksums. See docs/assets.md for provenance.
+27e732bc8c317f3d59a098ffba976b3b9154c1d842707026600489d959a40383  docs/media/afterglow/edit.webp
+ea4b3e52c12ecfac6af4a067df61ee4413f4344ff8f23c5dd82a60d49c56e615  docs/media/afterglow/poster.webp
+ae9703bb447c55af0a816bba3e9f9363e568162967ddb4543bc8528c8e5f2cda  docs/media/afterglow/preview.mp4
 0761f87936d53773266e54696b31e9372045a204012c66193f711d7547ad07b5  docs/media/arcade/edit.webp
 b8949d60fee9c1d3c589d97322a864609e4971deda8e95f9a2d14c504647c554  docs/media/arcade/poster.webp
 87ac54c94ed8aceeb6dd5b7d2996ab17c7be29426f5536b7b7a8d315ae9bdb77  docs/media/arcade/preview.mp4
@@ -7,6 +10,8 @@ f0297d4e4e8642fe50f91f7a33245967212a1b3ff22a102f6ee3b39981c2aa8a  docs/media/pip
 db017dbedd0e9e044ab36ec13ca7714fbcc9db38963e6dffc312a3aada8397cf  docs/media/wren/edit.webp
 2ad38dcebfd9f2483e786a742d153481b54eec4fcd054cbb8b93bb8af6bc1d0a  docs/media/wren/poster.webp
 30ab35fe5c72bd9202aaab7865b7768da307b6d4848e028fb10fbf185d91ec2b  docs/media/wren/preview.mp4
+9e6c5b5bacf55f3782f18756b42b6dfe792c7738b55d3fbd40aa8693a5365750  examples/afterglow/studio/paint.usda
+f20505664fd77252db07a8d3e6a24587524f21d9aeb89ec61099350087398eb6  examples/afterglow/studio/set.usdc
 ceca69aa7577caff0d8faec3025600ecb3bb344a9a6d913b5708213de1c26d3f  examples/aperture/studio/aperture.usda
 1d26174413e87289ca0d0bd9be0aaea3ec6269ca749e6e15e62a95f36c73cfdd  examples/arcade/art/back-hair.png
 9c7bf3c001e3a565dace7cbeb63487430bdace0a9844f0031f4e56ef05ba3500  examples/arcade/art/blush-left.png

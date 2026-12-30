@@ -30,6 +30,14 @@ Use increasing resolved times for animation keys. Keep at least one placement in
 
 The published guides cover film workflows and scene syntax. [Film authoring](https://nothing.graphics/docs/film) · [.nothing manual](https://nothing.graphics/docs/format)
 
+## Review a standalone 3D shot
+
+On an Apple silicon Mac, [Afterglow](https://nothing.graphics/docs/film/examples/afterglow)
+pairs one camera with a rigid USD set. Open `studio/main.nothing` directly.
+Look at the moving Draft before requiring `render --final` for the frame
+you want to approve. This experimental studio occupies the whole shot and
+cannot be placed on a timeline.
+
 ## Place and turn artwork
 
 The shape above places its center at (400, 216). Key only the shape's `rotate` to turn it in place. Key only the rectangle's `width` to grow it equally to the left and right. To make a bar grow from its left edge instead, write `anchor-u="0"` on the rectangle. Its omitted vertical axis still selects the midpoint.

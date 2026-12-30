@@ -235,6 +235,18 @@ The selector throws if the platform or runtime is unavailable.
 Use the separate `nothing` CLI in the same runtime directory. On Windows,
 use `nothing.exe` and `nothing-host.exe`.
 
+On Apple silicon Macs the native package includes the editable
+[Afterglow scene](https://github.com/gridaco/nothing/tree/main/runtime/examples/afterglow)
+and the N3 renderer. From your installed project, copy the scene and try
+one frame in motion and at full quality. Use fresh output directories.
+
+```sh
+bin="$(node --input-type=module -e 'import {resolveRuntime} from "libnothing/runtime"; console.log(resolveRuntime().directory)')"
+cp -R "$bin/../examples/afterglow" afterglow
+"$bin/nothing" render afterglow/main.nothing --frames 36 --out draft
+"$bin/nothing" render afterglow/main.nothing --frames 36 --final --out final
+```
+
 [Native source and host contract](https://github.com/gridaco/nothing/tree/main/runtime)
 
 [Runtime redistribution and corresponding source](https://github.com/gridaco/nothing/blob/main/runtime/docs/runtime-redistribution.md)

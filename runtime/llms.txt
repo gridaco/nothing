@@ -4,6 +4,10 @@
 
 The commands below build `nothing` from this checkout. The [quickstart](https://nothing.graphics/docs/quickstart) walks through a standalone scene and a film using the same build.
 
+For a standalone 3D shot on Apple silicon, [Afterglow](examples/afterglow/README.md)
+shows how to edit a glowing material and see it in reflection. The macOS
+arm64 npm package includes this example and the N3 renderer.
+
 ## Start, edit, and review a film
 
 Run these commands from `runtime/` on an Apple Silicon Mac. See the [setup](README.md#run-the-first-film) for dependencies.

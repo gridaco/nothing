@@ -18,7 +18,7 @@ import tomllib
 import linux_runtime
 import openusd_macos
 import windows_runtime
-from runtime_notices import copy_runtime_notices
+from runtime_notices import copy_runtime_notices, runtime_packages
 
 
 TOOLS = Path(__file__).resolve().parent
@@ -28,6 +28,7 @@ from source_archive import digest, download
 
 
 MACOS_FLOOR = "13.0"
+AFTERGLOW = ("main.nothing", "paint.usda", "set.usdc")
 GLIBC_FLOOR = ".".join(map(str, linux_runtime.GLIBC_BASELINE))
 LINUX_LLVM = "22"
 FEATURES = ("host-audio", "native-decode")
@@ -99,6 +100,16 @@ def features(system):
     return (*FEATURES, "openusd", "n3") if system == "darwin" else FEATURES
 
 
+def check_renderers(system, names):
+    """Check normal dependencies, independent of other workspace members and tests."""
+    studio = {"nothing-spatial-n3", "n3-render"}
+    allowed = studio if system == "darwin" else set()
+    renderers = studio | {"nothing-spatial-wgpu", "nothing-spatial-cycles", "cycles-rs"}
+    actual = names & renderers
+    if actual != allowed:
+        raise ValueError(f"Expected 3D renderers {sorted(allowed)} on {system}, got {sorted(actual)}")
+
+
 def build_executables(source, build, prefix, jobs, rust_target, system, sdk=None):
     target_dir = Path(os.environ.get("CARGO_TARGET_DIR", build / "cargo-target")).resolve()
     sdl_lib = prefix / "sdl2/lib"
@@ -145,6 +156,7 @@ def build_executables(source, build, prefix, jobs, rust_target, system, sdk=None
         "--features", ",".join(f"nothing-engine/{feature}" for feature in features(system)),
         cwd=source, env=env,
     ))
+    check_renderers(system, {p["name"] for group in runtime_packages(metadata) for p in group})
     suffix = ".exe" if system == "win32" else ""
     release = target_dir / rust_target / "release"
     return tuple(release / f"{name}{suffix}" for name in EXECUTABLES), metadata
@@ -294,6 +306,8 @@ def pack_runtime(package, work, build, version, out, target, system, arch):
         "publishConfig": {"access": "public", "tag": output("node", TOOLS / "channels.mjs", version)},
         "repository": {"type": "git", "url": f"git+{repository}.git", "directory": "runtime"},
     }
+    if system == "darwin":
+        manifest["files"].append("examples/afterglow")
     if system == "linux":
         manifest["libc"] = ["glibc"]
     dump(package / "package.json", manifest)
@@ -323,6 +337,8 @@ def pack_runtime(package, work, build, version, out, target, system, arch):
     }
     if system == "darwin":
         expected.update({
+            *(f"examples/afterglow/{file}" for file in AFTERGLOW),
+            "examples/afterglow/CC0-1.0.txt",
             "third-party/openusd/openusd-macos.json",
             "third-party/openusd/openusd/info/licenses/LICENSE.txt",
             "third-party/rust/cargo/n3-render@0.1.0/LICENSE",
@@ -424,12 +440,20 @@ def package_native(source, version, out, build):
             platform_requirements["visualCppRuntime"] = crt
         copy_media_notices(source, extracted, export_sources, downloads, package)
         if system == "darwin":
+            example = package / "examples/afterglow"
+            example.mkdir(parents=True)
+            for file in AFTERGLOW:
+                shutil.copyfile(source / "examples/afterglow/studio" / file, example / file)
+            shutil.copyfile(source / "LICENSES/CC0-1.0.txt", example / "CC0-1.0.txt")
             with (package / "THIRD_PARTY_NOTICES.md").open("a", encoding="utf-8") as notices:
                 notices.write("""
 The Apple silicon build includes N3 with Adobe OpenPBR and the MaterialX
 noise function. See third-party/rust/cargo/n3-render@0.1.0. The OpenUSD
 reader and its dependencies are listed with notices and archive pins in
 third-party/openusd.
+
+The original Afterglow example in examples/afterglow is dedicated to
+the public domain under CC0 1.0. See examples/afterglow/CC0-1.0.txt.
 """)
         copy_runtime_notices(
             metadata, package / "third-party/rust", TOOLS / "rust-notice-sources.json",

@@ -50,7 +50,7 @@ when replacing published preview files.
 
 ## Spatial reference
 
-[Recorder](recorder/README.md) orbits an imported OpenUSD model and shows how Nothing transitions from wgpu Draft to Cycles Final. [Aperture](aperture/README.md) is the small still for checking the same render path. Follow each example's instructions to verify it with the optional spatial SDKs.
+Start with [Afterglow](afterglow/README.md). Change a light on the television and follow it into a reflection. On Apple silicon, [N3](../adapters/n3/README.md) draws the live Draft, the progressive preview and the Final. [Recorder](recorder/README.md) offers a longer camera move around an imported model. [Aperture](aperture/README.md) checks the same path with a still.
 
 Each example includes a `thumbnail.nothing` cover. Open a project once to see
 its cover in Recent Projects. AV and Aperture use stills. The other covers

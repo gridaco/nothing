@@ -5,13 +5,13 @@ Nothing imports a machined lens mount and its floor from a separate [OpenUSD ass
 The [Apple silicon npm package](../../adapters/n3/README.md) includes the OpenUSD reader and N3. To use the native player from a checkout, set up the [OpenUSD SDK](../../adapters/openusd/PROFILE.md#local-sdk-and-tests) on an Apple silicon Mac. From `runtime/`, open the shot and wait for its title to show Final.
 
 ```sh
-OPENUSD_DIR="$PWD/target/openusd-sdk" NOTHING_3D=n3 just inspect examples/aperture/studio/main.nothing
+OPENUSD_DIR="$PWD/target/openusd-sdk" just inspect examples/aperture/studio/main.nothing
 ```
 
 Render a fresh Final through the headless CLI.
 
 ```sh
-OPENUSD_DIR="$PWD/target/openusd-sdk" cargo build --locked -p nothing-engine --features n3 --bin nothing
+OPENUSD_DIR="$PWD/target/openusd-sdk" cargo build --locked -p nothing-engine --bin nothing
 mkdir -p .local/aperture
 target/debug/nothing render examples/aperture/studio/main.nothing \
   --frames 0 --final --out .local/aperture/final

@@ -28,7 +28,8 @@ review=$(mktemp -d)
 target/debug/nothing export examples/route-card --out "$review/film.mp4"
 ```
 
-For a 3D shot on Apple silicon, try [Aperture or Recorder with N3](adapters/n3/README.md).
+For a 3D shot on Apple silicon, start with [Afterglow](examples/afterglow/README.md).
+[N3](adapters/n3/README.md) lights the moving preview and the export.
 The macOS arm64 runtime on npm includes the OpenUSD reader and N3.
 
 ## Where to start

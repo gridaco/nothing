@@ -143,12 +143,15 @@ Review the [pixel checks](tools/release/verify-examples.mjs) when either
 film changes.
 
 On Apple silicon the installed CLI also checks text and binary USD scenes
-from copies of [Aperture](examples/aperture/README.md) and
+from the installed [Afterglow](examples/afterglow/README.md) example and copies of
+[Aperture](examples/aperture/README.md) and
 [Recorder](examples/recorder/README.md). On a physical Mac with Metal,
 set `NOTHING_VERIFY_3D=1` for candidate and registry verification. It
-renders both Finals with only the installed libraries and compares
-Aperture’s parked worker pixels to the encoder input digest. The
-[renderer checks](adapters/n3/README.md) cover both preview modes.
+renders an uncached N3 Draft and a Final for each scene without a renderer
+override. It checks the sunset and its reflection before and after the
+Afterglow edit, compares Aperture’s parked pixels with the encoder input
+and interrupts two Recorder reloads. The [device checks](adapters/n3/README.md)
+exercise live artwork and cancellation.
 
 The build writes the host’s native tarball,
 the shared selector and SDK, and a candidate manifest with their integrity

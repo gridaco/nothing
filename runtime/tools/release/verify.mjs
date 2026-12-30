@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import { releaseChannel } from './channels.mjs';
 import { execNpm } from './npm.mjs';
-import { examples, verifyExample } from './verify-examples.mjs';
+import { examples, verifyAfterglow, verifyExample } from './verify-examples.mjs';
 import { smokeFilm, verifyMovie } from './verify-movie.mjs';
 import { verifyNative } from './verify-native.mjs';
 import { executableName, hostTarget, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
@@ -293,6 +293,7 @@ async function verifyRuntime(runtime) {
     cwd: scratch,
     env: {
       PATH: searchPath,
+      ...(os === 'darwin' && { NOTHING_FINAL_STORE: process.env.NOTHING_FINAL_STORE }),
       ...(windows && { SystemRoot: process.env.SystemRoot, TEMP: scratch, TMP: scratch }),
     },
     timeout: 30_000,
@@ -345,19 +346,32 @@ async function verifyRuntime(runtime) {
   if (os === 'darwin') {
     // Check both text and binary layers with only the relocated libraries
     // and schemas available. Recorder's USDC is a relative fixture link.
-    for (const name of ['aperture', 'recorder']) {
+    for (const name of ['afterglow', 'aperture', 'recorder']) {
       const copy = join(scratch, name + ' studio');
-      cpSync(join(import.meta.dirname, '../../examples', name, 'studio'), copy,
-        { recursive: true, dereference: true });
+      const source = join(import.meta.dirname, '../../examples', name, 'studio');
+      if (name === 'afterglow') {
+        cpSync(join(dirname(runtime.directory), 'examples', name), copy, { recursive: true });
+        for (const file of ['main.nothing', 'paint.usda', 'set.usdc'])
+          assert.deepEqual(readFileSync(join(copy, file)), readFileSync(join(source, file)), file);
+      } else {
+        cpSync(source, copy, { recursive: true, dereference: true });
+      }
       const scene = join(copy, 'main.nothing');
       run(cli, ['check', scene], scratch);
       if (process.env.NOTHING_VERIFY_3D === '1') {
+        const draft = join(scratch, name + ' Draft');
+        run(cli, ['render', scene, '--strict', '--frames', '0', '--out', draft], scratch);
+        const [moving] = json(join(draft, 'receipt.json')).frames;
+        assert.equal(moving.render.fidelity, 'draft');
+        assert.equal(moving.trace.graphics.path_traced_draft, 1);
+        assert.equal(moving.trace.graphics.n3_live, 1);
         const out = join(scratch, name + ' Final');
         run(cli, ['render', scene, '--strict', '--final', '--frames', '0', '--out', out], scratch);
         const [frame] = json(join(out, 'receipt.json')).frames;
         assert.equal(frame.render.fidelity, 'final');
         assert.equal(frame.trace.graphics.path_traced_final, 1);
         assert.equal(frame.trace.graphics.n3_final, 1);
+        if (name === 'afterglow') await verifyAfterglow(NativeSession, host, scene, join(copy, 'paint.usda'));
         if (name === 'recorder') await verifyStudioReload(NativeSession, host, scene);
         if (name === 'aperture') {
           const session = await NativeSession.open(host, scene, AbortSignal.timeout(60_000),

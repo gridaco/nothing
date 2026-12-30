@@ -1,0 +1,162 @@
+#usda 1.0
+(
+    defaultPrim = "Afterglow"
+    metersPerUnit = 0.1
+    upAxis = "Y"
+    subLayers = [@set.usdc@]
+)
+
+# CC0. Edit the Sun's emissiveColor to light the same set in another color.
+over "Afterglow" {
+    def Scope "Paint" {
+        def Material "Pool" {
+            token outputs:surface.connect = </Afterglow/Paint/Pool/Surface.outputs:surface>
+            def Shader "Surface" {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.015, 0.067, 0.088)
+                float inputs:metallic = 0.47
+                float inputs:roughness = 0.116
+                token outputs:surface
+            }
+        }
+        def Material "Vermilion" {
+            token outputs:surface.connect = </Afterglow/Paint/Vermilion/Surface.outputs:surface>
+            def Shader "Surface" {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.84, 0.084, 0.016)
+                float inputs:metallic = 0.095
+                float inputs:roughness = 0.245
+                float inputs:clearcoat = 0.53
+                float inputs:clearcoatRoughness = 0.16
+                token outputs:surface
+            }
+        }
+        def Material "Ink" {
+            token outputs:surface.connect = </Afterglow/Paint/Ink/Surface.outputs:surface>
+            def Shader "Surface" {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.016, 0.033, 0.042)
+                float inputs:metallic = 0.36
+                float inputs:roughness = 0.27
+                token outputs:surface
+            }
+        }
+        def Material "Rubber" {
+            token outputs:surface.connect = </Afterglow/Paint/Rubber/Surface.outputs:surface>
+            def Shader "Surface" {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.008, 0.01, 0.019)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.49
+                token outputs:surface
+            }
+        }
+        def Material "Brass" {
+            token outputs:surface.connect = </Afterglow/Paint/Brass/Surface.outputs:surface>
+            def Shader "Surface" {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.91, 0.613, 0.275)
+                float inputs:metallic = 0.96
+                float inputs:roughness = 0.21
+                token outputs:surface
+            }
+        }
+        def Material "Silver" {
+            token outputs:surface.connect = </Afterglow/Paint/Silver/Surface.outputs:surface>
+            def Shader "Surface" {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.88, 0.92, 0.95)
+                float inputs:metallic = 1
+                float inputs:roughness = 0.04
+                token outputs:surface
+            }
+        }
+        def Material "Cream" {
+            token outputs:surface.connect = </Afterglow/Paint/Cream/Surface.outputs:surface>
+            def Shader "Surface" {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.72, 0.61, 0.428)
+                float inputs:metallic = 0.05
+                float inputs:roughness = 0.47
+                token outputs:surface
+            }
+        }
+        def Material "Dusk" {
+            token outputs:surface.connect = </Afterglow/Paint/Dusk/Surface.outputs:surface>
+            def Shader "Surface" {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.012, 0.013, 0.08)
+                color3f inputs:emissiveColor = (0.06, 0.038, 0.154)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.57
+                token outputs:surface
+            }
+        }
+        def Material "Sun" {
+            token outputs:surface.connect = </Afterglow/Paint/Sun/Surface.outputs:surface>
+            def Shader "Surface" {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.5, 0.18, 0.015)
+                color3f inputs:emissiveColor = (3.4, 0.68, 0.066)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.51
+                token outputs:surface
+            }
+        }
+        def Material "Peach" {
+            token outputs:surface.connect = </Afterglow/Paint/Peach/Surface.outputs:surface>
+            def Shader "Surface" {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.39, 0.054, 0.038)
+                color3f inputs:emissiveColor = (0.41, 0.067, 0.047)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.64
+                token outputs:surface
+            }
+        }
+        def Material "Wine" {
+            token outputs:surface.connect = </Afterglow/Paint/Wine/Surface.outputs:surface>
+            def Shader "Surface" {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.061, 0.014, 0.054)
+                color3f inputs:emissiveColor = (0.101, 0.012, 0.054)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.59
+                token outputs:surface
+            }
+        }
+        def Material "Lagoon" {
+            token outputs:surface.connect = </Afterglow/Paint/Lagoon/Surface.outputs:surface>
+            def Shader "Surface" {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.008, 0.093, 0.142)
+                color3f inputs:emissiveColor = (0.009, 0.174, 0.224)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.67
+                token outputs:surface
+            }
+        }
+        def Material "Apricot" {
+            token outputs:surface.connect = </Afterglow/Paint/Apricot/Surface.outputs:surface>
+            def Shader "Surface" {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.7, 0.22, 0.061)
+                color3f inputs:emissiveColor = (1.5, 0.358, 0.052)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.61
+                token outputs:surface
+            }
+        }
+        def Material "Cove" {
+            token outputs:surface.connect = </Afterglow/Paint/Cove/Surface.outputs:surface>
+            def Shader "Surface" {
+                uniform token info:id = "UsdPreviewSurface"
+                color3f inputs:diffuseColor = (0.017, 0.109, 0.162)
+                color3f inputs:emissiveColor = (0.004, 0.013, 0.021)
+                float inputs:metallic = 0
+                float inputs:roughness = 0.83
+                token outputs:surface
+            }
+        }
+    }
+}

@@ -39,6 +39,7 @@ KNOWN = {
         "runtime/fixtures/video/screen-capture/",
     ],
     "the models need OpenUSD": [
+        "runtime/examples/afterglow/studio/",
         "runtime/examples/aperture/studio/",
         "runtime/examples/recorder/studio/",
     ],

@@ -7,19 +7,21 @@
 On **Apple silicon Macs**, the native runtime in `libnothing` now opens
 the [3D studio trial](spec/spatial-trial.md) and traces its light with
 [N3](adapters/n3/README.md). OpenUSD reads the models. Both ship in the
-macOS arm64 npm package. You can render [Aperture](examples/aperture/)
-and [Recorder](examples/recorder/) without installing an SDK or Cycles.
+macOS arm64 npm package. Try [Afterglow](examples/afterglow/README.md),
+a three-second move around a glowing tabletop television included in
+that package. Change the sun’s
+color and watch the reflection move across a chrome ball.
 
 - Use `nothing render --final` for stills. Movie exports and parked seeks
   in the editor worker also ask for the finished picture. The player
   shows progressive samples as it refines.
-- During movement, the fast raster preview remains the default.
-  Set `NOTHING_3D=n3-live` to preview bounced light and reflections on
-  the same GPU as the 2D drawing. This experimental preview can shimmer
-  at fine edges. Only finished pictures enter the Final store.
+- N3 draws moving previews, progressive updates and exports on the same
+  GPU as Nothing’s 2D painter. During playback you see bounced light and
+  reflections from the first frame. The lower-resolution preview can
+  shimmer along fine edges. Only finished pictures enter the Final store.
 - Existing scenes and timelines need no conversion. The 3D trial uses
   a standalone `.nothing` scene that references rigid USD models. The
-  Linux and Windows packages keep their existing renderer support.
+  Linux and Windows packages continue to support 2D rendering only.
   The Python package provides authoring. Install the native runtime
   through npm for rendering.
 

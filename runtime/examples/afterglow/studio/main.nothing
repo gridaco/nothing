@@ -1,0 +1,38 @@
+<scene xmlns:spatial="https://nothing.graphics/ns/spatial-trial"
+       width="1280" height="720" frame-rate="24" meters-per-unit="0.1" camera="arc">
+  <camera id="arc" projection="perspective" focal-length-mm="37" sensor-width-mm="36"
+          position-x="3.66" position-y="-2.76" position-z="6.09" rotate-x="15.86" rotate-y="31.5">
+    <animate attributeName="position-x" fill="freeze">
+      <key frame="0" value="3.66" ease="spline" keySplines="0.36 0 0.58 1"/>
+      <key frame="71" value="-1.58"/>
+    </animate>
+    <animate attributeName="position-y" fill="freeze">
+      <key frame="0" value="-2.76" ease="spline" keySplines="0.36 0 0.58 1"/>
+      <key frame="71" value="-1.69"/>
+    </animate>
+    <animate attributeName="position-z" fill="freeze">
+      <key frame="0" value="6.09" ease="spline" keySplines="0.43 0 0.65 1"/>
+      <key frame="47" value="6.896" ease="spline" keySplines="0.38 0 0.58 1"/>
+      <key frame="71" value="6.47"/>
+    </animate>
+    <animate attributeName="rotate-x" fill="freeze">
+      <key frame="0" value="15.86" ease="spline" keySplines="0.36 0 0.58 1"/>
+      <key frame="71" value="5.25"/>
+    </animate>
+    <animate attributeName="rotate-y" fill="freeze">
+      <key frame="0" value="31.5" ease="spline" keySplines="0.36 0 0.58 1"/>
+      <key frame="71" value="-14.7"/>
+    </animate>
+  </camera>
+  <spatial:studio samples="64">
+    <spatial:mesh href="paint.usda" prim="/Afterglow"/>
+    <spatial:rect-light center="-3.6 -5.3 3.6" aim="0 -1 0" size="3.6 2.4"
+                        intensity="10.6" color="#FFE7CFFF"/>
+    <spatial:rect-light center="1.32 -3.74 -2.08" aim="0 -1 0" size="3.4 0.77"
+                        intensity="13.4" color="#FFE4B9FF"/>
+    <spatial:rect-light center="4.7 -2.5 1.1" aim="0 -0.7 0" size="1.36 3.3"
+                        intensity="7.4" color="#ADE7FFFF"/>
+    <spatial:rect-light center="0.38 -1.76 -4.08" aim="0.38 -1.8 -5.6" size="2.5 1.5"
+                        intensity="6.4" color="#40BAFFFF"/>
+  </spatial:studio>
+</scene>
