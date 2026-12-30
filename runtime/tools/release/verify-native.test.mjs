@@ -33,12 +33,17 @@ function installation(t, target = 'linux-x64-gnu') {
     rust: 'rustc 1.93.0', compiler: 'clang 22', buildSDK: '26.0',
   };
   const files = nativeExecutables.map(name => name + suffix);
+  if (platform === 'darwin') {
+    build.engineCargoFeatures = ['host-audio', 'native-decode', 'openusd', 'n3'];
+    files.push('sdk/libusd_usdShade.dylib', 'sdk/usd/plugInfo.json', 'sdk/usd/usdGeom/resources/generatedSchema.usda');
+  }
   files.push({ darwin: 'lib/libavcodec.dylib', linux: 'lib/libavcodec.so.61', win32: 'avcodec-61.dll' }[platform]);
   const closure = files.map(name => {
     const file = join(directory, name);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, name);
-    return { path: 'native/' + name, architecture: arch, bytes: name.length, sha256: hash('sha256', name) };
+    const type = name.startsWith('sdk/usd/') ? { kind: 'usd-schema' } : { architecture: arch };
+    return { path: 'native/' + name, ...type, bytes: name.length, sha256: hash('sha256', name) };
   });
   function verify() {
     writeFileSync(join(directory, runtimeManifest), JSON.stringify(manifest));
@@ -139,6 +144,24 @@ test('checks the declared version, target, protocol and media capabilities', t =
   }
   manifest.protocol = 5;
   assert.throws(verify, /host protocol/);
+});
+
+test('checks the Apple silicon renderer and its OpenUSD resources', t => {
+  const { build, closure, verify } = installation(t, 'darwin-arm64');
+  verify();
+  build.engineCargoFeatures.pop();
+  assert.throws(verify, /renderer feature: n3/);
+  build.engineCargoFeatures.push('n3');
+  const schema = closure.find(entry => entry.kind === 'usd-schema');
+  schema.kind = 'other';
+  assert.throws(verify, /Wrong OpenUSD resource/);
+  schema.kind = 'usd-schema';
+  schema.sha256 = '';
+  assert.throws(verify, /Wrong native SHA-256/);
+  const paths = [...closure.map(entry => entry.path), 'native/' + runtimeManifest];
+  for (const extra of ['sdk/usd/extra.py', 'sdk/unrelated.dylib', 'sdk/usd/../resources/plugInfo.json'])
+    assert.throws(() => checkNativeFiles([...paths, 'native/' + extra], 'darwin'), /Unexpected native/);
+  assert.throws(() => checkNativeFiles(paths.filter(p => p !== schema.path), 'darwin'), /Missing native OpenUSD/);
 });
 
 test('checks the installed library bytes and architecture', t => {

@@ -11,11 +11,19 @@ export function tarballName(name, version) {
   return name.replace(/^@/, '').replace('/', '-') + '-' + version + '.tgz';
 }
 
-// The packagers stage only the five programs, the runtime descriptor and
-// the platform's shared libraries. Check the same layout before and after npm.
+// OpenUSD discovers these data files relative to its shared libraries.
+export const usdSchema = /^native\/sdk\/usd\/(?:plugInfo\.json|[\w]+\/resources\/(?:plugInfo\.json|generatedSchema\.usda))$/;
+const usdLibrary = /^native\/sdk\/lib(?:usd_\w+|c\+\+\.1|python3\.12|tbb\.12)\.dylib$/;
+
+// Check the same layout before and after npm.
 export function checkNativeFiles(paths, os) {
   const required = new Set(nativeExecutables.map(name => 'native/' + executableName(name, os)));
   required.add('native/' + runtimeManifest);
+  if (os === 'darwin') {
+    required.add('native/sdk/libusd_usdShade.dylib');
+    required.add('native/sdk/usd/plugInfo.json');
+    required.add('native/sdk/usd/usdGeom/resources/generatedSchema.usda');
+  }
   const library = {
     darwin: /^native\/lib\/[\w.+-]+\.dylib$/,
     linux: /^native\/lib\/[\w.+-]+\.so(?:\.\d+)*$/,
@@ -25,9 +33,10 @@ export function checkNativeFiles(paths, os) {
   for (const path of paths) {
     if (seen.has(path)) throw new Error('Duplicate native runtime file: ' + path);
     seen.add(path);
-    if (!required.delete(path) && !library.test(path))
+    const reader = os === 'darwin' && (usdSchema.test(path) || usdLibrary.test(path));
+    if (!required.delete(path) && !library.test(path) && !reader)
       throw new Error('Unexpected native runtime file: ' + path);
   }
   for (const path of required)
-    throw new Error('Missing native ' + (path.endsWith(runtimeManifest) ? 'manifest' : 'executable') + ': ' + path);
+    throw new Error('Missing native ' + (path.endsWith(runtimeManifest) ? 'manifest' : path.startsWith('native/sdk/') ? 'OpenUSD input' : 'executable') + ': ' + path);
 }

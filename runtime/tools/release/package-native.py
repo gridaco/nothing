@@ -16,6 +16,7 @@ import tempfile
 import tomllib
 
 import linux_runtime
+import openusd_macos
 import windows_runtime
 from runtime_notices import copy_runtime_notices
 
@@ -94,7 +95,11 @@ def release_rust_version(source):
     return rust
 
 
-def build_executables(source, build, prefix, jobs, rust_target, system):
+def features(system):
+    return (*FEATURES, "openusd", "n3") if system == "darwin" else FEATURES
+
+
+def build_executables(source, build, prefix, jobs, rust_target, system, sdk=None):
     target_dir = Path(os.environ.get("CARGO_TARGET_DIR", build / "cargo-target")).resolve()
     sdl_lib = prefix / "sdl2/lib"
     webp_lib = prefix / "webp/lib"
@@ -111,6 +116,7 @@ def build_executables(source, build, prefix, jobs, rust_target, system):
     )
     if system == "darwin":
         env.update(
+            OPENUSD_DIR=str(sdk),
             MACOSX_DEPLOYMENT_TARGET=MACOS_FLOOR,
             SDKROOT=output("xcrun", "--sdk", "macosx", "--show-sdk-path"),
             CC="/usr/bin/clang", CXX="/usr/bin/clang++",
@@ -129,14 +135,14 @@ def build_executables(source, build, prefix, jobs, rust_target, system):
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join((f"-Lnative={sdl_lib}", *link_args))
     subprocess.run([
         "cargo", "build", "--locked", "-p", "nothing-engine", "--no-default-features",
-        "--features", ",".join(FEATURES), "--release", "--target", rust_target,
+        "--features", ",".join(features(system)), "--release", "--target", rust_target,
         "--jobs", str(jobs),
         *(arg for name in EXECUTABLES for arg in ("--bin", name)),
     ], check=True, cwd=source, env=env)
     metadata = json.loads(output(
         "cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform",
         rust_target, "--no-default-features",
-        "--features", ",".join(f"nothing-engine/{feature}" for feature in FEATURES),
+        "--features", ",".join(f"nothing-engine/{feature}" for feature in features(system)),
         cwd=source, env=env,
     ))
     suffix = ".exe" if system == "win32" else ""
@@ -146,13 +152,23 @@ def build_executables(source, build, prefix, jobs, rust_target, system):
 
 def audit_runtime(native, relocator):
     records = []
-    library_dir = native / "lib"
-    paths = sorted(file for file in native.iterdir() if file != library_dir)
-    paths.extend(sorted(library_dir.iterdir()))
+    paths = sorted(native.rglob("*"))
     floor = (*map(int, MACOS_FLOOR.split(".")), 0)
     for file in paths:
+        if file.is_dir() and not file.is_symlink():
+            continue
         if file.is_symlink() or not file.is_file():
             raise ValueError(f"Unexpected runtime member: {file}")
+        if file.is_relative_to(native / "sdk"):
+            name = file.relative_to(native / "sdk").as_posix()
+            if openusd_macos.SCHEMA.fullmatch(name):
+                records.append({
+                    "path": file.relative_to(native.parent).as_posix(),
+                    "bytes": file.stat().st_size, "sha256": digest(file), "kind": "usd-schema",
+                })
+                continue
+            if not openusd_macos.LIBRARY.fullmatch(name):
+                raise ValueError(f"Unexpected OpenUSD dependency: {name}")
         if output("lipo", "-archs", file) != "arm64":
             raise ValueError(f"Expected arm64 Mach-O file: {file}")
         minimums = re.findall(r"^\s*minos (\d+(?:\.\d+)+)$", output("otool", "-l", file), flags=re.M)
@@ -179,7 +195,7 @@ def audit_runtime(native, relocator):
             "linkedLibraries": links,
         })
     names = {Path(item["path"]).name for item in records}
-    if not {*EXECUTABLES, "ffmpeg", "ffprobe", EXPORT_HELPER} <= names or not all(
+    if not {*EXECUTABLES, "ffmpeg", "ffprobe", EXPORT_HELPER, "libusd_usdShade.dylib", "generatedSchema.usda"} <= names or not all(
         any(name.startswith(stem) for name in names)
         for stem in ("libavcodec", "libSDL2", "libwebpdemux")
     ):
@@ -305,6 +321,13 @@ def pack_runtime(package, work, build, version, out, target, system, arch):
         f"third-party/{X264_CONFIG.name}", f"third-party/x264/{X264_SOURCE}",
         "third-party/rust/cargo-dependencies.txt", "third-party/rust/nothing-installed-fonts/NOTICE.md",
     }
+    if system == "darwin":
+        expected.update({
+            "third-party/openusd/openusd-macos.json",
+            "third-party/openusd/openusd/info/licenses/LICENSE.txt",
+            "third-party/rust/cargo/n3-render@0.1.0/LICENSE",
+            "third-party/rust/cargo/n3-render@0.1.0/openpbr/LICENSE",
+        })
     expected.update(entry["path"] for entry in json.loads((package / "native-closure.json").read_text(encoding="utf-8")))
     packed_files = {entry["path"] for entry in packed["files"]}
     if not expected <= packed_files:
@@ -330,7 +353,7 @@ def package_native(source, version, out, build):
     if system == "win32":
         platform_tools = ("cl.exe", "dumpbin.exe", "node")
     elif system == "darwin":
-        platform_tools = ("pkg-config", "npm", "xcrun")
+        platform_tools = ("pkg-config", "npm", "xcrun", "zstd")
     else:
         platform_tools = (
             "pkg-config", "npm", "clang", "clang++", f"clang-{LINUX_LLVM}", f"clang++-{LINUX_LLVM}",
@@ -387,15 +410,27 @@ def package_native(source, version, out, build):
             *recipe, TOOLS / "build-export-helper.sh",
             export_sources, work / "export-build", prefix / "export", str(jobs), FFMPEG_CONFIG,
         ], check=True, env=build_env)
-        executables, metadata = build_executables(source, build, prefix, jobs, rust_target, system)
-
         package = work / "package"
         package.mkdir()
+        sdk = None
+        if system == "darwin":
+            sdk = work / "openusd"
+            openusd_macos.provision(sdk, package / "third-party/openusd", downloads, download)
+        executables, metadata = build_executables(source, build, prefix, jobs, rust_target, system, sdk)
+
         records = stage_runtime(source, package, executables, prefix, system)
         if system == "win32":
             crt = sorted({name for record in records for name in record["visualCppRuntime"]})
             platform_requirements["visualCppRuntime"] = crt
         copy_media_notices(source, extracted, export_sources, downloads, package)
+        if system == "darwin":
+            with (package / "THIRD_PARTY_NOTICES.md").open("a", encoding="utf-8") as notices:
+                notices.write("""
+The Apple silicon build includes N3 with Adobe OpenPBR and the MaterialX
+noise function. See third-party/rust/cargo/n3-render@0.1.0. The OpenUSD
+reader and its dependencies are listed with notices and archive pins in
+third-party/openusd.
+""")
         copy_runtime_notices(
             metadata, package / "third-party/rust", TOOLS / "rust-notice-sources.json",
             downloads, download, rust_target,
@@ -410,7 +445,7 @@ def package_native(source, version, out, build):
             "rust": rust,
             "compiler": compiler,
             "cargoLockSha256": digest(source / "Cargo.lock"),
-            "engineCargoFeatures": list(FEATURES),
+            "engineCargoFeatures": list(features(system)),
         })
         print(pack_runtime(package, work, build, version, out, target, system, arch))
 

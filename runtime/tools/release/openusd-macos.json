@@ -1,0 +1,26 @@
+{
+  "openusd": {
+    "url": "https://conda.anaconda.org/conda-forge/osx-arm64/openusd-26.05-py312h07b4ffe_2.conda",
+    "sha256": "cef0457c15b2f39379aeec23df090d33bc87e4586d39f3777a6a54e4fe4d9b7c"
+  },
+  "tbb": {
+    "url": "https://conda.anaconda.org/conda-forge/osx-arm64/tbb-2023.0.0-h7283337_3.conda",
+    "sha256": "01f7b2df0c2f89cc2ee1dd22e75f943da07c1d3e8c5544a0c0532c20030d5871"
+  },
+  "tbb-devel": {
+    "url": "https://conda.anaconda.org/conda-forge/osx-arm64/tbb-devel-2023.0.0-h7283337_3.conda",
+    "sha256": "57df178b009ccdbb7a108c3db98dc478687f17a8141f38f7ded427174752c780"
+  },
+  "python": {
+    "url": "https://conda.anaconda.org/conda-forge/osx-arm64/python-3.12.16-hd05a0c4_0_cpython.conda",
+    "sha256": "23d06f02f64e6c768fce624cf369a92544a49e9cee29d3ee6762058474c912c2"
+  },
+  "libpython": {
+    "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libpython-3.12.16-h0677fcb_0_cpython.conda",
+    "sha256": "8a80694471620730a260bfb158714c9f109945661450c1661f01df0648ed02c3"
+  },
+  "libcxx": {
+    "url": "https://conda.anaconda.org/conda-forge/osx-arm64/libcxx-23.1.7-hc645fd0_0.conda",
+    "sha256": "16f8f5fff8f2c67b46309dff79388bcb0967790dca51204cf4e862bad80e0964"
+  }
+}

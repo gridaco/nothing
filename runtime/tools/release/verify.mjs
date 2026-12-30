@@ -159,7 +159,7 @@ async function verifySelector() {
   return runtime;
 }
 
-async function verifyExport(session, destination) {
+async function verifyExport(session, destination, expected = smokeFilm) {
   let status = await session.startExport(destination, session.document.revision, 'strict');
   const deadline = Date.now() + 60_000;
   while (status.state === 'running' && Date.now() < deadline) {
@@ -167,8 +167,9 @@ async function verifyExport(session, destination) {
     status = await session.exportStatus();
   }
   assert.equal(status.state, 'completed', JSON.stringify(status));
-  assert.equal(status.report.frames, smokeFilm.frames);
-  assert.equal(status.report.audio_sample_frames, smokeFilm.frames / smokeFilm.fps * 48000);
+  assert.equal(status.report.frames, expected.frames);
+  assert.equal(status.report.audio_sample_frames, expected.frames / expected.fps * 48000);
+  return status.report;
 }
 
 function firstPngRed(path) {
@@ -231,6 +232,10 @@ async function verifyRuntime(runtime) {
   const project = join(scratch, 'Smoke Film');
   mkdirSync(project);
   process.env.PATH = directory;
+  if (os === 'darwin') {
+    process.env.NOTHING_FINAL_STORE = join(scratch, 'Final cache');
+    delete process.env.NOTHING_3D;
+  }
   for (const name of Object.keys(process.env))
     if (/^(?:DYLD_|LD_)/.test(name)) delete process.env[name];
   // A worker that relies on system media tools must fail this check.
@@ -286,6 +291,40 @@ async function verifyRuntime(runtime) {
   writeFileSync(index, `composition fps ${fps}/1 size ${width}x${height}\n[0,${frames}) V1 colors.mov\n[0,${frames}) A1 tone.wav\n`);
   const cli = join(directory, executableName('nothing'));
   verifyCli(run, cli, checkExport, project);
+
+  if (os === 'darwin') {
+    // Check both text and binary layers with only the relocated libraries
+    // and schemas available. Recorder's USDC is a relative fixture link.
+    for (const name of ['aperture', 'recorder']) {
+      const copy = join(scratch, name + ' studio');
+      cpSync(join(import.meta.dirname, '../../examples', name, 'studio'), copy,
+        { recursive: true, dereference: true });
+      const scene = join(copy, 'main.nothing');
+      run(cli, ['check', scene], scratch);
+      if (process.env.NOTHING_VERIFY_3D === '1') {
+        const out = join(scratch, name + ' Final');
+        run(cli, ['render', scene, '--strict', '--final', '--frames', '0', '--out', out], scratch);
+        const [frame] = json(join(out, 'receipt.json')).frames;
+        assert.equal(frame.render.fidelity, 'final');
+        assert.equal(frame.trace.graphics.path_traced_final, 1);
+        assert.equal(frame.trace.graphics.n3_final, 1);
+        if (name === 'aperture') {
+          const session = await NativeSession.open(host, scene, AbortSignal.timeout(60_000),
+            { editor: false, renderPolicy: 'strict' });
+          try {
+            const parked = await session.seek(0, 1);
+            assert.equal(parked.render.fidelity, 'final');
+            const report = await verifyExport(session, join(scratch, 'Aperture.mp4'), { frames: 1, fps: 24 });
+            assert.equal(report.rgba_sha256, createHash('sha256').update(parked.rgba).digest('hex'),
+              'Aperture export does not match the approved Final');
+          } finally {
+            await session.close();
+            await session.closed;
+          }
+        }
+      }
+    }
+  }
 
   for (const example of examples) {
     const copy = join(scratch, example.name);
