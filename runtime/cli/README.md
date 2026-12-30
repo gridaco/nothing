@@ -17,7 +17,7 @@ For the [3D studio trial](../spec/spatial-trial.md), use
 from `runtime/` with a new output directory. The Apple silicon package uses
 [N3](../adapters/n3/README.md). Look for `render.fidelity` equal to `final`
 and `trace.graphics.n3_final` equal to one in `receipt.json`. Without
-`--final`, an uncached studio gives a Draft. Movie export requires Final
+`--final`, an uncached studio gives a Draft with `trace.graphics.n3_live` equal to one. Movie export requires Final
 and fails if the selected renderer cannot finish.
 
 `nothing init <directory>` creates a 4.5-second teaser with a focus pull, a motion study grid, an editable word, a bouncing period, and a muted tap. The initializer can create the destination directory and preserves existing files. The generated film opens in the viewer and includes local instructions for editing it. [Starter film](../templates/blank/README.md) · [Authoring skill](../skills/nothing-film/SKILL.md)

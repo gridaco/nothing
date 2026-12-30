@@ -19,6 +19,7 @@ pub(crate) use compose::{FrameInputs, PrimaryPicture};
 use nothing_picture::{Format, Pixels};
 pub(crate) use readback::Readback;
 use scenes::Scenes;
+#[cfg(any(nothing_n3, test, feature = "cycles"))]
 use std::cell::RefCell;
 
 pub(crate) struct Gpu {
@@ -28,6 +29,7 @@ pub(crate) struct Gpu {
     layer_pipeline: wgpu::RenderPipeline,
     exposure_pipeline: wgpu::RenderPipeline,
     scenes: Scenes,
+    #[cfg(any(feature = "cycles", all(test, not(nothing_n3))))]
     spatial: RefCell<Option<spatial::SpatialPass>>,
     #[cfg(nothing_n3)]
     n3: RefCell<Option<Box<n3::Pass>>>,
@@ -94,6 +96,7 @@ impl Gpu {
             layer_pipeline,
             exposure_pipeline,
             scenes,
+            #[cfg(any(feature = "cycles", all(test, not(nothing_n3))))]
             spatial: Default::default(),
             #[cfg(nothing_n3)]
             n3: Default::default(),
@@ -192,6 +195,7 @@ impl Gpu {
             lost.shaders = self.scenes.suspects(self.card.gave_up_on());
         }
         self.scenes = Scenes::new(&self.device, &self.queue);
+        #[cfg(any(feature = "cycles", all(test, not(nothing_n3))))]
         self.spatial.take();
         #[cfg(nothing_n3)]
         self.n3.take();
@@ -320,6 +324,7 @@ impl Gpu {
     }
 
     /// Copy a finished RGBA8 texture to memory, outside any frame in progress.
+    #[cfg(any(test, feature = "cycles"))]
     pub(crate) fn read_texture(&self, texture: &wgpu::Texture) -> Result<Vec<u8>> {
         let commands = self.device.create_command_encoder(&Default::default());
         Ok(self.readback(commands, texture)?.pixels)

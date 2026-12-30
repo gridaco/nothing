@@ -18,6 +18,18 @@ fn the_final_recipe_names_the_linked_renderer() {
 }
 
 #[test]
+fn the_sun_delivers_the_hosts_irradiance_on_a_facing_surface() {
+    let light = distant([0., -2., 0.], [1., 2., 3.]);
+    let LightForm::Sun { direction, angle } = light.form else {
+        panic!()
+    };
+    assert_eq!(direction, -Vec3::Y);
+    // Integral of cos(theta) over a spherical cap of angular radius angle/2.
+    let irradiance = light.radiance * (std::f32::consts::PI * (angle / 2.).sin().powi(2));
+    assert!(irradiance.abs_diff_eq(Vec3::new(1., 2., 3.), 1e-5));
+}
+
+#[test]
 fn a_wide_camera_preserves_the_vertical_field_and_looks_down_minus_z() {
     let lens = camera([2., 3., 4.], [0., 90., 0.], 90., [800, 400]);
     assert_eq!(lens.near, 0.01);

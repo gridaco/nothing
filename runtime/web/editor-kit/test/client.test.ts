@@ -30,7 +30,7 @@ test('packaged workers pin media lookup and preserve platform runtime variables'
   const runtime = await mkdtemp(join(tmpdir(), 'nothing-runtime-'));
   t.after(() => rm(runtime, { recursive: true, force: true }));
   const platform = t.mock.property(process, 'platform', 'darwin');
-  const studio = { HOME: linuxSession.HOME, NOTHING_3D: 'n3-live', NOTHING_FINAL_STORE: '/cache', NOTHING_FINAL_STORE_GB: '1' };
+  const studio = { HOME: linuxSession.HOME, NOTHING_3D: 'n3', NOTHING_FINAL_STORE: '/cache', NOTHING_FINAL_STORE_GB: '1' };
   t.mock.property(process, 'env', { ...linuxSession, ...windowsSession, ...studio,
     PATH: '/usr/bin', LD_LIBRARY_PATH: '/unrelated', DYLD_LIBRARY_PATH: '/unrelated' });
   const executable = join(runtime, 'nothing-host');

@@ -33,7 +33,7 @@ impl Resolve {
         renderer: &mut Renderer,
         picture: &Picture,
         size: [u32; 2],
-        exposure: f32,
+        exposure: Option<f32>,
     ) -> Texture {
         let target = gpu.render_texture("N3 spatial group", size);
         let attachment = |name| {
@@ -50,7 +50,7 @@ impl Resolve {
             renderer.paint(picture, commands, &light, LINEAR);
             None
         };
-        if picture.guides() == Guides::Still {
+        if picture.guides() != Guides::None {
             let base = attachment("N3 surface color");
             let normal = attachment("N3 normals");
             let temp = attachment("N3 denoise");
@@ -81,16 +81,21 @@ impl Resolve {
                 );
             }
         }
+        let offset = picture.place_in_pixel().unwrap_or_default();
         apply(
             gpu,
             commands,
             &self.film,
             &[&light, art.as_ref().unwrap_or(&light)],
             [
-                exposure.exp2(),
+                exposure.map_or(-1., f32::exp2),
                 u8::from(art.is_some()) as f32,
                 size[0] as f32,
                 size[1] as f32,
+                offset.x,
+                offset.y,
+                0.,
+                0.,
             ],
             &target.create_view(&Default::default()),
         );
@@ -98,12 +103,12 @@ impl Resolve {
     }
 }
 
-fn apply(
+fn apply<const N: usize>(
     gpu: &Gpu,
     commands: &mut CommandEncoder,
     pipeline: &RenderPipeline,
     inputs: &[&TextureView],
-    parameters: [f32; 4],
+    parameters: [f32; N],
     target: &TextureView,
 ) {
     let params = gpu

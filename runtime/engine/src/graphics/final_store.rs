@@ -85,6 +85,9 @@ pub(crate) struct FinalSurface {
 #[cfg_attr(not(any(feature = "cycles", nothing_n3)), allow(dead_code))]
 pub(crate) struct FinalModel {
     pub mesh: (PathBuf, String),
+    /// Geometry made by the painter for an internal artwork plane.
+    #[cfg(nothing_n3)]
+    pub inline: Option<Arc<nothing_spatial::Mesh>>,
     /// Identity of the mesh's content: the same path can come to hold another mesh.
     pub content: u64,
     pub position: [f32; 3],

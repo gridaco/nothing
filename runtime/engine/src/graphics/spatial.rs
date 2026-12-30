@@ -23,7 +23,7 @@ pub struct Scene3d {
     pub rect_lights: Vec<RectLight>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ambient: Option<AmbientLight>,
-    /// Ask for a path-traced Final. The rasterizer then supplies the Draft.
+    /// The sampling recipe for a finished studio picture.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path_trace: Option<PathTrace>,
 }

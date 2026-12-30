@@ -1,6 +1,6 @@
 # Standalone spatial studio trial
 
-Nothing can open a standalone `.nothing` with one NCF perspective camera and one `studio` in the namespace `https://nothing.graphics/ns/spatial-trial`. This experiment sits outside the Level 1 vocabulary. Other readers diagnose the studio as unsupported. [Recorder scene](../examples/recorder/studio/main.nothing)
+Nothing can open a standalone `.nothing` with one NCF perspective camera and one `studio` in the namespace `https://nothing.graphics/ns/spatial-trial`. This experiment sits outside the Level 1 vocabulary. Other readers diagnose the studio as unsupported. [Afterglow example](../examples/afterglow/README.md)
 
 For an earlier trial file, [convert a copy](../format/migrations/ncf.md#private-scene-extensions) before opening it.
 
@@ -13,9 +13,8 @@ The scene uses a pinhole camera, the native clip range, and a black canvas. Use 
 | `rect-light` | One-sided area light using a three-number `center` and `aim`, a two-number `size`, a nonnegative `intensity` in scene-linear radiance, and an opaque sRGB `color`. Points and lengths are expressed in the shot's scene coordinates. |
 
 Put at least one mesh and one light in the studio. The studio is the entire picture.
-The Apple silicon package uses a raster Draft while moving and [N3](../adapters/n3/README.md)
-for Final. Set `NOTHING_3D=n3-live` to trace the Draft too. The renderer is a
-process choice. The file stores no backend preference. Headless `render --final`
+On Apple silicon [N3](../adapters/n3/README.md) traces the moving Draft,
+the progressive preview and the Final. The file stores no backend preference. Headless `render --final`
 and movie export require a finished picture. An unavailable renderer or
 unsupported material fails the request. A checkout can also use the
 [Cycles adapter](../adapters/cycles/README.md).

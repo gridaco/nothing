@@ -57,7 +57,7 @@ fn recorder_viewer_follows_steps_and_caches_only_completed_finals() -> Result<()
     let draft = presented(&mut controller, 0)?;
     assert_eq!(draft.trace.graphics.path_traced_draft, 1);
     let n3 = Engine::path_tracer_name() == Some("N3");
-    let live = u32::from(std::env::var("NOTHING_3D").as_deref() == Ok("n3-live"));
+    let live = u32::from(n3);
     assert_eq!(draft.trace.graphics.n3_live, live);
     let first_preview = presented(&mut controller, 0)?;
     assert_eq!(first_preview.trace.graphics.path_traced_preview, 1);

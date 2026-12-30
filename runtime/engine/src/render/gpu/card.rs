@@ -106,14 +106,15 @@ impl Card {
         use crate::render::path_trace::{self, Tracer};
         let tracer = path_trace::selected()?;
         #[cfg(not(nothing_n3))]
-        let Tracer::Cycles = tracer;
+        let Tracer::Reference = tracer;
         #[cfg(nothing_n3)]
         let (wanted, n3_unavailable) = match tracer {
-            Tracer::Cycles => (wanted, None),
-            Tracer::N3 { .. } => {
+            #[cfg(feature = "cycles")]
+            Tracer::Reference => (wanted, None),
+            Tracer::N3 => {
                 let mut combined = wanted.clone();
-                // A virtual device can still play ordinary films and raster
-                // Drafts. Fail visibly when asked to trace on such a device.
+                // A virtual device can still play 2D films. Report missing
+                // capabilities when the scene actually asks for N3.
                 match nothing_spatial_n3::require(&adapter, &mut combined) {
                     Ok(()) => (combined, None),
                     Err(error) => (wanted, Some(error.to_string())),

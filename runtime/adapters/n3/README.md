@@ -1,30 +1,34 @@
 # N3 in Nothing
 
 On Apple silicon, [N3](https://github.com/gridaco/N3) traces the light in
-[standalone studio scenes](../../spec/spatial-trial.md). The default moving
-picture is a raster Draft. Let the player rest on a frame to see progressive
-N3 samples and then its Final. To see reflections and bounced light as the
-camera moves, launch with `NOTHING_3D=n3-live`. Fine details can shimmer in
-this mode. [Comparisons and measurements](../../docs/performance/n3.md)
+[standalone studio scenes](../../spec/spatial-trial.md). Moving Drafts and
+exports use the same lights, reflections and materials. Let the player
+rest to see progressive samples and then the Final. The moving preview
+samples a smaller grid and can shimmer on fine details.
+[Comparisons and measurements](../../docs/performance/n3.md)
 
 ## Try the published renderer
 
-Start in the checkout’s `runtime/` directory with Node.js 24 on an Apple
+Use Node.js 24 on an Apple
 silicon Mac with Metal. The macOS arm64 npm package includes the reader,
-renderer and movie tools. The source checkout supplies the two example
-scenes and their assets. Install into a fresh directory.
+renderer, movie tools and a complete copy of Afterglow. Start in a fresh
+directory. The commands below leave the installed example unchanged.
 
 ```sh
-scenes="$PWD/examples"
 review="$(mktemp -d)"
 cd "$review"
 npm install --save-exact libnothing@0.9.12
-cli="$(node --input-type=module -e 'import {resolveRuntime} from "libnothing/runtime"; console.log(resolveRuntime().directory + "/nothing")')"
-"$cli" render "$scenes/recorder/studio/main.nothing" --frames 0,59,119 --final --out recorder
-"$cli" export "$scenes/aperture/studio/main.nothing" --out aperture.mp4
+bin="$(node --input-type=module -e 'import {resolveRuntime} from "libnothing/runtime"; console.log(resolveRuntime().directory)')"
+cli="$bin/nothing"
+cp -R "$bin/../examples/afterglow" afterglow
+shot=afterglow/main.nothing
+"$cli" render "$shot" --frames 0,36,71 --out live
+"$cli" render "$shot" --frames 0,36,71 --final --out finished
+"$cli" export "$shot" --out afterglow.mp4
 ```
 
-Open `recorder/001-f0059.png`. Each entry in `recorder/receipt.json` should
+Compare `live/001-f0036.png` and `finished/001-f0036.png` from [Afterglow](../../examples/afterglow/README.md).
+Each entry in `finished/receipt.json` should
 have `render.fidelity` equal to `final` and `trace.graphics.n3_final` equal
 to one. Without `--final`, an uncached shot gives a Draft. For a live Draft
 look for `n3_live`. A positive `n3_warmup` counts first views that needed
@@ -47,17 +51,17 @@ It needs no sibling checkout or Cycles installation.
 ```sh
 export OPENUSD_DIR="$PWD/target/openusd-sdk"
 export LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
-NOTHING_3D=n3 just host-native
-NOTHING_3D=n3-live NOTHING_FINAL_STORE="$(mktemp -d)" just inspect examples/recorder/studio/main.nothing
+just host-native
+NOTHING_FINAL_STORE="$(mktemp -d)" just inspect examples/afterglow/studio/main.nothing
 ```
 
-The process selects a backend once at launch. Use `--features n3` in Cargo.
-A build with only N3 defaults to `n3`. A comparison build with both
-`n3,cycles` defaults to `cycles` for existing reference runs. Select
-`NOTHING_3D=n3`, `n3-live` or `cycles` explicitly when comparing them.
-Both N3 choices have the same Final. An unavailable renderer or a rejected
-material fails a required Final. A virtual adapter may support 2D and raster
-pictures alone.
+Cargo enables `openusd` and `n3` by default. Only the Apple silicon build
+links N3. A checkout with the [Cycles bundle](../cycles/README.md) can
+compare the reference raster Draft and Cycles Final. Build with
+`--features cycles` and set `NOTHING_3D=cycles` when launching that build.
+Leave the variable unset to return to N3. A missing device capability or
+unsupported material fails the 3D request. The released binaries contain
+neither comparison renderer.
 
 ## What crosses the boundary
 
@@ -77,8 +81,10 @@ pictures alone.
   at normal incidence. A separate baked occlusion map is unsupported.
   Errors identify the asset, prim and material slot.
 - The [GPU pass](../../engine/src/render/gpu/n3.rs) uses N3's software
-  ray traversal on the painter's Metal device and queue. Drawings are
-  premultiplied sRGB textures. The texture view decodes them once.
+  ray traversal on the painter's Metal device and queue. Model
+  surfaces use sRGB views of linear-premultiplied colour. For a freestanding
+  drawing, N3 reads the unorm view and removes the premultiplication
+  before decoding sRGB.
   N3 borrows the submitted texture directly. Changing the binding or
   redrawing its pixels invalidates the scene. Only Cycles reads drawings
   back. A completed group still comes back to Nothing's Final store.
@@ -89,7 +95,8 @@ pictures alone.
 - Final starts a fresh sample history. It uses the authored sample count,
   eight bounces and a seed derived from the complete frame key. N3 has no
   Cycles indirect clamp in this integration. A two-pass spatial filter
-  uses surface colour and normals. Half-size moving views use four passes.
+  uses surface colour and normals. Half-size moving views use four passes,
+  optical guides and a cubic B-spline centered at N3's sampling offset.
   Neither filter blends neighbouring frames. Nothing applies exposure and
   its highlight curve once and preserves coverage.
 - The store separates N3's revision and recipe from the existing Cycles
@@ -105,14 +112,11 @@ physical Apple silicon Mac. They also need the movie encoder on PATH.
 
 ```sh
 cargo test --locked -p nothing-spatial-n3
-for mode in n3 n3-live; do
-  NOTHING_3D=$mode cargo test --locked --release -p nothing-engine \
-    --features n3,host-audio,native-decode --lib spatial::tests::n3:: \
-    -- --ignored --test-threads=1 --nocapture
-  NOTHING_3D=$mode NOTHING_FINAL_STORE="$(mktemp -d)" \
-    cargo test --locked --release -p nothing-engine \
-    --features n3,host-audio,native-decode --test spatial_studio -- --ignored --nocapture
-done
+cargo test --locked --release -p nothing-engine \
+  --features host-audio,native-decode --lib spatial::tests::n3:: \
+  -- --ignored --test-threads=1 --nocapture
+NOTHING_FINAL_STORE="$(mktemp -d)" cargo test --locked --release -p nothing-engine \
+  --features host-audio,native-decode --test spatial_studio -- --ignored --nocapture
 ```
 
 For the red and blue screen captures set `NOTHING_N3_STUDY` to a fresh

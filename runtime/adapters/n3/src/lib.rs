@@ -83,6 +83,21 @@ pub fn rect(center: [f32; 3], u: [f32; 3], v: [f32; 3], radiance: [f32; 3]) -> L
     }
 }
 
+/// The host gives irradiance on a face normal to the beam. N3 takes
+/// radiance over a narrow, finite disc with the same integrated power.
+pub fn distant(direction: [f32; 3], irradiance: [f32; 3]) -> Light {
+    let angle = 0.5_f32.to_radians();
+    Light {
+        form: LightForm::Sun {
+            direction: Vec3::from(direction).normalize(),
+            angle,
+        },
+        radiance: Vec3::from(irradiance) / (std::f32::consts::PI * (angle * 0.5).sin().powi(2)),
+        seen_by_camera: false,
+        beam: None,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ink {
     Unlit,
@@ -175,21 +190,22 @@ impl Studio {
             self.scene.remove_light(id)?;
         }
         for (i, mut light) in lights.iter().copied().enumerate() {
-            let LightForm::Rectangle { center, .. } = &mut light.form else {
-                anyhow::bail!("N3 light {i} is not a studio rectangle");
-            };
-            *center -= origin;
+            match &mut light.form {
+                LightForm::Rectangle { center, .. } => *center -= origin,
+                LightForm::Sun { .. } => {}
+                _ => anyhow::bail!("N3 light {i} has an unsupported form"),
+            }
             if let Some(&id) = self.lights.get(i) {
                 if self.scene.light(id) != Some(&light) {
                     self.scene
                         .set_light(id, light)
-                        .with_context(|| format!("N3 rectangle {i}"))?;
+                        .with_context(|| format!("N3 light {i}"))?;
                 }
             } else {
                 self.lights.push(
                     self.scene
                         .add_light(light)
-                        .with_context(|| format!("N3 rectangle {i}"))?,
+                        .with_context(|| format!("N3 light {i}"))?,
                 );
             }
         }

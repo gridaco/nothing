@@ -373,8 +373,9 @@ impl Engine {
         use render::path_trace::{Tracer, selected};
         match selected().ok()? {
             #[cfg(nothing_n3)]
-            Tracer::N3 { .. } => Some("N3"),
-            Tracer::Cycles => Self::path_trace_unavailable().is_none().then_some("Cycles"),
+            Tracer::N3 => Some("N3"),
+            #[cfg(any(not(nothing_n3), feature = "cycles"))]
+            Tracer::Reference => Self::path_trace_unavailable().is_none().then_some("Cycles"),
         }
     }
 

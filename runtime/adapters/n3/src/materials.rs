@@ -1,5 +1,6 @@
 //! Imported images are straight RGBA8. Only live drawings are premultiplied.
-//! Sampling the sRGB view already returns linear light in both cases.
+//! Model surfaces are premultiplied in linear light and use sRGB views.
+//! A free-standing drawing is premultiplied in sRGB and uses an unorm view.
 use super::{Ink, Surface};
 use anyhow::{Context, Result, ensure};
 use n3_render::{
@@ -20,7 +21,7 @@ pub(super) struct Binding {
 
 impl Binding {
     pub fn add(scene: &mut Scene, surface: &Surface<'_>) -> Result<Self> {
-        check(surface.texture)?;
+        check(surface.texture, surface.ink)?;
         Ok(Self {
             slot: surface.slot.into(),
             ink: surface.ink,
@@ -31,7 +32,7 @@ impl Binding {
 
     pub fn update(&mut self, scene: &mut Scene, surface: &Surface<'_>) -> Result<()> {
         if &self.texture != surface.texture {
-            check(surface.texture)?;
+            check(surface.texture, surface.ink)?;
             scene.set_texture_of(self.id, surface.texture)?;
             self.texture = surface.texture.clone();
         } else if surface.redrawn {
@@ -41,9 +42,9 @@ impl Binding {
     }
 }
 
-fn check(texture: &wgpu::Texture) -> Result<()> {
+fn check(texture: &wgpu::Texture, ink: Ink) -> Result<()> {
     ensure!(
-        texture.format() == Rgba8UnormSrgb,
+        texture.format() == Rgba8UnormSrgb || (ink == Ink::Unlit && texture.format() == Rgba8Unorm),
         "expected a premultiplied sRGB drawing, got {:?}",
         texture.format()
     );
@@ -204,13 +205,18 @@ impl Maps {
 
 /// A screen with distinct visible and cast gains has two disjoint sets of rays
 /// on the same shape. Only the second one participates in light sampling.
-fn screen(scene: &mut Scene, id: TextureId, ink: Ink) -> Result<Vec<(MaterialId, Role)>> {
-    let (gain, glow, layer) = match ink {
+fn screen(scene: &mut Scene, binding: &Binding) -> Result<Vec<(MaterialId, Role)>> {
+    let (gain, glow, layer) = match binding.ink {
         Ink::Unlit => (1., 0., Layer::Artwork),
         Ink::Emissive { emission, glow } => (emission, glow, Layer::Scene),
         Ink::BaseColor => unreachable!(),
     };
-    let mut material = Material::artwork(id, "st", Encoding::Linear);
+    let encoding = if binding.texture.format() == Rgba8Unorm {
+        Encoding::Srgb
+    } else {
+        Encoding::Linear
+    };
+    let mut material = Material::artwork(binding.id, "st", encoding);
     material.settings.emission_luminance = gain;
     let first = scene.add_material(material.clone())?;
     if glow == 1. {
@@ -252,7 +258,7 @@ pub(super) fn upload(
                 if let Some(b) = binding
                     && b.ink != Ink::BaseColor
                 {
-                    return screen(scene, b.id, b.ink);
+                    return screen(scene, b);
                 }
                 let mat = maps.paint(scene, mesh, m, binding.map(|b| b.id))?;
                 Ok(vec![(scene.add_material(mat)?, Role::default())])

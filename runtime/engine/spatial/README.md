@@ -4,7 +4,7 @@ Nothing draws rigid objects with native artwork on their surfaces. The [recorder
 
 ## Development boundaries
 
-The [scene crate](scene/src/lib.rs) owns CPU geometry, materials and decoded images. The [OpenUSD adapter](../../adapters/openusd/PROFILE.md) produces this representation from a composed USD stage. The [wgpu renderer](wgpu/src/lib.rs) draws it on a device supplied by its caller. The engine owns the [spatial render pass](../src/render/gpu/spatial.rs), timeline clocks and native artwork. A studio requests a path-traced Final from [N3](../../adapters/n3/README.md) on Apple silicon. A checkout can use [Cycles](../../adapters/cycles/README.md) as a comparison.
+The [scene crate](scene/src/lib.rs) owns CPU geometry, materials and decoded images. The [OpenUSD adapter](../../adapters/openusd/PROFILE.md) produces this representation from a composed USD stage. The engine owns the [spatial render pass](../src/render/gpu/spatial.rs), timeline clocks and native artwork. On Apple silicon, [N3](../../adapters/n3/README.md) draws every studio view on the 2D painter’s device. The [raster preview](wgpu/src/lib.rs) and [Cycles](../../adapters/cycles/README.md) are checkout comparisons. Neither ships in the runtime.
 
 Run these from `runtime/`. The CPU reader suite needs the [OpenUSD SDK](../../adapters/openusd/PROFILE.md#local-sdk-and-tests). The studio tests and headless example use a GPU and generate their own geometry.
 

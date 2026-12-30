@@ -1,4 +1,4 @@
-//! Real Metal device tests. Run with NOTHING_3D=n3 and n3-live.
+//! Real Metal device tests. Run with the default Apple silicon renderer.
 use super::*;
 use crate::{Engine, graphics::FinalRequest, render::gpu::n3::Trace};
 use nothing_spatial::Part;
@@ -72,10 +72,7 @@ fn request(gpu: &Gpu, cache: &mut PaintCache, surfaces: Vec<LiveSurface>) -> Res
         SIZE,
         RasterTarget::native(SIZE),
     )?;
-    assert_eq!(
-        stats.n3_live,
-        u32::from(std::env::var("NOTHING_3D").as_deref() == Ok("n3-live"))
-    );
+    assert_eq!(stats.n3_live, 1);
     let mut pending = cache.finals.take_pending();
     assert_eq!(pending.len(), 1);
     Ok(pending.pop().unwrap())

@@ -1,38 +1,37 @@
 //! Path-traced Final for a spatial group, on N3 or Cycles.
 //! The request is one evaluated instant; nothing here reads the timeline.
-use crate::graphics::{FinalPicture, FinalRequest, Meshes};
+use crate::graphics::{FinalPicture, FinalRequest};
 use anyhow::Result;
 use std::sync::Arc;
 
-/// Selection is process-wide and independent of the document. Builds with
-/// both retain Cycles by default so existing control renders stay reproducible.
+/// N3 paints the entire studio. The comparison build can select the old
+/// raster and Cycles pair explicitly. The document never picks a renderer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Tracer {
-    Cycles,
     #[cfg(nothing_n3)]
-    N3 {
-        live: bool,
-    },
+    N3,
+    #[cfg(any(not(nothing_n3), feature = "cycles"))]
+    Reference,
 }
 
 pub(crate) fn selected() -> Result<Tracer> {
-    match std::env::var("NOTHING_3D").as_deref() {
-        Err(std::env::VarError::NotPresent) => {
-            #[cfg(all(nothing_n3, not(feature = "cycles")))]
-            return Ok(Tracer::N3 { live: false });
-            #[cfg(any(not(nothing_n3), feature = "cycles"))]
-            Ok(Tracer::Cycles)
-        }
-        Ok("cycles") => Ok(Tracer::Cycles),
+    let mode = std::env::var("NOTHING_3D");
+    match mode.as_deref() {
         #[cfg(nothing_n3)]
-        Ok(mode @ ("n3" | "n3-live")) => Ok(Tracer::N3 {
-            live: mode == "n3-live",
-        }),
+        Err(std::env::VarError::NotPresent) | Ok("n3") => Ok(Tracer::N3),
         #[cfg(not(nothing_n3))]
-        Ok("n3" | "n3-live") => {
-            anyhow::bail!("NOTHING_3D requires a build with --features n3 on Apple silicon")
+        Err(std::env::VarError::NotPresent) => Ok(Tracer::Reference),
+        #[cfg(not(nothing_n3))]
+        Ok("n3") => {
+            anyhow::bail!("N3 requires an Apple silicon build with --features n3")
         }
-        _ => anyhow::bail!("NOTHING_3D must be n3, n3-live or cycles"),
+        #[cfg(feature = "cycles")]
+        Ok("cycles") => Ok(Tracer::Reference),
+        #[cfg(not(feature = "cycles"))]
+        Ok("cycles") => {
+            anyhow::bail!("Cycles is only available in a checkout built with --features cycles")
+        }
+        _ => anyhow::bail!("NOTHING_3D must be n3 or cycles"),
     }
 }
 
@@ -59,7 +58,7 @@ impl FinalCancel {
 /// Distinguish the N3 recipe from each of the existing Cycles devices.
 pub(crate) fn device() -> String {
     #[cfg(nothing_n3)]
-    if matches!(selected(), Ok(Tracer::N3 { .. })) {
+    if matches!(selected(), Ok(Tracer::N3)) {
         return nothing_spatial_n3::REVISION.into();
     }
     std::env::var("NOTHING_CYCLES_DEVICE").unwrap_or_else(|_| "METAL".into())
@@ -68,7 +67,7 @@ pub(crate) fn device() -> String {
 /// Why a path-traced scene cannot be finished in this build, or `None` when it can.
 pub(crate) fn unavailable() -> Option<&'static str> {
     #[cfg(nothing_n3)]
-    if matches!(selected(), Ok(Tracer::N3 { .. })) {
+    if matches!(selected(), Ok(Tracer::N3)) {
         return None;
     }
     #[cfg(feature = "cycles")]
@@ -116,7 +115,7 @@ pub(crate) fn finish(linear_premultiplied: &[f32], exposure_ev: f32) -> Vec<u8> 
 #[cfg(feature = "cycles")]
 mod cycles {
     use super::*;
-    use crate::graphics::{FinalModel, SurfaceRole};
+    use crate::graphics::{FinalModel, Meshes, SurfaceRole};
     use anyhow::{Context, ensure};
     use cycles_rs::{ImageId, LightId, ObjectId, Outputs, Recipe, Session, SurfaceTexture};
     use nothing_spatial::Mesh;
@@ -396,16 +395,6 @@ impl PathTracer {
     pub(crate) fn canceller(&self) -> FinalCancel {
         self.0.clone()
     }
-
-    pub(crate) fn render(
-        &mut self,
-        _: &FinalRequest,
-        _: &Meshes,
-        _: Vec<Vec<Vec<u8>>>,
-        _: Option<&mut dyn FnMut(Vec<u8>)>,
-    ) -> Result<FinalPicture> {
-        anyhow::bail!("{}", unavailable().unwrap())
-    }
 }
 
 type Show<'a> = &'a mut dyn FnMut(&mut crate::Engine, Vec<u8>);
@@ -418,8 +407,14 @@ impl crate::Engine {
     ) -> Result<FinalPicture> {
         match selected()? {
             #[cfg(nothing_n3)]
-            Tracer::N3 { .. } => self.trace_n3(request, preview),
-            Tracer::Cycles => {
+            Tracer::N3 => self.trace_n3(request, preview),
+            #[cfg(not(any(feature = "cycles", nothing_n3)))]
+            Tracer::Reference => {
+                let _ = (request, preview);
+                anyhow::bail!("{}", unavailable().expect("Cycles is absent"))
+            }
+            #[cfg(feature = "cycles")]
+            Tracer::Reference => {
                 if let Some(why) = unavailable() {
                     anyhow::bail!("{why}");
                 }

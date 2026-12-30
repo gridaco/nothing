@@ -6,12 +6,12 @@ publish = false
 default-run = "nothing"
 
 [features]
-default = ["openusd"]
+default = ["openusd", "n3"]
 # Compatibility with existing build scripts. Level 1 rigs are always available.
 rig-drafts = []
 openusd = ["nothing-openusd/sdk"]
-# Path-traced Final through the optional cycles-rs bundle.
-cycles = ["dep:cycles-rs", "dep:nothing-spatial-cycles"]
+# Comparison builds only. No published runtime links either reference renderer.
+cycles = ["dep:cycles-rs", "dep:nothing-spatial-cycles", "dep:nothing-spatial-wgpu"]
 # Shares the painter's Metal device on Apple silicon.
 n3 = ["dep:nothing-spatial-n3"]
 native-decode = []
@@ -47,7 +47,7 @@ nothing-svg = { path = "paint/svg" }
 nothing-paint-wgpu = { path = "paint/wgpu" }
 nothing-spatial = { path = "spatial/scene" }
 nothing-openusd = { path = "../adapters/openusd", default-features = false }
-nothing-spatial-wgpu = { path = "spatial/wgpu" }
+nothing-spatial-wgpu = { path = "spatial/wgpu", optional = true }
 cycles-rs = { path = "../../libs/cycles-rs", optional = true }
 nothing-spatial-cycles = { path = "../adapters/cycles", optional = true }
 anyhow = "1"
@@ -101,6 +101,10 @@ objc2-metal = { version = "=0.3.2", default-features = false, features = [
     "MTLResidencySet",
     "objc2-core-foundation",
 ] }
+
+[dev-dependencies]
+# Run portable regression cases for the former raster path without shipping it.
+nothing-spatial-wgpu = { path = "spatial/wgpu" }
 
 [build-dependencies]
 cc = "1"

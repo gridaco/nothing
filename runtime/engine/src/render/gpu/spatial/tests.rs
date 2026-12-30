@@ -307,6 +307,14 @@ fn key(gpu: &Gpu, scene: &Graphic, clock: u32) -> Result<u64> {
 /// would be traced again.
 #[test]
 fn finished_pictures_keep_their_keys() -> Result<()> {
+    #[cfg(nothing_n3)]
+    if path_trace::selected()? == path_trace::Tracer::N3 {
+        let gpu = Gpu::new()?;
+        let scene = traced(vec![]);
+        assert_eq!(key(&gpu, &scene, 0)?, 0x8275_d2d7_d11b_8bb5);
+        assert_eq!(key(&gpu, &scene, 7)?, 0x702a_54bc_7184_552c);
+        return Ok(());
+    }
     if path_trace::device() != "METAL" {
         return Ok(()); // It counts, and this is about the usual one.
     }

@@ -3,14 +3,51 @@
 mod resolve;
 
 use super::Gpu;
-use crate::graphics::{FinalPicture, FinalRequest, Meshes, PaintStats, SurfaceRole};
+use crate::graphics::{
+    FinalModel, FinalPicture, FinalRequest, FinalSurface, Meshes, PaintStats, SurfaceRole,
+};
 use anyhow::{Context, Result, ensure};
 use nothing_spatial_n3::{
     self as bridge, Ink, Model, Studio, Surface,
-    render::{Camera, Guides, LivePicture, Picture, Renderer},
+    render::{Camera, Guides, Light, LivePicture, Picture, Renderer},
 };
 use resolve::Resolve;
-use std::time::Instant;
+use std::{sync::Arc, time::Instant};
+
+/// Keep a drawing upright at its physical size. The upper-left corner
+/// anchors the plane, and texture coordinates run up from the lower left.
+pub(super) fn plane(texture: wgpu::Texture, position: [f32; 3], ppm: f32) -> FinalModel {
+    use nothing_spatial::{Material, Mesh, Vertex};
+    let [w, h] = [texture.width(), texture.height()].map(|v| v as f32 / ppm);
+    let mesh = Mesh {
+        vertices: [[0., 0.], [1., 0.], [1., 1.], [0., 1.]]
+            .map(|[u, v]| Vertex {
+                position: [u * w, (v - 1.) * h, 0.],
+                normal: [0., 0., 1.],
+                uv: [u, v],
+                material: 0,
+            })
+            .to_vec(),
+        indices: vec![0, 1, 2, 0, 2, 3],
+        materials: vec![Material::default()],
+        ..Default::default()
+    };
+    FinalModel {
+        content: super::spatial::mesh_content(&mesh),
+        mesh: ("artwork".into(), "/Plane".into()),
+        inline: Some(Arc::new(mesh)),
+        position,
+        rotation_degrees: [0.; 3],
+        parts: vec![],
+        surfaces: vec![FinalSurface {
+            slot: String::new(),
+            texture,
+            role: SurfaceRole::Unlit,
+            emission: 1.,
+            glow: 1.,
+        }],
+    }
+}
 
 pub(super) struct Pass {
     renderer: Renderer,
@@ -28,7 +65,12 @@ fn has_artwork(request: &FinalRequest) -> bool {
 }
 
 impl Pass {
-    fn take(gpu: &Gpu, request: &FinalRequest, meshes: &Meshes) -> Result<(Box<Self>, Camera)> {
+    fn take(
+        gpu: &Gpu,
+        request: &FinalRequest,
+        meshes: &Meshes,
+        mut lights: Vec<Light>,
+    ) -> Result<(Box<Self>, Camera, u32)> {
         if let Some(reason) = &gpu.card.n3_unavailable {
             anyhow::bail!("{reason}");
         }
@@ -46,8 +88,10 @@ impl Pass {
             .models
             .iter()
             .map(|m| {
-                let mesh = meshes
-                    .get(&m.mesh)
+                let mesh = m
+                    .inline
+                    .as_ref()
+                    .or_else(|| meshes.get(&m.mesh))
                     .with_context(|| format!("N3 mesh {} {}", m.mesh.0.display(), m.mesh.1))?;
                 let surfaces = m
                     .surfaces
@@ -83,6 +127,7 @@ impl Pass {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
+        let mut uploads = 0;
         if !pass
             .studio
             .as_ref()
@@ -90,12 +135,18 @@ impl Pass {
         {
             pass.live = None;
             pass.studio = Some(Studio::new(&pass.renderer, &models)?);
+            uploads = request
+                .models
+                .iter()
+                .filter(|model| model.inline.is_none())
+                .count() as u32;
         }
-        let lights: Vec<_> = request
-            .rects
-            .iter()
-            .map(|r| bridge::rect(r.center, r.edge_u, r.edge_v, r.radiance))
-            .collect();
+        lights.extend(
+            request
+                .rects
+                .iter()
+                .map(|r| bridge::rect(r.center, r.edge_u, r.edge_v, r.radiance)),
+        );
         let camera = bridge::camera(
             request.camera_position,
             request.camera_rotation_degrees,
@@ -107,7 +158,7 @@ impl Pass {
                 .as_mut()
                 .unwrap()
                 .update(&models, &lights, request.ambient, camera)?;
-        Ok((pass, camera))
+        Ok((pass, camera, uploads))
     }
 }
 
@@ -120,7 +171,7 @@ pub(crate) struct Trace {
 
 impl Trace {
     pub(crate) fn start(gpu: &Gpu, request: &FinalRequest, meshes: &Meshes) -> Result<Self> {
-        let (pass, camera) = Pass::take(gpu, request, meshes)?;
+        let (pass, camera, _) = Pass::take(gpu, request, meshes, vec![])?;
         let mut picture = pass.renderer.new_picture(request.size.into(), camera)?;
         picture.set_seed(request.recipe.seed ^ request.key.0 as u32);
         picture.set_bounces(request.recipe.bounces);
@@ -157,7 +208,7 @@ impl Trace {
             &mut self.pass.renderer,
             &self.picture,
             request.size,
-            request.exposure_ev,
+            Some(request.exposure_ev),
         );
         let rgba = gpu.readback(commands, &target)?.pixels;
         Ok(FinalPicture {
@@ -172,14 +223,11 @@ impl Trace {
 }
 
 impl Gpu {
-    pub(super) fn n3_live(
+    fn submit_artwork(
         &self,
         commands: &mut wgpu::CommandEncoder,
         request: &FinalRequest,
-        meshes: &Meshes,
-        size: [u32; 2],
-        stats: &mut PaintStats,
-    ) -> Result<wgpu::Texture> {
+    ) -> Result<()> {
         // The compositor recorded artwork into this encoder. N3 submits its
         // own work, so put those draws first on the same queue. No CPU copy.
         if request.models.iter().any(|m| !m.surfaces.is_empty()) {
@@ -189,13 +237,67 @@ impl Gpu {
             );
             self.card.started(self.queue.submit([draws.finish()]))?;
         }
-        let (mut pass, camera) = Pass::take(self, request, meshes)?;
+        Ok(())
+    }
+
+    /// A group without a studio recipe is already finished after one pass.
+    /// Render at the requested grid rather than upsampling an interactive view.
+    pub(super) fn n3_direct(
+        &self,
+        commands: &mut wgpu::CommandEncoder,
+        request: &FinalRequest,
+        meshes: &Meshes,
+        size: [u32; 2],
+        lights: Vec<Light>,
+        stats: &mut PaintStats,
+    ) -> Result<wgpu::Texture> {
+        self.submit_artwork(commands, request)?;
+        let (mut pass, camera, uploads) = Pass::take(self, request, meshes, lights)?;
+        let mut picture = pass.renderer.new_picture(size.into(), camera)?;
+        picture.set_bounces(request.recipe.bounces);
+        picture.keep_layers(has_artwork(request))?;
+        pass.renderer
+            .finish(&mut pass.studio.as_mut().unwrap().scene, &mut picture, 1)?;
+        self.card.finished()?;
+        ensure!(
+            !picture.is_provisional() && picture.broken_samples() == 0 && picture.samples() == 1,
+            "N3 could not finish the artwork group"
+        );
+        let output = pass.resolve.draw(
+            self,
+            commands,
+            &mut pass.renderer,
+            &picture,
+            size,
+            (!request.rects.is_empty()).then_some(request.exposure_ev),
+        );
+        stats.mesh_uploads += uploads;
+        stats.n3_final += 1;
+        self.n3.replace(Some(pass));
+        Ok(output)
+    }
+
+    pub(super) fn n3_live(
+        &self,
+        commands: &mut wgpu::CommandEncoder,
+        request: &FinalRequest,
+        meshes: &Meshes,
+        size: [u32; 2],
+        stats: &mut PaintStats,
+    ) -> Result<wgpu::Texture> {
+        self.submit_artwork(commands, request)?;
+        let (mut pass, camera, uploads) = Pass::take(self, request, meshes, vec![])?;
+        stats.mesh_uploads += uploads;
         let mut live = match pass.live.take() {
             Some(live) if live.size().to_array() == size => live,
             _ => {
                 let mut live = pass.renderer.new_live_picture(size.into(), camera)?;
                 live.keep_layers(has_artwork(request))?;
-                live.keep_guides(Guides::Still, Guides::Still)?;
+                // Use N3's sample position to align the quick view to the
+                // output grid. Guide the filter through polished surfaces,
+                // or it sees the mirror and blurs away its reflection.
+                live.keep_guides(Guides::Moving, Guides::Still)?;
+                live.use_optical_guides(true);
                 live
             }
         };
@@ -250,7 +352,7 @@ impl Gpu {
             &mut pass.renderer,
             picture,
             size,
-            request.exposure_ev,
+            Some(request.exposure_ev),
         );
         stats.n3_live += 1;
         pass.live = Some(live);

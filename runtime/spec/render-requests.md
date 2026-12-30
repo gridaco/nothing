@@ -190,7 +190,7 @@ in the requested order, including repeated frame numbers. The output directory
 is published after every frame succeeds. Ordinary 2D scenes use finished
 quality. A [studio](spatial-trial.md) can give a labeled Draft. Use
 `--final` to require its finished picture. Apple silicon packages use
-[N3](../adapters/n3/README.md). [CLI](../cli/README.md) · [Path-traced Final](../wg/rfcs/0009-path-traced-final.md)
+[N3](../adapters/n3/README.md) for both. [CLI](../cli/README.md) · [Path-traced Final](../wg/rfcs/0009-path-traced-final.md)
 
 The CLI `render`, `thumbnail`, and `export` commands accept `--strict`.
 Warnings go to stderr and successful receipts carry structured diagnostics.

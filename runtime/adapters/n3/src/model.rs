@@ -99,16 +99,17 @@ impl Placed {
     pub fn accepts(&self, model: &Model<'_>) -> bool {
         self.content == model.content
             && self.bindings.len() == model.surfaces.len()
-            && self
-                .bindings
-                .iter()
-                .zip(&model.surfaces)
-                .all(|(b, s)| b.slot == s.slot && b.ink == s.ink)
+            && self.bindings.iter().zip(&model.surfaces).all(|(b, s)| {
+                b.slot == s.slot && b.ink == s.ink && b.texture.format() == s.texture.format()
+            })
     }
 
     pub fn add(scene: &mut Scene, model: &Model<'_>) -> Result<Self> {
         let mesh = model.mesh;
-        ensure!(!mesh.parts.is_empty(), "no rigid parts");
+        ensure!(
+            !mesh.parts.is_empty() || model.parts.is_empty(),
+            "no rigid parts for the requested pose"
+        );
         let mut bindings = Vec::new();
         for surface in &model.surfaces {
             ensure!(
@@ -122,26 +123,36 @@ impl Placed {
             );
         }
         let materials = materials::upload(scene, mesh, &bindings)?;
-        let mut parts = Vec::with_capacity(mesh.parts.len());
-        for part in &mesh.parts {
+        // A flat mesh without a hierarchy has a single rigid placement.
+        let ranges = mesh
+            .parts
+            .iter()
+            .map(|p| (p.path.as_str(), p.indices.clone()))
+            .chain(
+                mesh.parts
+                    .is_empty()
+                    .then_some((model.prim, 0..mesh.indices.len().try_into()?)),
+            );
+        let mut parts = Vec::with_capacity(mesh.parts.len().max(1));
+        for (path, range) in ranges {
             let mut groups = BTreeMap::<u32, Faces>::new();
             let indices = mesh
                 .indices
-                .get(part.indices.start as usize..part.indices.end as usize)
-                .with_context(|| format!("invalid indices on {}", part.path))?;
+                .get(range.start as usize..range.end as usize)
+                .with_context(|| format!("invalid indices on {path}"))?;
             let (triangles, remainder) = indices.as_chunks::<3>();
-            ensure!(remainder.is_empty(), "incomplete triangle on {}", part.path);
+            ensure!(remainder.is_empty(), "incomplete triangle on {path}");
             for triangle in triangles {
                 let slot = mesh
                     .vertices
                     .get(triangle[0] as usize)
-                    .with_context(|| format!("invalid vertex on {}", part.path))?
+                    .with_context(|| format!("invalid vertex on {path}"))?
                     .material;
                 groups
                     .entry(slot)
                     .or_default()
                     .push(mesh, triangle, slot)
-                    .with_context(|| format!("part {} material {slot}", part.path))?;
+                    .with_context(|| format!("part {path} material {slot}"))?;
             }
             let mut objects = Vec::new();
             for (slot, faces) in groups {
@@ -149,10 +160,10 @@ impl Placed {
                 let m = mesh
                     .materials
                     .get(i)
-                    .with_context(|| format!("missing material {i} on {}", part.path))?;
+                    .with_context(|| format!("missing material {i} on {path}"))?;
                 let shape = faces
                     .upload(scene, m.maps.normal.is_some())
-                    .with_context(|| format!("part {} slot {:?}", part.path, m.slot))?;
+                    .with_context(|| format!("part {path} slot {:?}", m.slot))?;
                 for &(material, role) in &materials[i] {
                     let id = scene.add_object(Object {
                         shape,
@@ -174,7 +185,11 @@ impl Placed {
 
     pub fn update(&mut self, scene: &mut Scene, model: &Model<'_>, origin: DVec3) -> Result<()> {
         let pose = pose::rigid(model.position, model.rotation);
-        let world = pose::part_transforms(model.mesh, &pose, &model.parts);
+        let world = if model.mesh.parts.is_empty() {
+            vec![pose]
+        } else {
+            pose::part_transforms(model.mesh, &pose, &model.parts)
+        };
         for (ids, m) in self.parts.iter().zip(world) {
             let mut to_world = transform(m);
             to_world.translation -= origin;
