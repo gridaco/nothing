@@ -214,7 +214,9 @@ accepted on reload follows the same quality rule. While the candidate
 paints, inspection sees the accepted revision. A new committed seek can
 interrupt the reload. The pending request then fails with `reload superseded`
 and leaves that revision intact. If the files changed, the worker sends
-another `inputsChanged` hint. Closing the worker interrupts the trace.
+another `inputsChanged` hint. An approval granted while the replacement
+paints also gets a hint if that revision still has shaders disabled.
+Closing the worker interrupts the trace.
 Independent hovers, seeks during export and builds without a tracer can
 still answer with
 `draft`, so repeat only what was permitted to be a draft.

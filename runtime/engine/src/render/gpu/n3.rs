@@ -6,13 +6,17 @@ use super::Gpu;
 use crate::graphics::{
     FinalModel, FinalPicture, FinalRequest, FinalSurface, Meshes, PaintStats, SurfaceRole,
 };
+use crate::render_runtime::retry_cancelled;
 use anyhow::{Context, Result, ensure};
 use nothing_spatial_n3::{
     self as bridge, Ink, Model, Studio, Surface,
     render::{Camera, Guides, Light, LivePicture, Picture, Renderer},
 };
 use resolve::Resolve;
-use std::{sync::Arc, time::Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 /// Keep a drawing upright at its physical size. The upper-left corner
 /// anchors the plane, and texture coordinates run up from the lower left.
@@ -277,6 +281,28 @@ impl Gpu {
         Ok(output)
     }
 
+    // An interrupted transport joins its worker. Check for supersession
+    // while the GPU works and before submitting more of the moving picture.
+    fn wait_live_slice(&self, start: Instant) -> Result<()> {
+        while !retry_cancelled() {
+            let left = self
+                .card
+                .patience
+                .checked_sub(start.elapsed())
+                .context("N3 live picture did not finish in time")?;
+            match self.device.poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: Some(left.min(Duration::from_millis(8))),
+            }) {
+                Err(wgpu::PollError::Timeout) => continue,
+                other => other?,
+            };
+            self.card.finished()?;
+            break;
+        }
+        Ok(())
+    }
+
     pub(super) fn n3_live(
         &self,
         commands: &mut wgpu::CommandEncoder,
@@ -285,6 +311,7 @@ impl Gpu {
         size: [u32; 2],
         stats: &mut PaintStats,
     ) -> Result<wgpu::Texture> {
+        ensure!(!retry_cancelled(), "N3 live picture cancelled");
         self.submit_artwork(commands, request)?;
         let (mut pass, camera, uploads) = Pass::take(self, request, meshes, vec![])?;
         stats.mesh_uploads += uploads;
@@ -308,23 +335,23 @@ impl Gpu {
         // before returning. Never present a previous camera under a new time.
         let start = Instant::now();
         let picture = loop {
+            if retry_cancelled() {
+                // Discard the partial view, keeping the compiled renderer.
+                self.n3.replace(Some(pass));
+                anyhow::bail!("N3 live picture cancelled");
+            }
             live.advance(&mut pass.renderer, scene, live.usual_budget(scene))?;
             if let Some(picture) = live.best().filter(|p| p.camera() == &camera) {
                 break picture;
             }
             // The first sample can span several submissions, especially
             // before the renderer knows how large a slice the GPU can take.
-            let left = self
-                .card
-                .patience
-                .checked_sub(start.elapsed())
-                .context("N3 live picture did not finish in time")?;
-            self.device.poll(wgpu::PollType::Wait {
-                submission_index: None,
-                timeout: Some(left),
-            })?;
-            self.card.finished()?;
+            self.wait_live_slice(start)?;
         };
+        if retry_cancelled() {
+            self.n3.replace(Some(pass));
+            anyhow::bail!("N3 live picture cancelled");
+        }
         // During shader compilation a provisional image can omit the
         // material, its alpha or which rays see a screen. Use one complete
         // sample of this view while those pipelines become ready. Never

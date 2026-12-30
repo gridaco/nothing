@@ -258,7 +258,16 @@ async function verifyStudioReload(NativeSession, host, scene) {
       assert.equal(scrub.frame, 3);
       assert.equal(session.document.revision, 0);
       writeFileSync(scene, original.replace(/samples="\d+"/, 'samples="4"'));
-      const accepted = await reload();
+      // A pending replacement already captured the old permission. Its
+      // commit must leave a hint to load the newly approved revision.
+      let consentHint = false;
+      const stopConsent = session.onProjectChange(() => { consentHint = true; });
+      const candidate = reload();
+      await session.allowShaders();
+      const accepted = await candidate;
+      await session.audioLevels();
+      stopConsent();
+      assert(consentHint, 'An approval during a reload needs a new change notice');
       assert.equal(accepted.parked.frame, 3);
       assert.equal(accepted.parked.render.fidelity, 'final');
       assert.equal(accepted.parked.revision, 1);

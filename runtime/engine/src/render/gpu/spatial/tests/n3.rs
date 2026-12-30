@@ -137,6 +137,34 @@ fn a_redrawn_binding_invalidates_the_same_linear_picture() -> Result<()> {
 
 #[test]
 #[ignore = "requires the painter's N3-capable Metal device"]
+fn a_superseded_view_stops_before_the_next_submission_and_allows_retry() -> Result<()> {
+    use std::sync::atomic::AtomicBool;
+
+    let gpu = Gpu::new()?;
+    let mut cache = card();
+    let shot = request(&gpu, &mut cache, vec![drawing("#FF0000FF", [32, 32])?])?;
+    let mut stats = PaintStats::default();
+    let mut commands = gpu.device.create_command_encoder(&Default::default());
+    let cancelled = Arc::new(AtomicBool::new(true));
+    let result = crate::render_runtime::with_retry_cancelled(cancelled, || {
+        gpu.n3_live(&mut commands, &shot, &cache.meshes, SIZE, &mut stats)
+    });
+    assert!(result.is_err_and(|error| error.to_string().contains("cancelled")));
+    assert_eq!(stats.n3_live, 0);
+    assert_eq!(stats.n3_warmup, 0);
+    let mut commands = gpu.device.create_command_encoder(&Default::default());
+    let texture = gpu.n3_live(&mut commands, &shot, &cache.meshes, SIZE, &mut stats)?;
+    let output = gpu.readback(commands, &texture)?;
+    assert_eq!(stats.n3_live, 1);
+    assert_eq!(
+        output.pixels.as_chunks::<4>().0[24 * 96 + 48],
+        [255, 0, 0, 255]
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the painter's N3-capable Metal device"]
 fn the_live_view_follows_artwork_changes_at_a_fixed_camera() -> Result<()> {
     let gpu = Gpu::new()?;
     let mut cache = card();

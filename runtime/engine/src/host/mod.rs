@@ -102,7 +102,7 @@ impl ProjectSnapshot {
     }
 
     /// Whether the next revision runs shaders that this one may not run.
-    pub(crate) fn has_new_consent(&self) -> bool {
+    pub fn has_new_consent(&self) -> bool {
         self.allow_shaders_next.load(Ordering::Relaxed) && !self.document.project.allow_shaders
     }
 

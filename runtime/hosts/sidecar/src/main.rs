@@ -744,7 +744,9 @@ impl Service {
     fn editor_metadata(&mut self, id: u64, response: EditorReply) -> Result<Value> {
         let mut metadata = match response.transition {
             Some(EditorTransition::Picture(picture, change)) => {
-                self.announce_change = false;
+                // Consent may have arrived while this replacement painted.
+                // Keep the hint until the accepted revision includes it.
+                self.announce_change = self.session.viewer().snapshot.has_new_consent();
                 self.finish_transition(id, picture, change)?
             }
             Some(EditorTransition::Metadata(change)) => {

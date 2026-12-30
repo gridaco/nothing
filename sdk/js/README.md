@@ -238,13 +238,14 @@ use `nothing.exe` and `nothing-host.exe`.
 On Apple silicon Macs the native package includes the editable
 [Afterglow scene](https://github.com/gridaco/nothing/tree/main/runtime/examples/afterglow)
 and the N3 renderer. From your installed project, copy the scene and try
-one frame in motion and at full quality. Use fresh output directories.
+one frame in motion and at full quality. Each run creates its own folder.
 
 ```sh
 bin="$(node --input-type=module -e 'import {resolveRuntime} from "libnothing/runtime"; console.log(resolveRuntime().directory)')"
-cp -R "$bin/../examples/afterglow" afterglow
-"$bin/nothing" render afterglow/main.nothing --frames 36 --out draft
-"$bin/nothing" render afterglow/main.nothing --frames 36 --final --out final
+work="$(mktemp -d ./afterglow.XXXXXXXX)"
+cp -R "$bin/../examples/afterglow" "$work/shot"
+"$bin/nothing" render "$work/shot/main.nothing" --frames 36 --out "$work/draft"
+"$bin/nothing" render "$work/shot/main.nothing" --frames 36 --final --out "$work/final"
 ```
 
 [Native source and host contract](https://github.com/gridaco/nothing/tree/main/runtime)

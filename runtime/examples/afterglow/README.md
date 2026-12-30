@@ -13,13 +13,15 @@ light from the picture to the ball.
 
 Use an Apple silicon Mac with Metal and Node.js 24. If you have the project
 ZIP, unzip it and start beside the `studio` folder. Otherwise, start
-in an empty directory. The npm package supplies the CLI, OpenUSD, N3, the movie tools
-and the editable scene.
+in an empty directory. The npm package supplies the CLI, OpenUSD, N3,
+the movie tools and the editable scene. Each run makes a fresh working copy.
 
 ```sh
 npm install --save-exact libnothing@0.9.12
 bin="$(node --input-type=module -e 'import {resolveRuntime} from "libnothing/runtime"; console.log(resolveRuntime().directory)')"
-if [ -d studio ]; then cp -R studio shot; else cp -R "$bin/../examples/afterglow" shot; fi
+work="$(mktemp -d ./afterglow.XXXXXXXX)"
+if [ -d studio ]; then cp -R studio "$work/shot"; else cp -R "$bin/../examples/afterglow" "$work/shot"; fi
+cd "$work"
 "$bin/nothing" check shot/main.nothing
 "$bin/nothing" render shot/main.nothing --strict --frames 0,36,71 --out live
 "$bin/nothing" render shot/main.nothing --strict --frames 0,36,71 --final --out finished
